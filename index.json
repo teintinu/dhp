@@ -88,11 +88,11 @@
       "versions": [
         {
           "version": "1.1.0",
-          "publishTimestamp": 1796725587,
+          "publishTimestamp": 1796725684,
           "source": {
             "type": "git",
             "url": "https://github.com/teintinu/dhp",
-            "commit": "6711c9f4d01b181c4c2cf3a28c727466f558116b",
+            "commit": "52be1878abd26a8d0a4ab5da19bc1088dd2e7f0f",
             "path": "plugins/off-peak"
           },
           "engines": {
@@ -130,11 +130,11 @@
       "versions": [
         {
           "version": "0.1.0",
-          "publishTimestamp": 1796725587,
+          "publishTimestamp": 1796725684,
           "source": {
             "type": "git",
             "url": "https://github.com/teintinu/dhp",
-            "commit": "6711c9f4d01b181c4c2cf3a28c727466f558116b",
+            "commit": "52be1878abd26a8d0a4ab5da19bc1088dd2e7f0f",
             "path": "plugins/requisitos"
           },
           "engines": {
