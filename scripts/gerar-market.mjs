@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+import { execFileSync } from 'node:child_process'
+import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs'
+import path from 'node:path'
+
+const root = path.resolve(new URL('..', import.meta.url).pathname)
+const commit = process.env.DHP_COMMIT || execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+const pluginsDir = path.join(root, 'plugins')
+
+const categories = {
+  requisitos: { title: { pt: 'Requisitos', en: 'Requirements' } },
+  custo: { title: { pt: 'Custo', en: 'Cost' } },
+}
+const labels = {
+  requisitos: { title: { pt: 'Requisitos', en: 'Requirements' } },
+  gramatica: { title: { pt: 'Gramática', en: 'Grammar' } },
+  deepseek: { title: { pt: 'DeepSeek', en: 'DeepSeek' } },
+  tarifa: { title: { pt: 'Tarifa', en: 'Tariff' } },
+  'feriados-2026': { title: { pt: 'Feriados 2026', en: '2026 holidays' } },
+}
+
+const plugins = []
+for (const dir of readdirSync(pluginsDir).sort()) {
+  const pkgPath = path.join(pluginsDir, dir, 'package.json')
+  if (!existsSync(pkgPath)) continue
+  const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
+  if (!pkg.dsh?.bundle) continue
+  const meta = {
+    'dhp-requisitos': {
+      title: { pt: 'Levantamento de requisitos', en: 'Requirements gathering' },
+      description: {
+        pt: 'Sessão com índice em memória, validação de gramática e ferramentas que editam cards, cenários, casos e mapas sem gastar tokens.',
+        en: 'A session with an in-memory index, grammar validation, and tools that edit cards, scenarios, cases, and family maps without spending tokens.',
+      },
+      category: 'requisitos', labels: ['requisitos', 'gramatica'], icon: 'icons/requisitos.svg',
+    },
+    'dhp-off-peak': {
+      title: { pt: 'Off-peak', en: 'Off-peak' },
+      description: {
+        pt: 'Avisa quando a tarifa de pico da API DeepSeek está valendo e segura o trabalho do modelo até o horário fora de pico.',
+        en: 'Warns when DeepSeek API peak pricing applies and holds model work until off-peak hours.',
+      },
+      category: 'custo', labels: ['deepseek', 'tarifa', 'feriados-2026'], icon: 'icons/off-peak.svg',
+    },
+  }[pkg.name.split('/')[1]] || { title: { pt: pkg.name, en: pkg.name }, description: { pt: pkg.description || '', en: pkg.description || '' }, icon: undefined }
+
+  plugins.push({
+    name: pkg.name,
+    title: meta.title,
+    description: meta.description,
+    ...(meta.icon ? { icon: meta.icon } : {}),
+    author: pkg.author || 'teintinu',
+    homepage: pkg.homepage,
+    repository: { url: 'https://github.com/teintinu/dhp', directory: `plugins/${dir}` },
+    metadata: { category: meta.category, keywords: [], labels: meta.labels || [], sortKeys: {} },
+    versions: [{
+      version: pkg.version,
+      publishTimestamp: Math.floor(Date.now() / 1000),
+      source: { type: 'git', url: 'https://github.com/teintinu/dhp', commit, path: `plugins/${dir}` },
+      engines: { dsh: '>=0.2.2-rc.5' },
+    }],
+  })
+}
+
+const index = {
+  format: 1,
+  title: { pt: 'dhp — plugins do teintinu', en: 'dhp — teintinu plugins' },
+  description: {
+    pt: 'Plugins de levantamento de requisitos e custo para o DeepSeek Harness.',
+    en: 'Requirements gathering and cost plugins for DeepSeek Harness.',
+  },
+  metadata: { categories, labels, sortKeys: {} },
+  plugins,
+}
+
+const out = path.join(root, 'index.json')
+writeFileSync(out, JSON.stringify(index, null, 2) + '\n')
+console.log(`${plugins.length} plugins em ${out} (commit ${commit.slice(0, 8)})`)

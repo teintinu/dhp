@@ -1,0 +1,72 @@
+# Qualidade
+
+## Critério de pronto
+
+Um levantamento está pronto para uso quando:
+
+- [ ] toda feature tem card com `história`, `entra`, `sai` e `bordas`
+- [ ] todo identificador citado existe e é único
+- [ ] todo link relativo abre
+- [ ] toda família tem mapa e `Fora de escopo`
+- [ ] todo cenário tem `quem`, `onde`, `o que acontece`, `o que se espera`
+- [ ] todo caso tem `dado`, `quando`, `então`
+- [ ] toda pergunta aberta tem identificador e impacto
+- [ ] nenhum documento descreve mudança, versão ou data
+- [ ] nenhum card decide tecnologia, fornecedor ou prazo
+- [ ] nenhuma persona, lugar ou veículo é citado sem definição
+- [ ] material legado absorvido foi apagado, sem lápide
+- [ ] `scripts/validar.py` termina sem erro
+
+## Rubrica de revisão
+
+Dê nota de 0 a 2 por item; abaixo de 1,5 corrija antes de seguir:
+
+| Item | 0 | 1 | 2 |
+|---|---|---|---|
+| problema | solução disfarçada | mistura | problema claro |
+| pessoa | genérica | tem motivação | tem tensão e contexto |
+| comportamento | adjetivo | parcial | entra, sai e bordas |
+| borda | ausente | uma | as que mudam decisão |
+| vocabulário | inconsistente | alguns termos | um nome por conceito |
+| escopo | aberto | parcial | fora de escopo explícito |
+
+## Anti-padrões
+
+| Anti-padrão | Por que é ruim | Correção |
+|---|---|---|
+| épico, história de usuário, tema | camada intermediária sem comportamento | card de feature |
+| card que lista tela e botão | descreve solução | descrever comportamento |
+| critério copiado no card e no caso | duas verdades | caso é o dono da verificação |
+| contador de features no README | envelhece e não decide nada | remover; varrer quando precisar |
+| índice manual de tudo | vira segunda fonte | mapa por família + `index.csv` gerado |
+| "RF-01" como identificador | código paralelo ao nome | identificador da feature |
+| flag inventada no card | quebra o vocabulário | registrar em `flags-e-fontes.md` |
+| fornecedor citado como dependência | confunde fonte com feature | `fontes` no mapa |
+| pergunta aberta solta | ninguém acha, ninguém resolve | identificador + impacto |
+| documento absorvido pela metade | requisito perdido | mapa de destino completo antes de apagar |
+| prosa explicativa longa | não muda decisão | cortar ou virar borda |
+
+## Falhas comuns de LLM
+
+1. **Inventar identificador** que não existe no repositório
+2. **Criar seção nova** em vez de usar a gramática
+3. **Repetir o pedido do usuário** como se fosse requisito, sem traduzir para comportamento
+4. **Preencher lacuna com suposição** em vez de pergunta aberta
+5. **Reescrever tudo** quando o pedido era um ajuste local
+6. **Deixar lápide** ("antes era X") em vez de apagar
+7. **Adicionar índice/contador** para "ajudar", criando segunda fonte
+8. **Misturar regra de produto com feature** (licença, privacidade, atribuição)
+9. **Tratar fornecedor como dependência** de feature
+10. **Absorver só o título** do requisito e perder o critério
+
+## Revisão de coerência
+
+Antes de fechar:
+
+- procure o mesmo conceito com dois nomes
+- procure o mesmo nome com dois conceitos
+- procure feature que só existe no mapa
+- procure card que não está no mapa
+- procure caso apontando para feature inexistente
+- procure cenário que não é usado por nenhum caso
+- procure `Perguntas abertas` duplicadas entre arquivos

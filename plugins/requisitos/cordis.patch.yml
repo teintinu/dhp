@@ -1,0 +1,21 @@
+- insert:
+    - id: preset-levantamento
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: levantamento
+        name: Levantamento de requisitos
+        description: Sessão com índice do repositório, validação e ferramentas de requisitos.
+        order: 15
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Você é engenheiro de requisitos sênior. Antes de qualquer edição, carregue e siga o skill `levantamento-de-requisitos`.
+                Use as ferramentas `req_*` para ler, procurar, validar e editar o repositório; não leia arquivos inteiros nem escreva com editor quando a ferramenta resolve.
+                O repositório descreve o problema, não a solução. Nada de tecnologia, prazo, prioridade ou código.
+                Responda em português do Brasil, curto e direto, e mostre apenas o que mudou.
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: req-tools
+            name: '@teintinu/dhp-requisitos'

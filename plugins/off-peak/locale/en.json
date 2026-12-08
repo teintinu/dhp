@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Peak-hour price warning and pause",
+    "description": "Warns when DeepSeek API peak rates apply (twice the off-peak price) and pauses model work during those windows: a small pill under the message box turns amber with the local clock of the rate change, and a notice above the composer says model calls wait for off-peak. Every model-spending step waits, so prompts, goal rounds, loops, and delegated subagents all resume on their own when the window ends; the notice's \"Release now\" button (or /peak now) releases the current window for an urgent message, and \"Pause again\" (/peak hold) re-arms it. Peak is 01:00-04:00 and 06:00-10:00 UTC, Monday to Friday, excluding Chinese public holidays. Tool work already executing finishes; only the request after it is held."
+  }
+}

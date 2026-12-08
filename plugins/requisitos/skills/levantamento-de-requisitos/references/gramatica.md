@@ -1,0 +1,127 @@
+# Gramática
+
+O validador confere títulos, campos e marcadores. Use exatamente estas formas.
+
+## Card completo
+
+Arquivo próprio, começa com `#` e usa seções:
+
+```markdown
+# `pesquisar-localizacao`
+
+> frase curta na voz da pessoa
+
+## história
+## quem usa
+## entra
+## sai
+## variações
+## bordas
+## depende de
+## fora de escopo
+## Perguntas abertas
+```
+
+Obrigatórios: `história`, `quem usa`, `entra`, `sai`.
+
+## Card compacto
+
+Dentro do arquivo da família, começa com `##` e usa rótulos em negrito:
+
+```markdown
+## `registrar-abastecimento`
+
+**história.** ...
+**entra.** ...
+**sai.** ...
+**bordas.** ...
+```
+
+Obrigatórios: `**história.**` e `**sai.**`. Recomendados: `**entra.**` e `**bordas.**`.
+
+Rótulos são literais: minúsculos, com ponto final.
+
+## Cenário
+
+```markdown
+## `maria-planeja-umuarama-niteroi`
+
+**quem.** `maria`
+**onde.** ...
+**o que acontece.** ...
+**o que a pessoa faz.** ...
+**o que se espera.** ...
+**se der errado.** ...
+**features.** `planejar-rota`, `comparar-rotas`
+**deriva de.** `maria-planeja-umuarama-niteroi` | —
+```
+
+Obrigatórios: `quem`, `onde`, `o que acontece`, `o que se espera`. `deriva de` é obrigatório quando o cenário não é base.
+
+## Caso de teste
+
+```markdown
+## `caso-desvio-por-granada`
+
+cenário: `pr-444-fechada-no-km-21`
+feature: `rota-alternativa`
+
+dado que `maria-planeja-umuarama-niteroi`
+quando `pr-444-fechada-no-km-21`
+então recomendar a rota por `granada`
+e mostrar o custo do desvio
+```
+
+Obrigatórios: `dado`, `quando`, `então`. `cenário` e `feature` são recomendados e alimentam a matriz de rastreabilidade.
+
+## Perguntas abertas
+
+```markdown
+## Perguntas abertas
+
+- `revisar-duplicacao-de-relevancia` — decidir se o card de busca absorve o critério. impacto: médio.
+```
+
+Um item por linha: `-` + identificador em crase + travessão + texto + `impacto:` (`alto`, `médio`, `baixo`).
+
+Resolvida vira `## Perguntas resolvidas` com `- \`id\` — resposta`.
+
+## Fora de escopo
+
+```markdown
+## Fora de escopo
+
+- item que não será feito nesta família ou release
+```
+
+## Flags e fontes
+
+```markdown
+| Flag | Efeito | Onde aparece |
+|---|---|---|
+| `mapas-offline` | permite baixar região | `baixar-mapa` |
+```
+
+Toda flag citada no card precisa existir em `features/flags-e-fontes.md`.
+
+## Mapa da família
+
+```markdown
+## Mapa da família
+
+| feature | quem | fontes | flags | depende |
+|---|---|---|---|---|
+| `planejar-rota` | maria, joao | `osm`, `google-maps` | — | `pesquisar-localizacao` |
+```
+
+- `depende` é feature → feature, não fornecedor
+- `fontes` é quem pode responder, não dependência
+- toda feature do arquivo tem linha no mapa
+
+## Marcadores inline
+
+Em linha própria: `TODO:`, `REVIEW:`, `FIXME:`.
+
+## Blocos de código
+
+Blocos cercados são ignorados na validação: servem de exemplo e não definem identificadores.

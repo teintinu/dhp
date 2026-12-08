@@ -1,0 +1,20 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check plugins/requisitos/index.js
+      - run: node --check plugins/off-peak/index.js
+      - run: node --check plugins/off-peak/client.js
+      - run: node --check plugins/off-peak/peak-window.js
+      - run: node scripts/gerar-market.mjs
+      - run: node scripts/verificar-market.mjs
+      - run: git diff --exit-code index.json

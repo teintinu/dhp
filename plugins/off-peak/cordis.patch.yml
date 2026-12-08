@@ -1,0 +1,3 @@
+- insert:
+    - id: peak-hours
+      name: '@teintinu/dhp-off-peak'

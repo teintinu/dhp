@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Aviso e pausa de horário de pico",
+    "description": "Avisa quando a tarifa de pico da API DeepSeek está valendo (o dobro do preço fora de pico) e pausa o trabalho do modelo nessas janelas: uma etiqueta abaixo da caixa de mensagem fica âmbar com o horário local da mudança de tarifa, e um aviso acima do compositor explica que as chamadas ao modelo esperam o fim do pico. Todo passo que gasta modelo espera, então prompts, rodadas de goal, loops e subagentes voltam sozinhos quando a janela termina; o botão \"Liberar agora\" do aviso (ou /peak now) libera a janela atual para uma urgência, e \"Pausar de novo\" (/peak hold) volta a segurar. O pico é 01:00-04:00 e 06:00-10:00 UTC, de segunda a sexta, exceto feriados chineses. Ferramentas já em execução terminam; só a requisição seguinte é segurada."
+  }
+}

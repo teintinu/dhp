@@ -1,0 +1,30 @@
+{
+  "name": "@teintinu/dhp-requisitos",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Preset de levantamento de requisitos: índice em memória, validação e ferramentas de edição sem gastar tokens.",
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "skills/**",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" }
+  },
+  "license": "MIT",
+  "author": "teintinu",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/teintinu/dhp.git",
+    "directory": "plugins/requisitos"
+  },
+  "homepage": "https://github.com/teintinu/dhp/tree/main/plugins/requisitos"
+}

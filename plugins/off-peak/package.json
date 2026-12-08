@@ -1,0 +1,45 @@
+{
+  "name": "@teintinu/dhp-off-peak",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Aviso de tarifa de pico da API DeepSeek e pausa automática do trabalho do modelo até o horário fora de pico.",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "peak-window.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "README.md",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "license": "MIT",
+  "author": "teintinu",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/teintinu/dhp.git",
+    "directory": "plugins/off-peak"
+  },
+  "homepage": "https://github.com/teintinu/dhp/tree/main/plugins/off-peak"
+}

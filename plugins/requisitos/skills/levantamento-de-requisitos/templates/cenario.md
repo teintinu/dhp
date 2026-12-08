@@ -1,0 +1,10 @@
+## `persona-verbo-objeto`
+
+**quem.** `persona`
+**onde.** <lugar concreto>
+**o que acontece.** <situação, com dia, hora e imprevisto>
+**o que a pessoa faz.** <ação>
+**o que se espera.** <resultado observável>
+**se der errado.** <o que acontece na falha>
+**features.** `feature-a`, `feature-b`
+**deriva de.** `cenario-base` | —
