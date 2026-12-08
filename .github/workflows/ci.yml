@@ -21,4 +21,3 @@ jobs:
           export DHP_COMMIT=$(git log -1 --format=%H -- plugins)
           node scripts/gerar-market.mjs
           node scripts/verificar-market.mjs
-          git diff --exit-code index.json

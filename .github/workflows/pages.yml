@@ -28,9 +28,10 @@ jobs:
           node scripts/gerar-market.mjs
           node scripts/verificar-market.mjs
       - run: |
-          mkdir -p _site
+          mkdir -p _site/icons
           cp index.json _site/
-          cp -R icons _site/
+          cp plugins/off-peak/icon.svg _site/icons/off-peak.svg
+          cp plugins/requisitos/icon.svg _site/icons/requisitos.svg
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -8,7 +8,6 @@ Cada plugin é um bundle independente. O índice de market fica na raiz e é pub
 https://teintinu.github.io/dhp/index.json
 ```
 
-Alternativa sem Pages: `https://raw.githubusercontent.com/teintinu/dhp/main/index.json`.
 
 ## Instalar
 
@@ -42,7 +41,7 @@ node scripts/verificar-market.mjs   # valida o índice
 node --check plugins/requisitos/index.js
 ```
 
-O índice é gerado no CI a cada push na `main` e validado contra o commit; não edite `index.json` à mão.
+O índice é gerado no deploy do Pages e não é versionado; os ícones saem do próprio pacote de cada plugin.
 
 ## Licença
 
