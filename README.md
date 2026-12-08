@@ -2,13 +2,13 @@
 
 Plugins para o [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).
 
-Cada plugin é um bundle independente. O índice de market fica na raiz e é servido pelo próprio GitHub:
+Cada plugin é um bundle independente. O índice de market fica na raiz e é publicado pelo GitHub Pages:
 
 ```
-https://raw.githubusercontent.com/teintinu/dhp/main/index.json
+https://teintinu.github.io/dhp/index.json
 ```
 
-GitHub Pages não está disponível no plano atual; o `raw` cumpre o mesmo papel.
+Alternativa sem Pages: `https://raw.githubusercontent.com/teintinu/dhp/main/index.json`.
 
 ## Instalar
 
