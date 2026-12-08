@@ -5,6 +5,7 @@ import path from 'node:path'
 
 const root = path.resolve(new URL('..', import.meta.url).pathname)
 const commit = process.env.DHP_COMMIT || execFileSync('git', ['-C', root, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+const commitTime = Number(execFileSync('git', ['-C', root, 'show', '-s', '--format=%ct', 'HEAD'], { encoding: 'utf8' }).trim())
 const pluginsDir = path.join(root, 'plugins')
 
 const categories = {
@@ -55,7 +56,7 @@ for (const dir of readdirSync(pluginsDir).sort()) {
     metadata: { category: meta.category, keywords: [], labels: meta.labels || [], sortKeys: {} },
     versions: [{
       version: pkg.version,
-      publishTimestamp: Math.floor(Date.now() / 1000),
+      publishTimestamp: commitTime,
       source: { type: 'git', url: 'https://github.com/teintinu/dhp', commit, path: `plugins/${dir}` },
       engines: { dsh: '>=0.2.2-rc.5' },
     }],

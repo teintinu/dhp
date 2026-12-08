@@ -2,11 +2,13 @@
 
 Plugins para o [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).
 
-Cada plugin é um bundle independente. O índice de market fica na raiz e é servido pelo GitHub Pages:
+Cada plugin é um bundle independente. O índice de market fica na raiz e é servido pelo próprio GitHub:
 
 ```
-https://teintinu.github.io/dhp/index.json
+https://raw.githubusercontent.com/teintinu/dhp/main/index.json
 ```
+
+GitHub Pages não está disponível no plano atual; o `raw` cumpre o mesmo papel.
 
 ## Instalar
 
@@ -40,7 +42,7 @@ node scripts/verificar-market.mjs   # valida o índice
 node --check plugins/requisitos/index.js
 ```
 
-O índice é gerado no CI a cada push na `main`; não edite `index.json` à mão.
+O índice é gerado no CI a cada push na `main` e validado contra o commit; não edite `index.json` à mão.
 
 ## Licença
 

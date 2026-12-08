@@ -92,7 +92,7 @@
           "source": {
             "type": "git",
             "url": "https://github.com/teintinu/dhp",
-            "commit": "52be1878abd26a8d0a4ab5da19bc1088dd2e7f0f",
+            "commit": "da8574523fe16abe1f198a52ad7364cd4cd0c95b",
             "path": "plugins/off-peak"
           },
           "engines": {
@@ -134,7 +134,7 @@
           "source": {
             "type": "git",
             "url": "https://github.com/teintinu/dhp",
-            "commit": "52be1878abd26a8d0a4ab5da19bc1088dd2e7f0f",
+            "commit": "da8574523fe16abe1f198a52ad7364cd4cd0c95b",
             "path": "plugins/requisitos"
           },
           "engines": {
