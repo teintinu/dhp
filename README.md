@@ -23,6 +23,7 @@ Sem npm, sem clone: o índice aponta para commits deste repositório com o `path
 |---|---|
 | [`@teintinu/dhp-requisitos`](plugins/requisitos) | preset **Levantamento de requisitos**: índice em memória, validação de gramática e ferramentas que editam cards, cenários, casos e mapas |
 | [`@teintinu/dhp-off-peak`](plugins/off-peak) | aviso da tarifa de pico da API DeepSeek e pausa automática do trabalho do modelo até o horário fora de pico |
+| [`@teintinu/dhp-anexar-comentario`](plugins/anexar-comentario) | cita um trecho do arquivo aberto com um comentário e o anexa à mensagem, com edição e remoção pelo próprio anexo |
 
 ## Estrutura
 

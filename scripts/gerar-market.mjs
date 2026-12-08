@@ -11,6 +11,7 @@ const pluginsDir = path.join(root, 'plugins')
 const categories = {
   requisitos: { title: { pt: 'Requisitos', en: 'Requirements' } },
   custo: { title: { pt: 'Custo', en: 'Cost' } },
+  conversa: { title: { pt: 'Conversa', en: 'Conversation' } },
 }
 const labels = {
   requisitos: { title: { pt: 'Requisitos', en: 'Requirements' } },
@@ -18,6 +19,9 @@ const labels = {
   deepseek: { title: { pt: 'DeepSeek', en: 'DeepSeek' } },
   tarifa: { title: { pt: 'Tarifa', en: 'Tariff' } },
   'feriados-2026': { title: { pt: 'Feriados 2026', en: '2026 holidays' } },
+  citacao: { title: { pt: 'Citação', en: 'Quote' } },
+  anexo: { title: { pt: 'Anexo', en: 'Attachment' } },
+  comentario: { title: { pt: 'Comentário', en: 'Comment' } },
 }
 
 const plugins = []
@@ -34,6 +38,14 @@ for (const dir of readdirSync(pluginsDir).sort()) {
         en: 'A session with an in-memory index, grammar validation, and tools that edit cards, scenarios, cases, and family maps without spending tokens.',
       },
       category: 'requisitos', labels: ['requisitos', 'gramatica'], icon: 'icons/requisitos.svg',
+    },
+    'dhp-anexar-comentario': {
+      title: { pt: 'Anexar comentário', en: 'Comment attachment' },
+      description: {
+        pt: 'Adiciona Citar texto à seleção na conversa ou na prévia de arquivos à direita. Escreva um comentário e o trecho entra na mensagem como anexo, com título derivado do comentário e da seleção; clique no anexo para editar o comentário ou removê-lo.',
+        en: 'Adds Quote text to a selection in the chat transcript or the right-sidebar file preview. Write a comment and the passage joins the message as an attachment whose title comes from the comment and the selection; click it to edit the comment or remove it.',
+      },
+      category: 'conversa', labels: ['citacao', 'anexo', 'comentario'], icon: 'icons/anexar-comentario.svg',
     },
     'dhp-off-peak': {
       title: { pt: 'Off-peak', en: 'Off-peak' },

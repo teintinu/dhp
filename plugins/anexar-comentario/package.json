@@ -1,0 +1,49 @@
+{
+  "name": "@teintinu/dhp-anexar-comentario",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Cita um trecho dos arquivos abertos com um comentário anexado à mensagem.",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "README.md",
+    "icon.svg"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-input-trigger",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-chat"
+      ]
+    }
+  },
+  "license": "MIT",
+  "author": "teintinu",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/teintinu/dhp.git",
+    "directory": "plugins/anexar-comentario"
+  },
+  "homepage": "https://github.com/teintinu/dhp/tree/main/plugins/anexar-comentario"
+}

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" fill="none">
+  <defs>
+    <linearGradient id="acv-chip" x1="380" y1="0" x2="380" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#EFF6FF"/>
+      <stop offset="1" stop-color="#DBEAFE"/>
+    </linearGradient>
+    <linearGradient id="acv-button" x1="0" y1="0" x2="0" y2="26" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#69B9FF"/>
+      <stop offset="1" stop-color="#324DE2"/>
+    </linearGradient>
+  </defs>
+
+  <!-- File preview with a quoted selection -->
+  <rect x="40" y="52" width="256" height="196" rx="14" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2"/>
+  <rect x="60" y="72" width="120" height="8" rx="4" fill="#94A3B8"/>
+  <rect x="60" y="92" width="196" height="8" rx="4" fill="#E2E8F0"/>
+  <rect x="60" y="110" width="172" height="8" rx="4" fill="#E2E8F0"/>
+  <rect x="52" y="128" width="232" height="56" rx="8" fill="#DBEAFE"/>
+  <rect x="60" y="138" width="180" height="8" rx="4" fill="#93C5FD"/>
+  <rect x="60" y="156" width="200" height="8" rx="4" fill="#93C5FD"/>
+  <rect x="60" y="174" width="140" height="8" rx="4" fill="#93C5FD"/>
+  <rect x="60" y="200" width="164" height="8" rx="4" fill="#E2E8F0"/>
+  <rect x="60" y="218" width="132" height="8" rx="4" fill="#E2E8F0"/>
+
+  <!-- Floating quote action -->
+  <rect x="188" y="104" width="96" height="30" rx="15" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+  <path d="M204 112c-3.2.8-5.2 3.3-5.2 6.5v3.2h5.9v6.2h-6.9v-9.4c0-5.2 2.8-8.4 6.2-9.7v3.2Zm14.5 0c-3.2.8-5.2 3.3-5.2 6.5v3.2h5.9v6.2h-6.9v-9.4c0-5.2 2.8-8.4 6.2-9.7v3.2Z" fill="#324DE2"/>
+  <rect x="224" y="111" width="44" height="8" rx="4" fill="#94A3B8"/>
+  <rect x="224" y="123" width="30" height="6" rx="3" fill="#CBD5E1"/>
+
+  <!-- Composer with the attachment chip -->
+  <rect x="344" y="150" width="256" height="98" rx="16" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2"/>
+  <rect x="362" y="166" width="160" height="30" rx="15" fill="url(#acv-chip)" stroke="#BFDBFE" stroke-width="2"/>
+  <rect x="374" y="174" width="14" height="14" rx="4" fill="#60A5FA"/>
+  <rect x="396" y="175" width="96" height="6" rx="3" fill="#475569"/>
+  <rect x="396" y="185" width="66" height="5" rx="2.5" fill="#94A3B8"/>
+  <rect x="362" y="210" width="170" height="8" rx="4" fill="#E2E8F0"/>
+  <rect x="362" y="226" width="120" height="8" rx="4" fill="#E2E8F0"/>
+  <rect x="556" y="212" width="28" height="28" rx="14" fill="url(#acv-button)"/>
+  <path d="M566 226h8m-4-4v8" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Comment popover -->
+  <rect x="356" y="62" width="228" height="78" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+  <rect x="374" y="80" width="96" height="8" rx="4" fill="#94A3B8"/>
+  <rect x="374" y="98" width="192" height="26" rx="6" fill="#F1F5F9" stroke="#E2E8F0" stroke-width="1.5"/>
+  <rect x="500" y="132" width="66" height="20" rx="10" fill="url(#acv-button)"/>
+
+  <!-- Connector from the chip to the popover -->
+  <path d="M470 152v-12" stroke="#CBD5E1" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="470" cy="140" r="3" fill="#CBD5E1"/>
+</svg>

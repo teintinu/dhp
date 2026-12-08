@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <defs>
+    <linearGradient id="ac-bubble" x1="18" y1="7" x2="18" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#69B9FF"/>
+      <stop offset="1" stop-color="#324DE2"/>
+    </linearGradient>
+    <linearGradient id="ac-mark" x1="14" y1="14" x2="22" y2="23" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#45E7A4"/>
+      <stop offset="1" stop-color="#05909D"/>
+    </linearGradient>
+  </defs>
+  <path d="M8 9.5C8 7.567 9.567 6 11.5 6h13C26.433 6 28 7.567 28 9.5v10c0 1.933-1.567 3.5-3.5 3.5H17.2l-5.1 4.4c-.66.57-1.7.1-1.7-.76V23.1A3.5 3.5 0 0 1 8 19.6v-10.1Z" fill="url(#ac-bubble)"/>
+  <path d="M14.6 13.1c-1.35.35-2.2 1.4-2.2 2.75v1.35h2.5v2.6h-2.9v-3.95c0-2.2 1.2-3.55 2.6-4.1v1.35Zm6.1 0c-1.35.35-2.2 1.4-2.2 2.75v1.35h2.5v2.6h-2.9v-3.95c0-2.2 1.2-3.55 2.6-4.1v1.35Z" fill="url(#ac-mark)"/>
+</svg>

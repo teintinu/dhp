@@ -17,6 +17,8 @@ jobs:
       - run: node --check plugins/off-peak/index.js
       - run: node --check plugins/off-peak/client.js
       - run: node --check plugins/off-peak/peak-window.js
+      - run: node --check plugins/anexar-comentario/index.js
+      - run: node --check plugins/anexar-comentario/client.js
       - run: |
           export DHP_COMMIT=$(git log -1 --format=%H -- plugins)
           node scripts/gerar-market.mjs

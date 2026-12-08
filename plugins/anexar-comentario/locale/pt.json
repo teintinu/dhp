@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Anexar comentário",
+    "description": "Adiciona Citar texto à seleção na conversa ou na prévia de arquivos à direita. Escreva um comentário no popover e o trecho entra na mensagem como anexo, com um título derivado do comentário e da seleção; clique no anexo para editar o comentário ou removê-lo. O comentário fica neste navegador até você enviar a mensagem."
+  }
+}

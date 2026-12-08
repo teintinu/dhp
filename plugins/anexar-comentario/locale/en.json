@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Comment attachment",
+    "description": "Adds Quote text to a selection in the chat transcript or in the right-sidebar file preview. Write a comment in the popover and the passage joins the message as an attachment whose title comes from the comment and the selection; click it to edit the comment or remove it. The comment stays in this browser until you send the message.",
+    "detail": "docs/DETAIL.md"
+  }
+}
