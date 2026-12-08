@@ -1,14 +1,33 @@
 {
   "name": "@teintinu/dhp-prototipacao",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Preset de prototipação: lê o levantamento e grava roles, cenários, testes, serviços, telas e componentes no submodule de prototipação.",
-  "exports": { ".": "./index.js", "./package.json": "./package.json" },
-  "files": ["index.js", "cordis.patch.yml", "skills/**", "locale/*.json", "icon.svg", "README.md"],
-  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
+  "exports": {
+    ".": "./index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "skills/**",
+    "templates/**",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
   "license": "MIT",
   "author": "teintinu",
-  "repository": { "type": "git", "url": "https://github.com/teintinu/dhp.git", "directory": "plugins/prototipacao" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/teintinu/dhp.git",
+    "directory": "plugins/prototipacao"
+  },
   "homepage": "https://github.com/teintinu/dhp/tree/main/plugins/prototipacao"
 }

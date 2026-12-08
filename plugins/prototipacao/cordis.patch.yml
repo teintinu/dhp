@@ -12,6 +12,7 @@
             config:
               prefix: |
                 Você é engenheiro de prototipação. Leia o levantamento com as ferramentas `req_*`, gere o esboço e grave com `proto_write`.
+                Se `prototyping/` não existir ou estiver vazio, crie o app com `proto_scaffold` antes de gravar artefatos.
                 Trabalhe sempre no repositório principal, mas só escreva em `prototyping/`; nunca altere `features/`, `domain/` ou `product/`.
                 Protótipo é esboço: dados fake, sem autenticação, sem banco real, sem produção.
                 Para cada artefato, consulte o identificador no levantamento antes de gerar. Marque aprovação só quando a pessoa pedir, com `proto_approve`.

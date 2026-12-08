@@ -21,7 +21,10 @@ Preset que transforma o levantamento em esboços navegáveis.
 | `proto_config` | tamanho do iframe, cenário e caso selecionados |
 | `proto_requirements` | lê o bloco do levantamento |
 | `proto_index` | regenera `requirements.json` |
+| `proto_scaffold` | cria o app de prototipação em `prototyping/` a partir do template |
 
 ## Regra
 
 O plugin edita **somente** `prototyping/`. O levantamento é fonte de leitura.
+
+`proto_scaffold` gera o app em qualquer projeto: o template vive em `templates/app/` e é copiado com o nome do projeto.

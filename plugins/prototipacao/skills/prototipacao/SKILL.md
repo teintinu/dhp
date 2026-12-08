@@ -84,37 +84,83 @@ Use o `caso-*` do levantamento como nome e cubra o `então` observável. O teste
 
 ## Serviço
 
-`src/data/services/<id>.ts` — serviço de negócio no estilo SOA.
+`src/data/services/<id>.ts` — serviço de negócio em SOA, com comunicação por **EDA/CQRS**.
+
+O app entrega um **bus** em `src/lib/bus.ts`. Toda comunicação entre serviços passa por ele:
+
+- **command** — intenção que muda estado: `bus.send(command)`
+- **query** — leitura: `bus.ask(query)`
+- **event** — fato ocorrido: `bus.publish(event)` e `bus.subscribe(type, handler)`
 
 ```ts
-export interface Product {
-  viagem: Service
-  custo: Service
-  localizar: Service
-}
+import type { Bus, Command, Event, Query } from '../lib/bus'
 
-export interface Service {
-  repo: Repository
+export interface Product {
+  bus: Bus
+  viagem: ViagemService
+  custo: CustoService
+  localizar: LocalizarService
 }
 
 export interface Repository {
   find(sql: string, params?: unknown[]): Promise<unknown[]>
   insert(table: string, values: Record<string, unknown>): Promise<void>
-  update(table: string, values: Record<string, unknown>, where: string): Promise<void>
-  delete(table: string, where: string): Promise<void>
+  update(table: string, values: Record<string, unknown>, where: string, params?: unknown[]): Promise<void>
+  delete(table: string, where: string, params?: unknown[]): Promise<void>
 }
 
-export async function fecharViagem(product: Product, service: Service, viagemId: string) {
-  const [viagem] = await service.repo.find('select * from viagens where id = ?', [viagemId])
-  return { viagem }
+export interface Service {
+  repo: Repository
+  publish(event: Event): Promise<void>
+}
+
+// cada operação tem args próprios
+export interface CriarViagemArgs {
+  origem: string
+  destino: string
+  veiculoId: string
+}
+
+export interface ObterViagemArgs {
+  viagemId: string
+}
+
+export interface ViagemCriada extends Event {
+  type: 'viagem.criada'
+  viagemId: string
+  origem: string
+  destino: string
+}
+
+export async function criarViagem(
+  product: Product,
+  service: Service,
+  args: CriarViagemArgs,
+): Promise<{ viagemId: string }> {
+  const viagemId = crypto.randomUUID()
+  await service.repo.insert('viagens', { id: viagemId, ...args, status: 'aberta' })
+  await service.publish({ type: 'viagem.criada', viagemId, origem: args.origem, destino: args.destino } satisfies ViagemCriada)
+  return { viagemId }
+}
+
+export async function obterViagem(
+  product: Product,
+  service: Service,
+  args: ObterViagemArgs,
+): Promise<unknown> {
+  const [viagem] = await service.repo.find('select * from viagens where id = ?', [args.viagemId])
+  return viagem
 }
 ```
 
 Regras:
 
-- primeiro argumento sempre `product: Product`, com acesso aos serviços do produto
-- segundo argumento sempre `service: Service`, com o repositório interno (SQL)
-- toda função de negócio recebe os dois e devolve dado simples
+- primeiro argumento sempre `product: Product`
+- segundo argumento sempre `service: Service`
+- terceiro argumento sempre um objeto de args nomeado (`CriarViagemArgs`, `ObterViagemArgs`)
+- comando muda estado e publica evento; query só lê
+- evento tem `type` estável, no formato `agregado.fato`
+- serviço não chama outro serviço direto: publica evento ou envia comando pelo `product.bus`
 - inclua teste Bun no mesmo identificador em `tests/`, cobrindo o caso do levantamento
 
 ## Tela

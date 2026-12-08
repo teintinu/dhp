@@ -1,0 +1,16 @@
+{
+  "sizes": {
+    "mobile": {
+      "width": 390,
+      "height": 844
+    },
+    "desktop": {
+      "width": 1280,
+      "height": 800
+    }
+  },
+  "size": "mobile",
+  "scenario": null,
+  "testCase": null,
+  "approved": {}
+}

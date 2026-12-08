@@ -80,6 +80,26 @@ async function scanRequirements(main) {
   return { features, cenarios, casos }
 }
 
+async function copyTemplate(src, dest, projeto, force) {
+  const entries = await readdir(src, { withFileTypes: true })
+  let written = 0
+  for (const entry of entries) {
+    if (['node_modules', 'dist', '.git', '.vite'].includes(entry.name)) continue
+    const from = path.join(src, entry.name)
+    const to = path.join(dest, entry.name)
+    if (entry.isDirectory()) {
+      await mkdir(to, { recursive: true })
+      written += await copyTemplate(from, to, projeto, force)
+    } else {
+      if (existsSync(to) && !force) continue
+      const content = readFileSync(from, 'utf8').replace(/__PROJECT__/g, projeto)
+      await writeFile(to, content, 'utf8')
+      written++
+    }
+  }
+  return written
+}
+
 function readConfig(proto) {
   const file = path.join(proto, 'prototyping.config.json')
   if (!existsSync(file)) return { sizes: { mobile: { width: 390, height: 844 }, desktop: { width: 1280, height: 800 } }, size: 'mobile', scenario: null, testCase: null, approved: {} }
@@ -267,6 +287,24 @@ export function apply(ctx) {
       }
     }
     throw new Error(`identificador não encontrado no levantamento: ${args.id}`)
+  })
+
+  tool('proto_scaffold', 'Cria o app de prototipação no submodule a partir do template do plugin.', {
+    projeto: { type: 'string', required: true, description: 'Nome curto do projeto, usado no package.json e no título.' },
+    forcar: { type: 'boolean', description: 'Sobrescreve arquivos existentes.' },
+    raiz: { type: 'string', description: 'Raiz do repositório principal.' },
+  }, async (args, exec) => {
+    const projeto = clean(args.projeto).toLowerCase()
+    if (!VALID_ID.test(projeto)) throw new Error('projeto deve ser minúsculo, com hífens')
+    const { proto } = roots(args, exec)
+    if (existsSync(proto)) {
+      const existing = await readdir(proto)
+      if (existing.length && !args.forcar) throw new Error('prototyping/ já existe; use forcar para sobrescrever')
+    }
+    await mkdir(proto, { recursive: true })
+    const src = new URL('./templates/app/', import.meta.url)
+    const written = await copyTemplate(src.pathname, proto, projeto, Boolean(args.forcar))
+    return ok({ projeto, destino: proto, arquivos: written })
   })
 
   tool('proto_index', 'Regenera requirements.json a partir do levantamento.', {
