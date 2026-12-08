@@ -20,7 +20,11 @@ for (const p of index.plugins ?? []) {
     if (!/^[0-9a-f]{40}$/.test(v.source?.commit || '')) errors.push(`${p.name}: commit inválido`)
     if (!v.source?.path) errors.push(`${p.name}: path ausente`)
   }
-  if (p.icon && !existsSync(path.join(root, p.icon))) errors.push(`${p.name}: ícone ausente ${p.icon}`)
+  if (p.icon) {
+    const dir = p.name.split('/')[1]?.replace(/^dhp-/, '')
+    const fromPackage = path.join(root, 'plugins', dir || '', 'icon.svg')
+    if (!existsSync(fromPackage) && !existsSync(path.join(root, p.icon))) errors.push(`${p.name}: ícone ausente`)
+  }
 }
 if (errors.length) { console.error(errors.join('\n')); process.exit(1) }
 console.log(`ok: ${index.plugins.length} plugins, índice válido`)
