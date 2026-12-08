@@ -114,6 +114,7 @@ function reqList(requirements, mode, scanned) {
   if (mode === 'servico') return requirements.servicos ?? []
   if (mode === 'tela') return requirements.telas ?? []
   if (mode === 'componente') return requirements.componentes ?? []
+  if (mode === 'role') return requirements.roles ?? []
   return scanned?.features ?? []
 }
 
