@@ -15,6 +15,8 @@ jobs:
       - run: node --check plugins/off-peak/index.js
       - run: node --check plugins/off-peak/client.js
       - run: node --check plugins/off-peak/peak-window.js
-      - run: node scripts/gerar-market.mjs
-      - run: node scripts/verificar-market.mjs
-      - run: git diff --exit-code index.json
+      - run: |
+          export DHP_COMMIT=$(git log -1 --format=%H -- plugins)
+          node scripts/gerar-market.mjs
+          node scripts/verificar-market.mjs
+          git diff --exit-code index.json
