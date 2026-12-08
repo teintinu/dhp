@@ -8,7 +8,6 @@ import { readFile, writeFile, readdir, mkdir, rename, stat } from 'node:fs/promi
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
-import { defineTool } from '@deepseek-ai/dsh-tools'
 
 export const name = 'dhp-requisitos'
 export const inject = ['tools', 'skills', 'workingDirectory']
@@ -262,10 +261,21 @@ export function apply(ctx) {
     if (session) { try { return ctx.workingDirectory.get(session) } catch {} }
     return process.cwd()
   }
-  const register = (def) => ctx.tools.register(defineTool({
+  const compileParams = (spec = {}) => {
+    const properties = {}
+    const required = []
+    for (const [key, value] of Object.entries(spec)) {
+      const { required: isRequired, ...rest } = value
+      properties[key] = rest
+      if (isRequired) required.push(key)
+    }
+    return { type: 'object', properties, ...(required.length ? { required } : {}), additionalProperties: false }
+  }
+  const register = (def) => ctx.tools.register({
     ...def,
+    parameters: compileParams(def.parameters),
     output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: String(value) }] },
-  }))
+  })
   const tool = (name, description, parameters, execute) => register({ name, description, parameters, execute })
 
   tool('req_status', 'Resumo do levantamento: contagens, erros e avisos. Use antes de varrer arquivos.', {
@@ -293,7 +303,9 @@ export function apply(ctx) {
     const q = clean(args.texto).toLowerCase()
     const limit = Math.min(Number(args.limite) || 15, 50)
     const hits = data.blocks.filter(b => (!args.tipo || b.type === args.tipo) &&
-      (b.id.includes(q) || b.body.toLowerCase().includes(q))).slice(0, limit)
+      (b.id.includes(q) || b.body.toLowerCase().includes(q)))
+      .sort((a, b) => (a.id === q ? 0 : 1) - (b.id === q ? 0 : 1) || a.id.length - b.id.length)
+      .slice(0, limit)
     return ok(hits.map(b => ({ id: b.id, tipo: b.type, arquivo: relative(data.root, b.file), linha: b.start })))
   })
 
