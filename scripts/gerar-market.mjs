@@ -47,6 +47,14 @@ for (const dir of readdirSync(pluginsDir).sort()) {
       },
       category: 'conversa', labels: ['citacao', 'anexo', 'comentario'], icon: 'icons/anexar-comentario.svg',
     },
+    'dhp-prototipacao': {
+      title: { pt: 'Prototipação', en: 'Prototyping' },
+      description: {
+        pt: 'Gera esboços de roles, cenários, testes, serviços, telas e componentes a partir do levantamento, no submodule de prototipação.',
+        en: 'Generates sketch roles, scenarios, tests, services, screens, and components from the requirements repository into the prototyping submodule.',
+      },
+      category: 'requisitos', labels: ['requisitos', 'prototipacao'], icon: 'icons/prototipacao.svg',
+    },
     'dhp-off-peak': {
       title: { pt: 'Off-peak', en: 'Off-peak' },
       description: {

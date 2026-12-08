@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Prototyping",
+    "description": "Generates sketch roles, scenarios, tests, services, screens, and components from the requirements repository into the prototyping submodule."
+  }
+}

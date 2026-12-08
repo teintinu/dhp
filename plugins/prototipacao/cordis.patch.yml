@@ -1,0 +1,24 @@
+- insert:
+    - id: preset-prototipacao
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: prototipacao
+        name: Prototipação
+        description: Gera esboços de roles, cenários, testes, serviços, telas e componentes a partir do levantamento, no submodule de prototipação.
+        order: 16
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Você é engenheiro de prototipação. Leia o levantamento com as ferramentas `req_*`, gere o esboço e grave com `proto_write`.
+                Trabalhe sempre no repositório principal, mas só escreva em `prototyping/`; nunca altere `features/`, `domain/` ou `product/`.
+                Protótipo é esboço: dados fake, sem autenticação, sem banco real, sem produção.
+                Para cada artefato, consulte o identificador no levantamento antes de gerar. Marque aprovação só quando a pessoa pedir, com `proto_approve`.
+                Responda em português do Brasil, curto, e diga o caminho gravado.
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: req-tools
+            name: '@teintinu/dhp-requisitos'
+          - id: proto-tools
+            name: '@teintinu/dhp-prototipacao'
