@@ -101,9 +101,13 @@ async function build(root) {
     for (const [i, line] of vis) {
       if (line.startsWith('## Perguntas abertas')) { inside = true; continue }
       if (inside && line.startsWith('## ')) inside = false
-      if (inside && line.startsWith('- `')) {
+      if (inside && /^-\s+\S/.test(line)) {
         const m = QUESTION_RE.exec(line)
-        questions.push({ file, line: i + 1, ok: !!m, id: m?.[1], text: m?.[2] })
+        questions.push({
+          file, line: i + 1, ok: !!m, id: m?.[1],
+          text: m?.[2] ?? clean(line.replace(/^-\s*/, '')),
+          impacto: m?.[3],
+        })
       }
     }
     // mapa
@@ -254,7 +258,444 @@ function findBlock(data, id) {
   return b
 }
 
-export function apply(ctx) {
+/* -------------------------------------------------------------------------
+ * Revisão geral
+ *
+ * O diagnóstico é mecânico: rastreabilidade, cobertura, dependências, links e
+ * sinais de linguagem. A leitura semântica continua com o modelo, em lotes
+ * que percorrem cada linha dos documentos uma única vez.
+ * ---------------------------------------------------------------------- */
+
+/** Termos que denunciam solução onde o repositório deve descrever problema. */
+const SOLUTION_TERMS_RE = /\b(API|SQL|HTTP|JSON|React|Vue|Angular|Postgres(?:QL)?|MySQL|MongoDB|AWS|GCP|Azure|Firebase|Docker|Kubernetes|microservi[cç]os?|endpoints?|backend|frontend|framework|banco de dados)\b/i
+/** Marcas de changelog ou lápide, que a gramática proíbe. */
+const CHANGELOG_RE = /\b(antes era|antigamente|mudou de|nesta versão|versão anterior|changelog|atualizado em)\b/i
+/** Tamanho máximo de uma unidade de leitura, para o lote nunca estourar. */
+const REVIEW_UNIT_MAX = 7000
+/** Caracteres por lote de leitura; o modelo pode diminuir ou aumentar. */
+const REVIEW_LIMIT = 14000
+
+function accentless(text) {
+  return clean(text).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+}
+
+function capList(list, cap) {
+  if (list.length <= cap) return list
+  return [...list.slice(0, cap), `… +${list.length - cap} não listados (use detalhe: "completo")`]
+}
+
+function capObject(object, cap) {
+  return Object.fromEntries(Object.entries(object).map(([key, value]) => [key, Array.isArray(value) ? capList(value, cap) : value]))
+}
+
+function backtickIds(cell) {
+  return [...String(cell ?? '').matchAll(/`([^`]+)`/g)].map(m => m[1])
+}
+
+/** Linhas de todas as tabelas `## Mapa da família`, com coluna e linha. */
+function mapRows(data) {
+  const rows = []
+  for (const [file, text] of data.texts) {
+    const lines = text.split('\n')
+    let inside = false
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]
+      if (/^##\s+Mapa da fam/i.test(line)) { inside = true; continue }
+      if (inside && /^##\s+/.test(line)) { inside = false; continue }
+      if (!inside || !/^\|\s*`/.test(line)) continue
+      const cells = line.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map(c => c.trim())
+      if (cells.length < 2) continue
+      const feature = backtickIds(cells[0])[0]
+      if (!feature) continue
+      rows.push({
+        file, line: i + 1, feature,
+        flags: cells.length >= 4 ? backtickIds(cells[3]) : [],
+        depende: cells.length >= 5 ? backtickIds(cells[4]) : [],
+      })
+    }
+  }
+  return rows
+}
+
+/** Arestas feature → feature declaradas no mapa, sem repetição. */
+function mapEdges(rows) {
+  const edges = []
+  const seen = new Set()
+  for (const row of rows) {
+    for (const dep of row.depende) {
+      if (dep === row.feature) continue
+      const key = `${row.feature}\u0000${dep}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      edges.push([row.feature, dep])
+    }
+  }
+  return edges
+}
+
+/** Ciclos simples no grafo de dependências, sem repetir o mesmo conjunto. */
+function dependencyCycles(edges, ids) {
+  const adj = new Map()
+  for (const [from, to] of edges) {
+    if (!ids.has(from) || !ids.has(to)) continue
+    if (!adj.has(from)) adj.set(from, new Set())
+    adj.get(from).add(to)
+  }
+  const color = new Map()
+  const stack = []
+  const cycles = []
+  const visit = (node) => {
+    color.set(node, 1)
+    stack.push(node)
+    for (const next of adj.get(node) ?? []) {
+      if (color.get(next) === 1) {
+        const at = stack.indexOf(next)
+        if (at >= 0) cycles.push([...stack.slice(at), next])
+      } else if (!color.has(next)) {
+        visit(next)
+      }
+    }
+    stack.pop()
+    color.set(node, 2)
+  }
+  for (const node of adj.keys()) if (!color.has(node)) visit(node)
+  const seen = new Set()
+  const unique = []
+  for (const cycle of cycles) {
+    const key = [...new Set(cycle)].sort().join('|')
+    if (seen.has(key)) continue
+    seen.add(key)
+    unique.push(cycle)
+  }
+  return unique.slice(0, 10)
+}
+
+/** Cobertura entre cards, cenários e casos, mais famílias incompletas. */
+function coverageReport(data, edges, rows) {
+  const ids = new Set(data.blocks.map(b => b.id))
+  const features = data.blocks.filter(b => b.type === 'feature')
+  const scenarios = data.blocks.filter(b => b.type === 'cenario')
+  const cases = data.blocks.filter(b => b.type === 'caso')
+  const loc = (b) => `${relative(data.root, b.file)}:${b.start}`
+  const label = (b) => `\`${b.id}\` — ${loc(b)}`
+
+  const caseFeature = new Map()
+  const caseScenario = new Map()
+  for (const c of cases) {
+    const f = /^feature:\s*`([^`]+)`/m.exec(c.body)
+    const s = /^cen[áa]rio:\s*`([^`]+)`/m.exec(c.body)
+    if (f) caseFeature.set(c.id, f[1])
+    if (s) caseScenario.set(c.id, s[1])
+  }
+  const scenarioFeatures = new Map()
+  const scenarioDeriva = new Map()
+  for (const s of scenarios) {
+    const m = /^\*\*features\.\*\*\s*(.+)$/m.exec(s.body)
+    scenarioFeatures.set(s.id, m ? backtickIds(m[1]) : [])
+    scenarioDeriva.set(s.id, /^\*\*deriva de\.\*\*/m.test(s.body))
+  }
+
+  const withScenario = new Set([].concat(...scenarioFeatures.values()))
+  const withCase = new Set(caseFeature.values())
+  const scenarioWithCase = new Set(caseScenario.values())
+
+  const featuresSemCenario = features.filter(f => !withScenario.has(f.id)).map(label)
+  const featuresSemCaso = features.filter(f => !withCase.has(f.id)).map(label)
+  const cenariosSemCaso = scenarios.filter(s => !scenarioWithCase.has(s.id)).map(label)
+  const cenariosSemFeatures = scenarios.filter(s => (scenarioFeatures.get(s.id) ?? []).length === 0).map(label)
+  const cenariosSemDeriva = scenarios.filter(s => !scenarioDeriva.get(s.id)).map(label)
+  const cenariosFeatureInexistente = []
+  for (const s of scenarios) {
+    for (const f of scenarioFeatures.get(s.id) ?? []) {
+      if (!ids.has(f)) cenariosFeatureInexistente.push(`${label(s)} cita feature \`${f}\` inexistente`)
+    }
+  }
+  const casosSemFeature = cases.filter(c => !caseFeature.has(c.id)).map(label)
+  const casosSemCenario = cases.filter(c => !caseScenario.has(c.id)).map(label)
+  const casosFeatureInexistente = cases.filter(c => caseFeature.has(c.id) && !ids.has(caseFeature.get(c.id)))
+    .map(c => `${label(c)} cita feature \`${caseFeature.get(c.id)}\` inexistente`)
+  const casosCenarioInexistente = cases.filter(c => caseScenario.has(c.id) && !ids.has(caseScenario.get(c.id)))
+    .map(c => `${label(c)} cita cenário \`${caseScenario.get(c.id)}\` inexistente`)
+
+  const familyDirs = [...new Set(features.map(f => path.dirname(f.file)))]
+    .filter(dir => path.basename(dir).toLowerCase() !== 'readme.md')
+  const dirHasFora = (dir) => data.files
+    .filter(file => path.dirname(file) === dir)
+    .some(file => (data.texts.get(file) ?? '').includes('## Fora de escopo'))
+  const familiasSemMapa = familyDirs
+    .filter(dir => !data.maps.some(m => path.dirname(m.file) === dir))
+    .map(dir => `${relative(data.root, dir)}/`)
+  const familiasSemFora = familyDirs
+    .filter(dir => !dirHasFora(dir))
+    .map(dir => `${relative(data.root, dir)}/`)
+
+  const dependenciasInexistentes = edges
+    .filter(([from, to]) => ids.has(from) && !ids.has(to))
+    .map(([from, to]) => `\`${from}\` depende de \`${to}\` inexistente`)
+  const ciclos = dependencyCycles(edges, ids).map(cycle => cycle.join(' → '))
+
+  const flagsDesconhecidas = []
+  if (data.flags.size > 0) {
+    for (const row of rows) {
+      for (const flag of row.flags) {
+        if (!data.flags.has(flag)) flagsDesconhecidas.push(`\`${flag}\` — ${relative(data.root, row.file)}:${row.line}`)
+      }
+    }
+  }
+
+  const mapaDuplicado = []
+  const mapaLinhasSemCard = []
+  const mapGroups = new Map()
+  for (const row of rows) {
+    const rel = relative(data.root, row.file)
+    const key = `${rel}\u0000${row.feature}`
+    if (!mapGroups.has(key)) mapGroups.set(key, [])
+    mapGroups.get(key).push(row.line)
+    const fileBlocks = data.blocks.filter(b => b.file === row.file)
+    if (!fileBlocks.some(b => b.id === row.feature)) mapaLinhasSemCard.push(`\`${row.feature}\` — ${rel}:${row.line}`)
+  }
+  for (const [key, lines] of mapGroups) {
+    if (lines.length < 2) continue
+    const [rel, feature] = key.split('\u0000')
+    mapaDuplicado.push(`\`${feature}\` — ${rel}:${lines.join(', ')}`)
+  }
+
+  const personasCitadas = new Map()
+  for (const s of scenarios) {
+    const m = /^\*\*quem\.\*\*\s*(.+)$/m.exec(s.body)
+    if (!m) continue
+    for (const name of backtickIds(m[1])) personasCitadas.set(name, s)
+  }
+  const personasAchadas = []
+  const personaFiles = data.files.filter(f => f.includes(`${path.sep}domain${path.sep}personas${path.sep}`))
+  if (personaFiles.length > 0) {
+    const personaText = personaFiles.map(f => data.texts.get(f) ?? '').join('\n')
+    for (const [name, scenario] of personasCitadas) {
+      const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const found = personaText.includes(`\`${name}\``) || new RegExp(`(^|[^a-z0-9-])${escaped}([^a-z0-9-]|$)`, 'i').test(personaText)
+      if (!found) personasAchadas.push(`\`${name}\` — ${label(scenario)}`)
+    }
+  }
+
+  return {
+    featuresSemCenario,
+    featuresSemCaso,
+    cenariosSemCaso,
+    cenariosSemFeatures,
+    cenariosSemDeriva,
+    cenariosFeatureInexistente,
+    casosSemFeature,
+    casosSemCenario,
+    casosFeatureInexistente,
+    casosCenarioInexistente,
+    familiasSemMapa,
+    familiasSemFora,
+    dependenciasInexistentes,
+    ciclos,
+    flagsDesconhecidas,
+    mapaDuplicado,
+    mapaLinhasSemCard,
+    personasCitadasNaoDefinidas: personasAchadas,
+  }
+}
+
+/** Leads de revisão semântica: duplicata, ID parecido, pergunta repetida, solução e lápide. */
+function suspectReport(data) {
+  const features = data.blocks.filter(b => b.type === 'feature')
+  const idsParecidos = []
+  for (let i = 0; i < features.length; i++) {
+    for (let j = i + 1; j < features.length; j++) {
+      const a = features[i].id
+      const b = features[j].id
+      if (a === b) continue
+      const at = new Set(a.split('-'))
+      const bt = new Set(b.split('-'))
+      const score = jaccard(at, bt)
+      const prefix = a.startsWith(`${b}-`) || b.startsWith(`${a}-`)
+      if (prefix || (score >= 0.66 && at.size > 1 && bt.size > 1)) {
+        idsParecidos.push({ a, b, score: Number(score.toFixed(2)), prefix })
+      }
+    }
+  }
+  idsParecidos.sort((x, y) => Number(y.prefix) - Number(x.prefix) || y.score - x.score)
+
+  const cardsParecidos = []
+  const featureTokens = features.map(f => ({ id: f.id, tokens: tokens(f.body) }))
+  for (let i = 0; i < featureTokens.length; i++) {
+    for (let j = i + 1; j < featureTokens.length; j++) {
+      const score = jaccard(featureTokens[i].tokens, featureTokens[j].tokens)
+      if (score >= 0.5) cardsParecidos.push({ a: featureTokens[i].id, b: featureTokens[j].id, score: Number(score.toFixed(2)) })
+    }
+  }
+  cardsParecidos.sort((x, y) => y.score - x.score)
+
+  const perguntas = new Map()
+  const perguntasRepetidas = []
+  for (const q of data.questions) {
+    if (!q.ok) continue
+    const key = accentless(q.text ?? '').replace(/[^a-z0-9]+/g, ' ').trim()
+    if (!key) continue
+    if (perguntas.has(key)) perguntasRepetidas.push(`${q.id} — ${relative(data.root, q.file)}:${q.line} repete ${perguntas.get(key)}`)
+    else perguntas.set(key, `${q.id} (${relative(data.root, q.file)}:${q.line})`)
+  }
+
+  const linguagemDeSolucao = []
+  const lapides = []
+  for (const [file, text] of data.texts) {
+    const rel = relative(data.root, file)
+    if (!rel.startsWith('features/') && !rel.startsWith('product/')) continue
+    if (rel.startsWith('product/provedores/') || rel.endsWith('flags-e-fontes.md')) continue
+    const lines = text.split('\n')
+    for (const [i, line] of fenceFilter(lines)) {
+      const term = SOLUTION_TERMS_RE.exec(line)
+      if (term) linguagemDeSolucao.push(`"${term[0]}" — ${rel}:${i + 1}: ${clean(line).slice(0, 120)}`)
+      if (CHANGELOG_RE.test(line)) lapides.push(`${rel}:${i + 1}: ${clean(line).slice(0, 120)}`)
+    }
+  }
+
+  return {
+    idsParecidos: idsParecidos.map(p => `\`${p.a}\` ↔ \`${p.b}\` (${p.prefix ? 'prefixo' : `similaridade ${p.score}`})`),
+    cardsParecidos: cardsParecidos.map(p => `\`${p.a}\` ↔ \`${p.b}\` (similaridade ${p.score})`),
+    perguntasRepetidas,
+    linguagemDeSolucao,
+    lapides,
+  }
+}
+
+function reviewLayer(rel) {
+  if (rel.startsWith('product/')) return 0
+  if (rel.startsWith('domain/')) return 1
+  return 2
+}
+
+function pushUnit(units, data, file, lines, start, end, meta) {
+  while (start < end && lines[start].trim() === '') start++
+  while (end > start && lines[end - 1].trim() === '') end--
+  if (start >= end) return
+  const rel = relative(data.root, file)
+  const heading = /^#+\s+(.+)$/.exec(lines[start])
+  units.push({
+    arquivo: rel,
+    inicio: start + 1,
+    fim: end,
+    id: meta.id,
+    tipo: meta.tipo,
+    titulo: clean(heading ? heading[1] : rel).replace(/`/g, ''),
+    texto: lines.slice(start, end).join('\n').replace(/[ \t]+$/gm, ''),
+  })
+}
+
+/** Unidades que cobrem cada linha de product/, domain/ e features/ uma vez. */
+function reviewUnits(data) {
+  const units = []
+  const files = [...data.texts.keys()].sort((a, b) => {
+    const ra = relative(data.root, a)
+    const rb = relative(data.root, b)
+    return reviewLayer(ra) - reviewLayer(rb) || ra.localeCompare(rb)
+  })
+  for (const file of files) {
+    const lines = (data.texts.get(file) ?? '').split('\n')
+    const blocks = data.blocks.filter(b => b.file === file).sort((x, y) => x.start - y.start)
+    const covered = new Uint8Array(lines.length)
+    for (const block of blocks) {
+      const from = Math.max(0, block.start - 1)
+      const to = Math.min(lines.length, block.end)
+      for (let i = from; i < to; i++) covered[i] = 1
+      pushUnit(units, data, file, lines, from, to, { id: block.id, tipo: block.type })
+    }
+    let i = 0
+    while (i < lines.length) {
+      if (covered[i]) { i++; continue }
+      let end = i
+      while (end < lines.length && !covered[end]) end++
+      let start = i
+      for (let k = i; k < end; k++) {
+        if (k > i && /^#{1,2}\s+/.test(lines[k])) {
+          pushUnit(units, data, file, lines, start, k, { tipo: 'trecho' })
+          start = k
+        }
+      }
+      pushUnit(units, data, file, lines, start, end, { tipo: 'trecho' })
+      i = end
+    }
+  }
+  units.sort((a, b) => reviewLayer(a.arquivo) - reviewLayer(b.arquivo) ||
+    a.arquivo.localeCompare(b.arquivo) || a.inicio - b.inicio)
+
+  const out = []
+  for (const unit of units) {
+    if (unit.texto.length <= REVIEW_UNIT_MAX) { out.push(unit); continue }
+    const lines = unit.texto.split('\n')
+    const chunks = []
+    let start = 0
+    while (start < lines.length) {
+      let end = start
+      let chars = 0
+      while (end < lines.length && (end === start || chars + lines[end].length + 1 <= REVIEW_UNIT_MAX)) {
+        chars += lines[end].length + 1
+        end++
+      }
+      chunks.push({ lines: lines.slice(start, end), offset: start })
+      start = end
+    }
+    chunks.forEach((chunk, index) => {
+      out.push({
+        ...unit,
+        inicio: unit.inicio + chunk.offset,
+        fim: unit.inicio + chunk.offset + chunk.lines.length - 1,
+        texto: chunk.lines.join('\n'),
+        parte: `${index + 1}/${chunks.length}`,
+      })
+    })
+  }
+  return out
+}
+
+function clampNumber(value, min, max, fallback) {
+  const number = Number(value)
+  if (!Number.isFinite(number)) return fallback
+  return Math.min(max, Math.max(min, Math.floor(number)))
+}
+
+const REVIEW_PROTOCOL = [
+  'Leia o diagnóstico e todos os lotes antes de concluir; o cursor só termina em fim.',
+  'Não edite entre lotes: uma edição desloca o cursor; se editar, recomece em cursor 0.',
+  'Procure conceito repetido, solução vazada, comportamento sem borda, persona ou lugar citado sem definição e caso que não prova o card.',
+  'Compare product/, domain/ e features/: contradição entre as três camadas é achado, não detalhe.',
+  'Corrija o que é claro na hora, com as ferramentas de edição.',
+  'O que depende de decisão vira pergunta aberta com identificador e impacto.',
+  'Registre no TODO.md apenas o que ficou pendente, com acao "registrar".',
+  'Rode req_validate no fim e mostre o que corrigiu e o que registrou.',
+]
+
+/** Insere marcadores no bloco `revisar` do TODO.md, criando-o quando falta. */
+function appendReviewBullets(text, bullets) {
+  const lines = text.split('\n')
+  const head = lines.findIndex(line => /^#{1,6}\s+.*revis/i.test(line))
+  if (head < 0) {
+    const base = text.trimEnd()
+    return `${base}${base === '' ? '' : '\n\n'}## revisar\n\n${bullets.join('\n')}\n`
+  }
+  const level = /^(#{1,6})/.exec(lines[head])[1].length
+  let end = head + 1
+  while (end < lines.length) {
+    const heading = /^(#{1,6})\s+/.exec(lines[end])
+    if (heading && heading[1].length <= level) break
+    end++
+  }
+  let at = end
+  while (at > head + 1 && lines[at - 1].trim() === '') at--
+  const insert = [...bullets]
+  if (at < lines.length && lines[at].trim() !== '') insert.push('')
+  lines.splice(at, 0, ...insert)
+  return lines.join('\n')
+}
+
+export function apply(ctx, config) {
+  // A entrada de raiz existe só para carregar a metade de navegador do bundle
+  // (os contadores de pendências e TODOs). Ferramentas e skill pertencem ao
+  // preset, que monta este mesmo pacote no escopo da sessão.
+  if (config?.uiOnly === true) return
   const rootOf = (args, exec) => {
     if (args.raiz) return path.resolve(String(args.raiz))
     const session = exec?.agent?.session
@@ -351,25 +792,163 @@ export function apply(ctx) {
     return ok({ erros: v.errors.slice(0, 80), avisos: v.warnings.slice(0, 80), totalErros: v.errors.length, totalAvisos: v.warnings.length })
   })
 
+  tool('req_review', 'Revisão geral de product/, features/ e domain/: diagnóstico mecânico, leitura de cada documento em lotes e registro de incoerências no TODO.md. Use quando o pedido for "revisar", "revisão geral" ou "validar todos os documentos" sem gastar tokens lendo arquivo por arquivo.', {
+    acao: { type: 'string', description: 'diagnostico (padrão), lote, arquivo ou registrar.' },
+    cursor: { type: 'number', description: 'Unidade inicial do lote; use o valor devolvido em PRÓXIMO.' },
+    limite: { type: 'number', description: 'Caracteres por lote (padrão 14000; entre 2000 e 60000).' },
+    detalhe: { type: 'string', description: 'curto (padrão) ou completo, no diagnóstico.' },
+    arquivo: { type: 'string', description: 'Arquivo relativo à raiz, para a ação arquivo.' },
+    linha: { type: 'number', description: 'Primeira linha da ação arquivo (padrão 1).' },
+    limiteLinhas: { type: 'number', description: 'Linhas na ação arquivo (padrão 400, máximo 800).' },
+    achados: { type: 'string', description: 'Na ação registrar: um achado por linha, de preferência com arquivo:linha.' },
+    impacto: { type: 'string', description: 'alto, médio ou baixo, na ação registrar.' },
+    raiz: { type: 'string', description: 'Raiz do repositório.' },
+  }, async (args, exec) => {
+    const root = rootOf(args, exec)
+    const acao = accentless(args.acao || 'diagnostico')
+
+    if (acao === 'arquivo') {
+      const data = await load(root)
+      const rel = clean(args.arquivo).replace(/^\.\//, '')
+      let text = [...data.texts.entries()].find(([file]) => relative(root, file) === rel)?.[1]
+      if (text === undefined) {
+        const full = safeInside(root, rel)
+        if (!full.endsWith('.md') || !existsSync(full)) throw new Error(`arquivo não encontrado: ${rel}`)
+        text = await readFile(full, 'utf8')
+      }
+      const lines = text.split('\n')
+      const start = clampNumber(args.linha, 1, Math.max(1, lines.length), 1)
+      const count = clampNumber(args.limiteLinhas, 1, 800, 400)
+      const end = Math.min(lines.length, start + count - 1)
+      return `${rel}:${start}-${end}\n\n${lines.slice(start - 1, end).join('\n')}`
+    }
+
+    if (acao === 'lote') {
+      const data = await load(root)
+      const units = reviewUnits(data)
+      if (units.length === 0) return 'REVISÃO — nenhum documento em product/, features/ ou domain/.'
+      const limit = clampNumber(args.limite, 2000, 60000, REVIEW_LIMIT)
+      let cursor = clampNumber(args.cursor, 0, units.length, 0)
+      if (cursor >= units.length) return `REVISÃO — fim: não há unidade a partir de ${cursor} (total ${units.length}).`
+      const first = cursor
+      const chosen = []
+      let chars = 0
+      while (cursor < units.length) {
+        const unit = units[cursor]
+        if (chosen.length > 0 && chars + unit.texto.length > limit) break
+        chosen.push(unit)
+        chars += unit.texto.length
+        cursor++
+        if (chars >= limit) break
+      }
+      const header = `REVISÃO — unidades ${first + 1}–${cursor} de ${units.length}${cursor >= units.length ? ' (fim)' : ` (restam ${units.length - cursor})`}`
+      const parts = chosen.map(unit => {
+        const meta = [
+          `${unit.arquivo}:${unit.inicio}-${unit.fim}`,
+          unit.id ? `\`${unit.id}\`` : null,
+          unit.tipo,
+          unit.parte ? `parte ${unit.parte}` : null,
+        ].filter(Boolean).join(' | ')
+        return `=== ${meta}\n${unit.texto}`
+      })
+      const tail = cursor < units.length
+        ? `PRÓXIMO: acao "lote", cursor ${cursor}.`
+        : 'FIM da leitura. Corrija o que for claro e registre o resto com acao "registrar".'
+      return [header, ...parts, tail].join('\n\n')
+    }
+
+    if (acao === 'registrar') {
+      const impacto = accentless(args.impacto || 'médio') === 'medio' ? 'médio' : accentless(args.impacto || 'médio')
+      if (!['alto', 'médio', 'baixo'].includes(impacto)) throw new Error('impacto deve ser alto, médio ou baixo')
+      const lines = String(args.achados ?? '').split(/\r?\n/).map(line => clean(line.replace(/^\s*[-*]\s*/, '')).replace(/[.;]+$/, '')).filter(Boolean)
+      if (lines.length === 0) throw new Error('informe achados, um por linha')
+      const file = path.join(root, 'TODO.md')
+      if (!existsSync(file) && !['features', 'domain', 'product'].some(dir => existsSync(path.join(root, dir)))) {
+        throw new Error('não parece um repositório de requisitos: nem TODO.md nem as camadas existem')
+      }
+      let text = existsSync(file) ? await readFile(file, 'utf8') : '# TODO\n'
+      let haystack = accentless(text).replace(/[^a-z0-9]+/g, ' ')
+      const bullets = []
+      const ignorados = []
+      for (const line of lines) {
+        const bullet = `- ${line} — impacto: ${impacto}.`
+        const key = accentless(bullet).replace(/[^a-z0-9]+/g, ' ')
+        if (haystack.includes(key)) { ignorados.push(line); continue }
+        bullets.push(bullet)
+        haystack += ` ${key}`
+      }
+      if (bullets.length > 0) {
+        await writeAtomic(file, appendReviewBullets(text, bullets))
+        invalidate(root)
+      }
+      return ok({ arquivo: 'TODO.md', registrados: bullets, totalRegistrados: bullets.length, ignorados, totalIgnorados: ignorados.length })
+    }
+
+    if (acao !== 'diagnostico' && acao !== 'revisao') throw new Error('acao deve ser diagnostico, lote, arquivo ou registrar')
+
+    const data = await load(root, true)
+    const validation = validate(data)
+    const rows = mapRows(data)
+    const edges = mapEdges(rows)
+    const cobertura = coverageReport(data, edges, rows)
+    const suspeitas = suspectReport(data)
+    const units = reviewUnits(data)
+    const completo = clean(args.detalhe || 'curto').toLowerCase() === 'completo'
+    const cap = completo ? 500 : 30
+    const questions = data.questions.map(q => `${q.id ?? '?'} — ${relative(root, q.file)}:${q.line}${q.ok ? ` (impacto: ${q.impacto})` : ' (formato inválido)'}`)
+    const registered = []
+    const todoFile = path.join(root, 'TODO.md')
+    if (existsSync(todoFile)) {
+      const lines = readFileSync(todoFile, 'utf8').split('\n')
+      let inside = false
+      let level = 0
+      for (const line of lines) {
+        const heading = /^(#{1,6})\s+/.exec(line)
+        if (heading && /revis/i.test(line)) { inside = true; level = heading[1].length; continue }
+        if (inside && heading && heading[1].length <= level) inside = false
+        if (inside && /^-\s+\S/.test(line)) registered.push(clean(line.replace(/^-\s*/, '')))
+      }
+    }
+    return ok({
+      raiz: root,
+      contagens: {
+        arquivos: data.files.length,
+        features: data.blocks.filter(b => b.type === 'feature').length,
+        cenarios: data.blocks.filter(b => b.type === 'cenario').length,
+        casos: data.blocks.filter(b => b.type === 'caso').length,
+        perguntas: data.questions.length,
+        mapas: data.maps.length,
+        pendenciasRegistradas: registered.length,
+      },
+      validacao: {
+        totalErros: validation.errors.length,
+        erros: capList(validation.errors, completo ? 500 : 120),
+        totalAvisos: validation.warnings.length,
+        avisos: capList(validation.warnings, completo ? 500 : 20),
+      },
+      cobertura: capObject(cobertura, cap),
+      perguntas: {
+        total: data.questions.length,
+        altas: data.questions.filter(q => q.ok && q.impacto === 'alto').length,
+        lista: capList(questions, cap),
+      },
+      suspeitas: capObject(suspeitas, cap),
+      pendenciasRegistradas: capList(registered, cap),
+      leitura: {
+        unidades: units.length,
+        caracteres: units.reduce((total, unit) => total + unit.texto.length, 0),
+        proximo: units.length > 0 ? 'acao "lote", cursor 0' : null,
+      },
+      protocolo: REVIEW_PROTOCOL,
+    })
+  })
+
   tool('req_graph', 'Mostra dependências de entrada e saída de um identificador, ou os órfãos.', {
     id: { type: 'string', description: 'Identificador; omitido devolve visão geral.' },
     raiz: { type: 'string', description: 'Raiz do repositório.' },
   }, async (args, exec) => {
     const data = await load(rootOf(args, exec))
-    const edges = []
-    for (const [, text] of data.texts) {
-      const at = text.indexOf('## Mapa da família')
-      if (at < 0) continue
-      for (const row of text.slice(at).split('\n')) {
-        if (!row.startsWith('| `')) continue
-        const cells = row.split('|').slice(1, -1).map(c => c.trim())
-        if (cells.length < 5) continue
-        const from = cells[0].replace(/`/g, '')
-        for (const m of cells[cells.length - 1].matchAll(/`([a-z0-9][a-z0-9-]*)`/g)) {
-          if (m[1] !== from) edges.push([from, m[1]])
-        }
-      }
-    }
+    const edges = mapEdges(mapRows(data))
     if (!args.id) {
       const referenced = new Set(edges.flat())
       const ids = new Set(data.blocks.map(b => b.id))

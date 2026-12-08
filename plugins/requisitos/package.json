@@ -1,15 +1,19 @@
 {
   "name": "@teintinu/dhp-requisitos",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Preset de levantamento de requisitos: índice em memória, validação e ferramentas de edição sem gastar tokens.",
+  "description": "Preset de levantamento de requisitos: índice em memória, validação, revisão geral em lotes, ferramentas de edição e contadores de pendências e TODOs.",
   "exports": {
     ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "files": [
     "index.js",
+    "client.js",
     "cordis.patch.yml",
     "skills/**",
     "locale/*.json",
@@ -17,7 +21,19 @@
     "README.md"
   ],
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" }
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-api-gateway",
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-api-workspace-files",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar-right"
+      ]
+    }
   },
   "license": "MIT",
   "author": "teintinu",

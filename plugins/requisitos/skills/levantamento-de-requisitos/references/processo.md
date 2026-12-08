@@ -71,12 +71,14 @@ Nunca apague antes de o mapa de destino estar completo.
 
 Ciclo curto:
 
-1. varrer os arquivos alterados
-2. rodar `scripts/validar.py`
+1. pedir o diagnóstico do repositório e ler todos os lotes, sem pular documento
+2. rodar a validação da gramática
 3. procurar duplicata conceitual (dois cards para o mesmo comportamento)
 4. procurar solução vazada (tecnologia, prazo, fornecedor)
 5. procurar órfão (identificador citado e não definido)
 6. corrigir em lote e commitar uma vez
+
+Quando o repositório for editado pelo harness, use a ferramenta `req_review`: `diagnostico` para a varredura mecânica, `lote` até o cursor terminar e `registrar` para o que não for corrigido na hora.
 
 ## 7. Lidar com ambiguidade
 

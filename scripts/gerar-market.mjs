@@ -34,8 +34,8 @@ for (const dir of readdirSync(pluginsDir).sort()) {
     'dhp-requisitos': {
       title: { pt: 'Levantamento de requisitos', en: 'Requirements gathering' },
       description: {
-        pt: 'Sessão com índice em memória, validação de gramática e ferramentas que editam cards, cenários, casos e mapas sem gastar tokens.',
-        en: 'A session with an in-memory index, grammar validation, and tools that edit cards, scenarios, cases, and family maps without spending tokens.',
+        pt: 'Sessão com índice em memória, validação de gramática e ferramentas que editam cards, cenários, casos e mapas sem gastar tokens. Traz revisão geral em lotes, com diagnóstico de cobertura e registro de incoerências, e contadores discretos de pendências e TODOs que abrem o primeiro item no painel da direita.',
+        en: 'A session with an in-memory index, grammar validation, and tools that edit cards, scenarios, cases, and family maps without spending tokens. Adds batched whole-repository review with coverage diagnostics and finding registration, plus discreet blocker and TODO counters that open the first item in the right panel.',
       },
       category: 'requisitos', labels: ['requisitos', 'gramatica'], icon: 'icons/requisitos.svg',
     },
