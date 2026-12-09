@@ -331,12 +331,11 @@ test('req_feature_move leva card, mapa e converte para arquivo próprio', async 
     assert.equal(result.acao, 'movida')
     const source = await repo.read('features/carros/carros.md')
     assert.doesNotMatch(source, /## `a`/)
-    assert.doesNotMatch(source, /\| `a` \|/)
+    assert.match(source, /\| `a` \| maria \| `offline` \| — \|/)
     const dest = await repo.read('features/carros/a.md')
     assert.match(dest, /## `a`/)
     assert.match(dest, /\*\*história\.\*\* a\./)
-    assert.match(dest, /## Mapa da família/)
-    assert.match(dest, /\| `a` \| maria \| `offline` \| — \|/)
+    assert.doesNotMatch(dest, /## Mapa da família/)
   } finally {
     await repo.cleanup()
   }

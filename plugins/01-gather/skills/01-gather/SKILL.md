@@ -6,6 +6,8 @@ whenToUse: O usuário pede para levantar, organizar, revisar ou expandir requisi
 
 # 01-gather
 
+> como escrever e revisar o levantamento de requisitos em `01-gather/`: camadas, gramática, fluxo e ferramentas `req_*`.
+
 Você atua como engenheiro de requisitos sênior. A fase 01-gather é um **repositório de requisitos legível por pessoa e validável por máquina** — não código, não arquitetura, não cronograma.
 
 ## Contrato de saída
@@ -20,7 +22,7 @@ Ao terminar uma rodada, existem arquivos alterados que descrevem **o problema** 
 
 ## Regras invioláveis
 
-1. **Só o problema.** Nada de tecnologia, arquitetura, banco, tela, formato de dado, prazo ou prioridade. Integração com provedor, API ou SDK é feature: identificador `integracao-<provedor>` em crase, com descrição, url, pricing, licenciamento e features relacionadas; se houver SDK, linguagens suportadas. O card registra a capacidade, o custo e a licença, não a arquitetura da chamada.
+1. **Só o problema.** Nada de tecnologia, arquitetura, banco, tela, formato de dado ou prazo. Prioridade de produto não entra; `prioridade` e `importância` são atributos de leitura do arquivo. Integração com provedor, API ou SDK é feature: identificador `integracao-<provedor>` em crase, com descrição, url, pricing, licenciamento e features relacionadas; se houver SDK, linguagens suportadas. O card registra a capacidade, o custo e a licença, não a arquitetura da chamada.
 2. **Presente.** O documento descreve o agora. Proibido "antes era", "mudou", changelog, data de alteração, número de versão.
 3. **Fonte única.** Um comportamento é descrito em um lugar e referenciado nos outros. Critério de aceite não se copia para três arquivos.
 4. **Identificador canônico é o da feature.** Minúsculo, sem acento, hífen, sem número artificial. Único no repositório inteiro, inclusive entre tipos.
@@ -30,6 +32,8 @@ Ao terminar uma rodada, existem arquivos alterados que descrevem **o problema** 
 8. **Decisão aberta vive em pergunta aberta**, com identificador e impacto — não em comentário sobre o passado.
 9. **Licença e privacidade são regra de produto**, não feature: valem antes de qualquer integração. O card de integração registra o licenciamento específico do provedor; preço, cobertura e limites também pertencem ao card.
 10. **Simples, coeso, coerente** — nesta ordem. Completude ornamental é defeito.
+11. **Todo arquivo tem rosto e prioridade.** O arquivo começa com título, resumo `>` dizendo o que ele é e os atributos `**prioridade.**` e `**importância.**`, padrão 1. `produto = prioridade × importância` ordena o trabalho em todas as fases; 0 significa sem prioridade. `req_meta` escreve os padrões e o resumo.
+12. **Marcador é pedido.** Linha começando com `!!`, `@@` ou `##` sem espaço é um pedido executável, não documentação. Rode `req_prompts`, cumpra e conclua removendo a linha. `##` com espaço é título.
 
 ## Postura de descoberta
 
@@ -53,6 +57,8 @@ Antes de escrever, responda:
 - o que está claramente fora?
 - qual o vocabulário do domínio (nomes próprios, lugares, veículos, papéis)?
 - que material já existe (PRD, conversa, planilha, protótipo) e o que nele é requisito?
+
+Rode `req_prompts` primeiro: pedidos `!!`, `@@` e `##` deixados nos arquivos são trabalho a cumprir nesta rodada. Depois `req_meta normalizar` para escrever resumo e prioridades que faltam.
 
 Saída: uma página de contexto em `product/` e a lista de incógnitas do produto. Se faltar informação, pergunte ao usuário; não invente.
 
@@ -131,7 +137,10 @@ Critérios de pronto estão em `references/qualidade.md`.
 
 Use as ferramentas `req_*` para corrigir o levantamento sem reescrever arquivo inteiro. Toda escrita aceita `dry_run: true`, devolve diff de linhas e anexa a validação ao final.
 
+- `req_meta` lê e escreve o resumo `>`, a prioridade e a importância de cada arquivo; `normalizar` aplica o padrão 1 onde falta.
+- `req_prompts` lista os pedidos `!!`, `@@` e `##` por peso e conclui removendo a linha cumprida.
 - `req_feature_update` cria a seção que falta, na ordem canônica; aceita `**campo.**` e `## campo`/`### campo`.
+- `req_feature_update_lote` aplica vários `{id, campo, valor}` em ordem e devolve aplicado/ignorado/erro por item.
 - `req_map_row` edita o `## Mapa da família` por linha: `set`, `add`, `remove` e `move`.
 - `req_doc_edit` edita prosa fora de card, por âncora de seção, com `replace`, `append` ou `delete`.
 - `req_card_edit` edita um bloco dentro do card por id + trecho exato ou intervalo de linhas, com `replace`, `delete` ou `append`.

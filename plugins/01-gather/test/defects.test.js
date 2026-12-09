@@ -50,8 +50,10 @@ test('move de arquivo multi-card para arquivo novo: corpo uma vez, nível do des
     assert.equal((dest.match(/### bordas/g) ?? []).length, 1)
     assert.match(dest, /^## `comparar-rotas`/m)
     assert.doesNotMatch(dest, /^# `comparar-rotas`/m)
-    assert.match(dest, /\| feature \| quem \| flags \| depende \| fontes \|/)
-    assert.match(dest, /\| `comparar-rotas` \| maria \| `x` \| — \| api \|/)
+    assert.doesNotMatch(dest, /## Mapa da família/)
+    const family = await repo.read('features/planejar/comparar-e-escolher.md')
+    assert.match(family, /\| feature \| quem \| flags \| depende \| fontes \|/)
+    assert.match(family, /\| `comparar-rotas` \| maria \| `x` \| — \| api \|/)
   } finally {
     await repo.cleanup()
   }

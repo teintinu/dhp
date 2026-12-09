@@ -1,0 +1,38 @@
+{
+  "name": "@teintinu/dhp-02-architect",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Fase 02-architect: lê o levantamento em 01-gather/ e mantém os módulos e artefatos conceituais da solução em 02-architect/, com índice de módulos, validação e ferramentas de escrita.",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "skills/**",
+    "templates/**",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "license": "MIT",
+  "author": "teintinu",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/teintinu/dhp.git",
+    "directory": "plugins/02-architect"
+  },
+  "homepage": "https://github.com/teintinu/dhp/tree/main/plugins/02-architect",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

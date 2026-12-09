@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "02-architect",
+    "description": "Fase 02-architect: lê o levantamento em 01-gather/ e mantém os módulos e artefatos conceituais da solução em 02-architect/ — processos, comandos, eventos, queries, entidades, tipos, papéis, ui, config e widgets em markdown. Traz índice de módulos no README com dependências internas e externas, validação de gramática, tipos e referências, campos tipados e validados, grafo de dependências, cobertura de features e prompts executáveis (!!, @@, ##)."
+  }
+}

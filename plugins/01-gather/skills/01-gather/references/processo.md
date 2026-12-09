@@ -20,6 +20,8 @@ Perguntar e recomendar é esperado nesta fase. Leia o que já existe antes de pe
 
 Crie os arquivos a partir dos templates. Comece pelo `AGENTS.md`, porque ele governa o resto. Depois `README.md`, `product/`, `domain/` e só então `features/`.
 
+Todo arquivo nasce com título, resumo `>` e os atributos `**prioridade.**` e `**importância.**`; os templates já trazem. Antes de semear, rode `req_prompts`: pedidos `!!`, `@@` e `##` deixados no repositório são trabalho desta rodada e precisam ser cumpridos e concluídos. Depois `req_meta normalizar` escreve o padrão 1 onde falta.
+
 Commit: `estrutura: separa negócio, produto e domínio`.
 
 ## 3. Descobrir o domínio

@@ -2,6 +2,9 @@
 
 > "<frase que resume a família>"
 
+**prioridade.** 1
+**importância.** 1
+
 ## `primeira-feature`
 
 **história.** ...

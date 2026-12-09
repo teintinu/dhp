@@ -1,14 +1,17 @@
 # `integracao-<provedor>`
 
-> <frase curta na voz da pessoa>
+> <o que a integração entrega e o que não entrega>
 
-## história
-
-<quem usa, o que quer, o que a impede>
+**prioridade.** 1
+**importância.** 1
 
 ## descrição
 
 <o que a integração entrega e o que não entrega>
+
+## história
+
+<quem usa, o que quer, o que a impede>
 
 ## url
 

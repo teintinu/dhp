@@ -19,6 +19,23 @@ projeto/
 
 Os caminhos abaixo são relativos a `01-gather/`. O plugin procura `01-gather/` dentro da sessão; se a sessão já abre nela, usa a própria pasta.
 
+## Topo de todo arquivo
+
+Todo arquivo, inclusive `README.md`, `AGENTS.md`, `TODO.md` e `bands/`, começa com título, resumo `>` e os dois atributos:
+
+```md
+# `identificador` ou # título
+
+> o que este arquivo é, em uma frase
+
+**prioridade.** 1
+**importância.** 1
+```
+
+`produto = prioridade × importância` ordena o trabalho em todas as fases; 0 significa sem prioridade. O padrão é 1 e `req_meta` escreve o que falta, além de permitir trocar o resumo.
+
+Linhas começando com `!!`, `@@` ou `##` sem espaço são pedidos executáveis: `req_prompts` lista e conclui.
+
 ## `bands/`
 
 Guarda a marca, não o requisito. Fica fora do mapa da família, do validador e dos cenários.

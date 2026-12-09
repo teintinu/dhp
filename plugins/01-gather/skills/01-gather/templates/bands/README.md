@@ -1,6 +1,9 @@
 # Marca
 
-<uma frase: o que a marca representa para quem usa o produto>
+> <uma frase: o que a marca representa para quem usa o produto>
+
+**prioridade.** 1
+**importância.** 1
 
 ## Arquivos
 

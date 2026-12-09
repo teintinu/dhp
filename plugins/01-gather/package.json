@@ -1,6 +1,6 @@
 {
   "name": "@teintinu/dhp-01-gather",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "description": "Fase 01-gather: levantamento de requisitos com índice em memória, validação, revisão geral em lotes, edição segura de cards, mapas e prosa, mescla de identificadores e ciclo de vida de features.",

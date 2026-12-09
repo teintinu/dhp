@@ -32,6 +32,7 @@ jobs:
           cp index.json _site/
           cp plugins/off-peak/icon.svg _site/icons/off-peak.svg
           cp plugins/01-gather/icon.svg _site/icons/01-gather.svg
+          cp plugins/02-architect/icon.svg _site/icons/02-architect.svg
           cp plugins/prototipacao/icon.svg _site/icons/prototipacao.svg
           cp plugins/anexar-comentario/icon.svg _site/icons/anexar-comentario.svg
       - uses: actions/configure-pages@v5

@@ -1,6 +1,9 @@
 # `identificador-da-feature`
 
-> frase curta na voz da pessoa
+> frase curta que diz o que esta feature resolve
+
+**prioridade.** 1
+**importância.** 1
 
 ## história
 

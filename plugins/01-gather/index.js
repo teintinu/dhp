@@ -169,7 +169,76 @@ async function build(root) {
       if (m) flags.add(m[1])
     }
   }
-  return { root, files, blocks, links, questions, maps, flags, texts, at: Date.now() }
+  const meta = new Map()
+  const prompts = []
+  const metaFiles = []
+  await walk(root, metaFiles)
+  for (const file of metaFiles) {
+    const text = texts.get(file) ?? await readFile(file, 'utf8')
+    const info = fileMeta(text)
+    meta.set(file, info)
+    for (const prompt of scanPrompts(file, text)) prompts.push(prompt)
+  }
+  const weight = (file) => {
+    const info = meta.get(file)
+    return (info?.prioridade?.value ?? 1) * (info?.importancia?.value ?? 1)
+  }
+  for (const prompt of prompts) prompt.peso = weight(prompt.file)
+  prompts.sort((a, b) => b.peso - a.peso || a.file.localeCompare(b.file) || a.line - b.line)
+  return { root, files, blocks, links, questions, maps, flags, texts, meta, prompts, at: Date.now() }
+}
+
+/** Resumo `>` e atributos `prioridade`/`importância` do topo do arquivo. */
+function fileMeta(text) {
+  const lines = text.split('\n')
+  let i = 0
+  while (i < lines.length && !lines[i].trim()) i++
+  let j = i + 1
+  while (j < lines.length && !lines[j].trim()) j++
+  const summary = /^>\s?/.test(lines[j] ?? '')
+    ? { text: clean(lines[j].replace(/^>\s?/, '')), line: j + 1 }
+    : null
+  return {
+    title: (lines[i] ?? '').trim(),
+    titleLine: i + 1,
+    summary,
+    prioridade: metaField(lines, ['prioridade']),
+    importancia: metaField(lines, ['importância', 'importancia']),
+  }
+}
+
+function metaField(lines, labels) {
+  for (let i = 0; i < lines.length; i++) {
+    for (const label of labels) {
+      const match = new RegExp(`^\\*\\*${label}\\.\\*\\*\\s*(.+)$`, 'i').exec(lines[i].trim())
+      if (!match) continue
+      const raw = match[1].trim()
+      const value = Number(raw.replace(',', '.'))
+      return { raw, value: Number.isFinite(value) ? value : null, line: i + 1 }
+    }
+  }
+  return null
+}
+
+/** Marcador executável: `!!texto`, `@@ texto` ou `##texto` sem espaço (título não conta). */
+function promptMarker(line) {
+  const trimmed = String(line).trimStart()
+  const marker = trimmed.slice(0, 2)
+  if (marker !== '!!' && marker !== '@@' && marker !== '##') return null
+  const rest = trimmed.slice(2)
+  if (marker === '##' && (!rest || /^\s/.test(rest) || rest.startsWith('#'))) return null
+  const text = rest.trim()
+  return text ? { marker, text } : null
+}
+
+function scanPrompts(file, text) {
+  const out = []
+  const lines = text.split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    const found = promptMarker(lines[i])
+    if (found) out.push({ file, line: i + 1, marker: found.marker, text: found.text })
+  }
+  return out
 }
 
 async function load(root, force = false) {
@@ -183,6 +252,18 @@ async function load(root, force = false) {
 function invalidate(root) { caches.delete(root) }
 
 /** Campos realmente presentes no intervalo do card, aceitando **campo.** e ##/### campo. */
+/** Personas e entidades definidas em domain/, para não confundir uma com a outra. */
+function domainIdSets(data) {
+  const personas = new Set()
+  const entities = new Set()
+  for (const block of data.blocks) {
+    const rel = relative(data.root, block.file).split(path.sep).join('/')
+    if (rel.startsWith('domain/personas/')) personas.add(block.id)
+    if (rel.startsWith('domain/entities/')) entities.add(block.id)
+  }
+  return { personas, entities }
+}
+
 function cardFieldSet(data, block) {
   const lines = splitText(data.texts.get(block.file) ?? '').lines
   const end = cardContentEnd(block, lines)
@@ -194,6 +275,21 @@ function validate(data) {
   const errors = []
   const warnings = []
   const seen = new Map()
+  const { personas, entities } = domainIdSets(data)
+  for (const [file, info] of data.meta) {
+    const rel = relative(data.root, file)
+    if (!info.summary) warnings.push(`${rel}: falta o resumo "> ..." como segunda linha do arquivo; use req_meta`)
+    const missing = []
+    if (!info.prioridade) missing.push('prioridade')
+    if (!info.importancia) missing.push('importância')
+    if (missing.length) warnings.push(`${rel}: falta ${missing.join(' e ')}; use req_meta para escrever o padrão 1`)
+    for (const [key, label] of [['prioridade', 'prioridade'], ['importancia', 'importância']]) {
+      const item = info[key]
+      if (item && (item.value === null || item.value < 0)) {
+        errors.push(`${rel}:${item.line}: **${label}.** precisa ser número maior ou igual a zero`)
+      }
+    }
+  }
   for (const b of data.blocks) {
     if (!VALID_ID.test(b.id)) warnings.push(`${relative(data.root, b.file)}:${b.start}: identificador fora do padrão \`${b.id}\``)
     if (seen.has(b.id) && seen.get(b.id) !== b.file) errors.push(`${relative(data.root, b.file)}:${b.start}: identificador duplicado \`${b.id}\` (já em ${relative(data.root, seen.get(b.id))})`)
@@ -244,6 +340,13 @@ function validate(data) {
       for (const label of ['**quem.**', '**onde.**', '**o que acontece.**', '**o que se espera.**']) {
         if (!b.body.includes(label)) errors.push(`${relative(data.root, b.file)}:${b.start}: cenário \`${b.id}\` sem ${label}`)
       }
+      const quem = /^\*\*quem\.\*\*\s*(.+)$/m.exec(b.body)
+      if (quem && personas.size > 0) {
+        for (const name of backtickIds(quem[1])) {
+          if (entities.has(name) || personas.has(name)) continue
+          warnings.push(`${relative(data.root, b.file)}:${b.start}: persona \`${name}\` citada no cenário \`${b.id}\` não existe em domain/personas/. Crie a persona, use uma entidade ou corrija o identificador.`)
+        }
+      }
     }
     if (b.type === 'caso' && b.level === 2) {
       for (const verb of ['dado', 'quando', 'então']) {
@@ -253,11 +356,48 @@ function validate(data) {
   }
   for (const l of data.links) if (!l.ok) errors.push(`${relative(data.root, l.file)}:${l.line}: link quebrado ${l.target}`)
   for (const q of data.questions) if (!q.ok) warnings.push(`${relative(data.root, q.file)}:${q.line}: pergunta fora do formato`)
-  for (const m of data.maps) {
-    const ids = new Set(data.blocks
-      .filter(b => b.file === m.file && b.level <= 2 && !/^\*\*aposentada\.\*\*/im.test(b.body))
-      .map(b => b.id))
-    for (const id of ids) if (!m.ids.includes(id)) errors.push(`${relative(data.root, m.file)}: \`${id}\` sem linha no mapa da família`)
+  const activeFeatures = data.blocks.filter(b => b.type === 'feature' && !/^\*\*aposentada\.\*\*/im.test(b.body))
+  const featuresByDir = new Map()
+  for (const block of activeFeatures) {
+    const dir = path.dirname(block.file)
+    if (!featuresByDir.has(dir)) featuresByDir.set(dir, [])
+    featuresByDir.get(dir).push(block)
+  }
+  const mapsByDir = new Map()
+  for (const map of data.maps) {
+    const dir = path.dirname(map.file)
+    if (!mapsByDir.has(dir)) mapsByDir.set(dir, [])
+    mapsByDir.get(dir).push(map)
+  }
+  for (const [dir, blocks] of featuresByDir) {
+    const maps = mapsByDir.get(dir) ?? []
+    const cardsIn = (file) => data.blocks.filter(b => b.file === file && b.type === 'feature').length
+    const familyMap = maps.find(m => path.basename(m.file).toLowerCase() === 'readme.md') ??
+      maps.find(m => cardsIn(m.file) > 1) ??
+      maps.find(m => blocks.every(block => m.ids.includes(block.id))) ??
+      maps.find(m => cardsIn(m.file) === 0) ??
+      null
+    if (familyMap) {
+      for (const block of blocks) {
+        if (!familyMap.ids.includes(block.id)) errors.push(`${relative(data.root, familyMap.file)}: \`${block.id}\` sem linha no mapa da família`)
+      }
+    } else {
+      for (const map of maps) {
+        const ids = new Set(blocks.filter(block => block.file === map.file && block.level <= 2).map(block => block.id))
+        for (const id of ids) if (!map.ids.includes(id)) errors.push(`${relative(data.root, map.file)}: \`${id}\` sem linha no mapa da família`)
+      }
+    }
+  }
+  const familyIds = new Map()
+  for (const block of data.blocks.filter(b => b.type === 'feature')) {
+    const dir = path.dirname(block.file)
+    if (!familyIds.has(dir)) familyIds.set(dir, new Set())
+    familyIds.get(dir).add(block.id)
+  }
+  for (const row of mapRows(data)) {
+    const ids = familyIds.get(path.dirname(row.file))
+    if (ids?.has(row.feature)) continue
+    errors.push(`${relative(data.root, row.file)}:${row.line}: linha \`${row.feature}\` sem card na família. Crie o card ou remova a linha.`)
   }
   return { errors, warnings }
 }
@@ -267,6 +407,55 @@ function clean(text) { return String(text ?? '').replace(/\s+/g, ' ').trim() }
 
 function assertId(id) {
   if (!VALID_ID.test(id)) throw new Error(`identificador inválido: ${id}`)
+}
+
+/** Linha depois do título e do resumo `>`, onde os atributos do arquivo começam. */
+function topInsertIndex(lines) {
+  let i = 0
+  while (i < lines.length && !lines[i].trim()) i++
+  let j = i + 1
+  while (j < lines.length && !lines[j].trim()) j++
+  return /^>\s?/.test(lines[j] ?? '') ? j + 1 : i + 1
+}
+
+function insertMetaDefaults(text, info) {
+  if (info.prioridade && info.importancia) return text
+  const lines = text.split('\n')
+  const block = []
+  if (!info.prioridade) block.push('**prioridade.** 1')
+  if (!info.importancia) block.push('**importância.** 1')
+  const insert = topInsertIndex(lines)
+  const before = lines[insert - 1]?.trim() ? [''] : []
+  lines.splice(insert, 0, ...before, ...block, '')
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n')
+}
+
+function setSummary(text, value) {
+  const lines = text.split('\n')
+  let i = 0
+  while (i < lines.length && !lines[i].trim()) i++
+  let j = i + 1
+  while (j < lines.length && !lines[j].trim()) j++
+  if (/^>\s?/.test(lines[j] ?? '')) {
+    lines[j] = `> ${value}`
+    return lines.join('\n')
+  }
+  lines.splice(i + 1, 0, '', `> ${value}`)
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n')
+}
+
+function setMetaField(text, labels, value) {
+  const lines = text.split('\n')
+  for (let i = 0; i < lines.length; i++) {
+    for (const label of labels) {
+      if (new RegExp(`^\\*\\*${label}\\.\\*\\*`, 'i').test(lines[i].trim())) {
+        lines[i] = `**${labels[0]}.** ${value}`
+        return lines.join('\n')
+      }
+    }
+  }
+  lines.splice(topInsertIndex(lines), 0, '', `**${labels[0]}.** ${value}`)
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n')
 }
 
 function safeInside(root, target) {
@@ -360,7 +549,7 @@ async function familyFile(root, familia) {
     await mkdir(dir, { recursive: true })
   }
   const file = path.join(dir, `${familia}.md`)
-  if (!existsSync(file)) await writeFile(file, `# ${familia}\n\n`, 'utf8')
+  if (!existsSync(file)) await writeFile(file, `# ${familia}\n\n> família de features de ${familia}, com mapa e cards.\n\n**prioridade.** 1\n**importância.** 1\n\n`, 'utf8')
   return file
 }
 
@@ -552,7 +741,14 @@ function coverageReport(data, edges, rows) {
     .filter(dir => path.basename(dir).toLowerCase() !== 'readme.md')
   const dirHasFora = (dir) => data.files
     .filter(file => path.dirname(file) === dir)
-    .some(file => /^##\s+fora de escopo/im.test(data.texts.get(file) ?? ''))
+    .some(file => {
+      const lines = splitText(data.texts.get(file) ?? '').lines
+      const ranges = data.blocks
+        .filter(block => block.file === file)
+        .map(block => [block.start - 1, cardContentEnd(block, lines)])
+      return lines.some((line, index) => /^##\s+fora de escopo/i.test(line) &&
+        !ranges.some(([start, end]) => index >= start && index < end))
+    })
   const familiasSemMapa = familyDirs
     .filter(dir => !data.maps.some(m => path.dirname(m.file) === dir))
     .map(dir => `${relative(data.root, dir)}/`)
@@ -582,8 +778,10 @@ function coverageReport(data, edges, rows) {
     const key = `${rel}\u0000${row.feature}`
     if (!mapGroups.has(key)) mapGroups.set(key, [])
     mapGroups.get(key).push(row.line)
-    const fileBlocks = data.blocks.filter(b => b.file === row.file)
-    if (!fileBlocks.some(b => b.id === row.feature)) mapaLinhasSemCard.push(`\`${row.feature}\` — ${rel}:${row.line}`)
+    const familyIds = new Set(data.blocks
+      .filter(b => b.type === 'feature' && path.dirname(b.file) === path.dirname(row.file))
+      .map(b => b.id))
+    if (!familyIds.has(row.feature)) mapaLinhasSemCard.push(`\`${row.feature}\` — ${rel}:${row.line}`)
   }
   for (const [key, lines] of mapGroups) {
     if (lines.length < 2) continue
@@ -591,6 +789,7 @@ function coverageReport(data, edges, rows) {
     mapaDuplicado.push(`\`${feature}\` — ${rel}:${lines.join(', ')}`)
   }
 
+  const { personas, entities } = domainIdSets(data)
   const personasCitadas = new Map()
   for (const s of scenarios) {
     const m = /^\*\*quem\.\*\*\s*(.+)$/m.exec(s.body)
@@ -598,13 +797,10 @@ function coverageReport(data, edges, rows) {
     for (const name of backtickIds(m[1])) personasCitadas.set(name, s)
   }
   const personasAchadas = []
-  const personaFiles = data.files.filter(f => f.includes(`${path.sep}domain${path.sep}personas${path.sep}`))
-  if (personaFiles.length > 0) {
-    const personaText = personaFiles.map(f => data.texts.get(f) ?? '').join('\n')
+  if (personas.size > 0) {
     for (const [name, scenario] of personasCitadas) {
-      const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      const found = personaText.includes(`\`${name}\``) || new RegExp(`(^|[^a-z0-9-])${escaped}([^a-z0-9-]|$)`, 'i').test(personaText)
-      if (!found) personasAchadas.push(`\`${name}\` — ${label(scenario)}`)
+      if (entities.has(name) || personas.has(name)) continue
+      personasAchadas.push(`\`${name}\` — ${label(scenario)}`)
     }
   }
 
@@ -975,10 +1171,16 @@ function fieldValueLines(campo, valor) {
 function fieldStyle(block, meta, sections = [], multiCard = false) {
   if (multiCard) return 'bold'
   if (meta.structured) return 'heading'
-  const narrative = sections.filter(section => !SECTION_KEYS.get(section.key)?.structured)
-  if (narrative.length) {
-    const bold = narrative.filter(section => section.style === 'bold').length
-    return bold >= narrative.length - bold ? 'bold' : 'heading'
+  const order = orderFor(block)
+  const target = order.indexOf(meta.key)
+  if (target >= 0 && sections.length) {
+    const ranked = sections
+      .map(section => ({ section, rank: order.indexOf(section.key) }))
+      .filter(item => item.rank >= 0)
+    const before = ranked.filter(item => item.rank < target).sort((a, b) => b.rank - a.rank)[0]
+    const after = ranked.filter(item => item.rank > target).sort((a, b) => a.rank - b.rank)[0]
+    const neighbor = before ?? after
+    if (neighbor) return neighbor.section.style
   }
   return block.level >= 2 ? 'bold' : 'heading'
 }
@@ -1088,6 +1290,26 @@ function applySectionValue(lines, section, valueLines) {
   } else {
     lines.splice(section.start + 1, section.end - section.start - 1, ...(valueLines.length ? ['', ...valueLines, ''] : ['']))
   }
+}
+
+/** Aplica um campo a um card nas linhas informadas; usado pela edição única e pelo lote. */
+function applyFeatureField(lines, file, rel, id, meta, valueLines, multiCard) {
+  const block = parseBlocks(file, lines).find(item => item.id === id)
+  if (!block) throw new Error(`${rel}: card \`${id}\` não encontrado. Confira o identificador.`)
+  if (block.type !== 'feature') throw new Error(`${rel}:${block.start}: \`${id}\` é ${block.type}, não feature. Use a ferramenta do tipo certo.`)
+  const contentEnd = cardContentEnd(block, lines)
+  const blockLines = lines.slice(block.start - 1, contentEnd)
+  const sections = scanCardSections(blockLines, block.level >= 2)
+  const existing = findSection(sections, meta.key)
+  let acao = 'atualizada'
+  if (existing) {
+    applySectionValue(blockLines, existing, valueLines)
+  } else {
+    insertSectionOrdered(blockLines, block, meta, valueLines, sections, multiCard)
+    acao = 'criada'
+  }
+  const next = [...lines.slice(0, block.start - 1), ...blockLines, ...lines.slice(contentEnd)]
+  return { acao, block, lines: next, contentEnd }
 }
 
 /* ----------------------------- mapa da família ------------------------- */
@@ -1452,15 +1674,18 @@ async function moveFeatureCard(root, args, data) {
   const cardLines = sourceSplit.lines.slice(source.start - 1, sourceCardEnd)
   while (cardLines.length > 1 && cardLines[cardLines.length - 1].trim() === '') cardLines.pop()
 
-  // linha do mapa sai do arquivo de origem
+  // A linha do mapa vive no mapa da família. Se o destino não tem mapa,
+  // ela permanece onde está; nunca criamos um mapa dentro do arquivo do card.
+  const destinationHasMap = Boolean(locateMap(destSplit.lines))
+  const keepSourceRow = !destinationHasMap
   const sourceRows = mapRows(data).filter(row => row.file === source.file && row.feature === id)
   const sourceRow = sourceRows[0] ?? null
   const sourceRowValues = sourceRow ? rowValues(sourceRow, parseMap(sourceText).columns) : null
   const removeLines = new Set()
   for (let i = source.start - 1; i < sourceCardEnd; i++) removeLines.add(i)
-  for (const row of sourceRows) removeLines.add(row.line - 1)
+  if (!keepSourceRow) for (const row of sourceRows) removeLines.add(row.line - 1)
   let newSourceLines = sourceSplit.lines.filter((_, i) => !removeLines.has(i))
-  if (path.basename(source.file) === `${id}.md`) {
+  if (!keepSourceRow && path.basename(source.file) === `${id}.md`) {
     const leftoverMap = locateMap(newSourceLines)
     if (leftoverMap) newSourceLines.splice(leftoverMap.start, leftoverMap.end - leftoverMap.start)
   }
@@ -1508,28 +1733,14 @@ async function moveFeatureCard(root, args, data) {
         return '—'
       }))
       nextDestText = insertTableRow(nextDestText, rowForDest)
-    } else {
-      // Sem mapa no destino: preserva o cabeçalho e as colunas do mapa de origem.
-      const sourceMapInfo = parseMap(sourceText)
-      if (sourceMapInfo.range && sourceMapInfo.headerLine >= 0) {
-        const header = sourceSplit.lines[sourceMapInfo.headerLine]
-        const separator = sourceSplit.lines[sourceMapInfo.headerLine + 1] ?? joinTableRow(sourceMapInfo.columns.map(() => '---'))
-        const cells = sourceMapInfo.columns.map((name, index) => {
-          if (name === 'feature') return `\`${id}\``
-          const value = sourceRowValues?.[name]
-          if (value !== undefined && value !== null) return value
-          return sourceRow.cells[index] ?? '—'
-        })
-        rowForDest = joinTableRow(cells)
-        nextDestText = `${nextDestText.trimEnd()}\n\n## Mapa da família\n\n${header}\n${separator}\n${rowForDest}\n`
-      }
     }
   }
 
   const newSourceText = joinText(newSourceLines, sourceSplit.eol)
   const warnings = []
   if (!sourceRow) warnings.push(`${relOf(root, source.file)}:${source.start}: linha de origem não existia para \`${id}\`; nenhuma linha foi criada no mapa do destino.`)
-  else if (sourceRows.length > 1) warnings.push(`${relOf(root, source.file)}: ${sourceRows.length} linhas de mapa para \`${id}\`; todas foram movidas para uma única linha no destino.`)
+  else if (sourceRows.length > 1 && !keepSourceRow) warnings.push(`${relOf(root, source.file)}: ${sourceRows.length} linhas de mapa para \`${id}\`; todas foram movidas para uma única linha no destino.`)
+  else if (keepSourceRow) warnings.push(`${relOf(root, source.file)}: linha de \`${id}\` permaneceu no mapa da família; nenhum mapa novo foi criado no arquivo do card.`)
 
   if (args.dry_run) {
     return {
@@ -1778,7 +1989,134 @@ export function apply(ctx, config) {
       cenarios: by('cenario'), casos: by('caso'), perguntas: data.questions.length, mapas: data.maps.length,
       erros: v.errors.length, avisos: v.warnings.length,
       primeirosErros: v.errors.slice(0, 8), primeirosAvisos: v.warnings.slice(0, 8),
+      prompts: data.prompts.length,
+      primeirosPrompts: data.prompts.slice(0, 5).map(p => ({
+        arquivo: relative(root, p.file), linha: p.line, marcador: p.marker, prompt: p.text, peso: p.peso,
+      })),
     })
+  })
+
+  tool('req_meta', 'Lê ou edita o resumo ">", a prioridade e a importância de cada arquivo de 01-gather/. Prioridade e importância começam em 1; a multiplicação ordena o trabalho.', {
+    acao: { type: 'string', description: 'listar (padrão), definir, resumo ou normalizar.' },
+    arquivo: { type: 'string', description: 'Arquivo relativo a 01-gather, nas ações definir e resumo.' },
+    resumo: { type: 'string', description: 'Novo texto do resumo "> ...".' },
+    prioridade: { type: 'number', description: 'Prioridade; 0 significa sem prioridade.' },
+    importancia: { type: 'number', description: 'Importância; multiplica a prioridade.' },
+    limite: { type: 'number', description: 'Máximo de arquivos na listagem (padrão 80).' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
+  }, async (args, exec) => {
+    const root = rootOf(args, exec)
+    const data = await load(root, true)
+    const action = accentless(args.acao || 'listar')
+
+    const rows = [...data.meta.entries()].map(([file, info]) => ({
+      arquivo: relative(root, file),
+      resumo: info.summary?.text ?? '',
+      prioridade: info.prioridade?.value ?? 1,
+      importancia: info.importancia?.value ?? 1,
+      produto: (info.prioridade?.value ?? 1) * (info.importancia?.value ?? 1),
+    })).sort((a, b) => b.produto - a.produto || a.arquivo.localeCompare(b.arquivo))
+
+    if (action === 'listar') {
+      const limit = Math.min(Number(args.limite) || 80, 300)
+      return ok({ total: rows.length, itens: rows.slice(0, limit) })
+    }
+
+    if (action === 'normalizar') {
+      const changed = []
+      const semResumo = []
+      for (const [file, info] of data.meta) {
+        if (!info.summary) semResumo.push(relative(root, file))
+        if (info.prioridade && info.importancia) continue
+        const text = await readFile(file, 'utf8')
+        await writeAtomic(file, insertMetaDefaults(text, info))
+        changed.push(relative(root, file))
+      }
+      invalidate(root)
+      return ok({ normalizados: changed.length, arquivos: changed.slice(0, 40), semResumo: semResumo.slice(0, 40) })
+    }
+
+    if (action === 'resumo' || action === 'definir') {
+      const rel = normalizeRel(root, args.arquivo)
+      const file = path.join(root, rel)
+      if (!existsSync(file)) throw new Error(`arquivo não encontrado: ${rel}`)
+      let text = await readFile(file, 'utf8')
+      if (action === 'resumo') {
+        if (!clean(args.resumo)) throw new Error('informe o resumo')
+        text = setSummary(text, clean(args.resumo))
+      }
+      if (args.prioridade !== undefined) {
+        if (!(Number(args.prioridade) >= 0)) throw new Error('prioridade precisa ser número maior ou igual a zero')
+        text = setMetaField(text, ['prioridade'], Number(args.prioridade))
+      }
+      if (args.importancia !== undefined) {
+        if (!(Number(args.importancia) >= 0)) throw new Error('importância precisa ser número maior ou igual a zero')
+        text = setMetaField(text, ['importância', 'importancia'], Number(args.importancia))
+      }
+      await writeAtomic(file, text)
+      invalidate(root)
+      return ok({ arquivo: rel, ...(await load(root, true).then(d => {
+        const info = d.meta.get(file)
+        return {
+          resumo: info?.summary?.text ?? '',
+          prioridade: info?.prioridade?.value ?? 1,
+          importancia: info?.importancia?.value ?? 1,
+        }
+      })) })
+    }
+
+    throw new Error(`ação inválida: ${args.acao}`)
+  })
+
+  tool('req_prompts', 'Lista pedidos deixados nos arquivos (`!!texto`, `@@texto` ou `##texto` sem espaço) e remove o marcador depois de cumprido. A ordem respeita prioridade × importância.', {
+    acao: { type: 'string', description: 'listar (padrão) ou concluir.' },
+    arquivo: { type: 'string', description: 'Na ação concluir: arquivo relativo a 01-gather.' },
+    linha: { type: 'number', description: 'Na ação concluir: linha do marcador.' },
+    texto: { type: 'string', description: 'Na ação concluir: trecho único do prompt.' },
+    limite: { type: 'number', description: 'Máximo de itens na listagem (padrão 50).' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
+  }, async (args, exec) => {
+    const root = rootOf(args, exec)
+    const data = await load(root, true)
+    const action = accentless(args.acao || 'listar')
+    if (action === 'listar') {
+      const limit = Math.min(Number(args.limite) || 50, 200)
+      return ok({
+        total: data.prompts.length,
+        itens: data.prompts.slice(0, limit).map((item) => ({
+          arquivo: relative(root, item.file),
+          linha: item.line,
+          marcador: item.marker,
+          prompt: item.text,
+          peso: item.peso,
+        })),
+        omitidos: Math.max(0, data.prompts.length - limit),
+      })
+    }
+    if (action === 'concluir') {
+      let target = null
+      if (args.arquivo) {
+        const rel = normalizeRel(root, args.arquivo)
+        const file = path.join(root, rel)
+        const line = Number(args.linha) || 0
+        target = data.prompts.find((item) => item.file === file && (!line || item.line === line))
+      } else if (clean(args.texto)) {
+        const needle = accentless(args.texto)
+        const hits = data.prompts.filter((item) => accentless(item.text).includes(needle))
+        if (hits.length > 1) throw new Error(`texto aparece em ${hits.length} prompts; informe arquivo e linha`)
+        target = hits[0]
+      }
+      if (!target) throw new Error('prompt não encontrado')
+      const lines = (await readFile(target.file, 'utf8')).split('\n')
+      const index = target.line - 1
+      if (!promptMarker(lines[index] ?? '')) throw new Error('a linha não é mais um prompt')
+      lines.splice(index, 1)
+      const text = lines.join('\n').replace(/\n{3,}/g, '\n\n')
+      await writeAtomic(target.file, text.endsWith('\n') ? text : `${text}\n`)
+      invalidate(root)
+      return ok({ concluido: target.text, arquivo: relative(root, target.file), linha: target.line })
+    }
+    throw new Error(`ação inválida: ${args.acao}`)
   })
 
   tool('req_find', 'Procura identificador ou texto no índice e devolve poucos resultados.', {
@@ -2067,9 +2405,10 @@ export function apply(ctx, config) {
     if (existsSync(file)) throw new Error(`arquivo já existe: ${relative(root, file)}`)
     const lines = [
       `# \`${args.id}\``, '',
-      `> ${clean(args.historia)}`, '',
-      '## história', '', clean(args.historia), '',
+      `> ${clean(args.descricao)}`, '',
+      '**prioridade.** 1', '**importância.** 1', '',
       '## descrição', '', clean(args.descricao), '',
+      '## história', '', clean(args.historia), '',
       '## url', '', ...urlLines(args.url).map(url => `- ${url}`), '',
       '## pricing', '', String(args.pricing).trim(), '',
       '## licenciamento', '', String(args.licenciamento).trim(), '',
@@ -2100,25 +2439,15 @@ export function apply(ctx, config) {
     const meta = fieldMeta(args.campo)
     if (!meta) throw new Error(`${relOf(root, b.file)}:${b.start}: campo inválido "${args.campo}". Use historia, quem usa, entra, sai, variações, bordas, depende, fora de escopo, descricao, url, pricing, licenciamento, sdk, linguagens, relacionadas ou variacoes.`)
     const split = splitText(await readFile(b.file, 'utf8'))
-    const contentEnd = cardContentEnd(b, split.lines)
-    const blockLines = split.lines.slice(b.start - 1, contentEnd)
-    const multiCard = data.blocks.filter(other => other.file === b.file).length > 1
-    const sections = scanCardSections(blockLines, b.level >= 2)
-    const existing = findSection(sections, meta.key)
-    const valueLines = fieldValueLines(args.campo, args.valor)
-    let acao = 'atualizada'
-    if (existing) {
-      applySectionValue(blockLines, existing, valueLines)
-    } else {
-      insertSectionOrdered(blockLines, b, meta, valueLines, sections, multiCard)
-      acao = 'criada'
-    }
-    const newLines = [...split.lines.slice(0, b.start - 1), ...blockLines, ...split.lines.slice(contentEnd)]
-    const diff = computeDiff(split.lines, newLines)
     const rel = relOf(root, b.file)
-    assertDiffInside(diff, b.start - 1, contentEnd, rel)
+    const multiCard = data.blocks.filter(other => other.file === b.file).length > 1
+    const valueLines = fieldValueLines(args.campo, args.valor)
+    const applied = applyFeatureField(split.lines, b.file, rel, args.id, meta, valueLines, multiCard)
+    const newLines = applied.lines
+    const diff = computeDiff(split.lines, newLines)
+    assertDiffInside(diff, b.start - 1, applied.contentEnd, rel)
     const result = {
-      acao,
+      acao: applied.acao,
       id: args.id,
       campo: meta.key,
       arquivo: rel,
@@ -2130,6 +2459,117 @@ export function apply(ctx, config) {
     if (diff.totalMudancas > 0) {
       await writeAtomic(b.file, joinText(newLines, split.eol))
       return ok(await withValidation(root, result))
+    }
+    return ok(await withValidation(root, result))
+  })
+
+  tool('req_feature_update_lote', 'Atualiza vários cards em uma chamada: aplica itens em ordem, devolve aplicado/ignorado/erro por item, um único diff por arquivo e uma única validação no fim.', {
+    itens: {
+      type: 'array',
+      required: true,
+      description: 'Lista de {id, campo, valor}.',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'Identificador do card.' },
+          campo: { type: 'string', description: 'Campo a atualizar.' },
+          valor: { type: 'string', description: 'Novo texto.' },
+        },
+        required: ['id', 'campo', 'valor'],
+      },
+    },
+    dry_run: { type: 'boolean', description: 'Devolve os diffs sem gravar.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
+  }, async (args, exec) => {
+    const root = rootOf(args, exec)
+    const data = await load(root, true)
+    const items = Array.isArray(args.itens) ? args.itens : []
+    if (items.length === 0) throw new Error('informe "itens" com ao menos um {id, campo, valor}.')
+    const overlays = new Map()
+    const overlayFor = (file) => {
+      if (!overlays.has(file)) {
+        const original = data.texts.get(file) ?? ''
+        overlays.set(file, { ...splitText(original), original })
+      }
+      return overlays.get(file)
+    }
+    const changedByFile = new Map()
+    const results = []
+    const avisos = []
+
+    for (let index = 0; index < items.length; index++) {
+      const raw = items[index] ?? {}
+      const id = clean(typeof raw === 'object' ? raw.id : '')
+      const campo = clean(typeof raw === 'object' ? raw.campo : '')
+      const valor = typeof raw === 'object' ? String(raw.valor ?? '') : ''
+      try {
+        if (!id) throw new Error(`item ${index + 1}: informe o campo "id".`)
+        if (!campo) throw new Error(`item ${index + 1} (\`${id}\`): informe o campo "campo".`)
+        const block = data.blocks.find(item => item.id === id)
+        if (!block) throw new Error(`item ${index + 1}: identificador \`${id}\` não encontrado. Confira o id.`)
+        if (block.type !== 'feature') throw new Error(`item ${index + 1}: \`${id}\` é ${block.type}, não feature. Use a ferramenta do tipo certo.`)
+        const meta = fieldMeta(campo)
+        if (!meta) throw new Error(`item ${index + 1} (\`${id}\`): campo inválido "${campo}". Use historia, quem usa, entra, sai, variações, bordas, depende, fora de escopo, descricao, url, pricing, licenciamento, sdk, linguagens, relacionadas ou variacoes.`)
+        const file = block.file
+        const rel = relOf(root, file)
+        const overlay = overlayFor(file)
+        const multiCard = data.blocks.filter(other => other.file === file).length > 1
+        const valueLines = fieldValueLines(campo, valor)
+        const applied = applyFeatureField(overlay.lines, file, rel, id, meta, valueLines, multiCard)
+        const diff = computeDiff(overlay.lines, applied.lines)
+        if (diff.totalMudancas === 0) {
+          results.push({ indice: index + 1, id, campo: meta.key, resultado: 'ignorado', motivo: 'o campo já estava com esse valor.', arquivo: rel, linha: applied.block.start })
+          continue
+        }
+        overlay.lines = applied.lines
+        if (!changedByFile.has(file)) changedByFile.set(file, new Set())
+        changedByFile.get(file).add(id)
+        results.push({ indice: index + 1, id, campo: meta.key, resultado: 'aplicado', acao: applied.acao, arquivo: rel, linha: applied.block.start, diff })
+      } catch (error) {
+        results.push({ indice: index + 1, id, campo, resultado: 'erro', motivo: error.message })
+      }
+    }
+
+    const diffs = []
+    const porArquivo = []
+    for (const [file, overlay] of overlays) {
+      const diff = computeDiff(splitText(overlay.original).lines, overlay.lines)
+      if (diff.totalMudancas === 0) continue
+      diffs.push({ arquivo: relOf(root, file), diff })
+      const cards = changedByFile.get(file)?.size ?? 0
+      if (cards > 0) porArquivo.push({ arquivo: relOf(root, file), cardsAlterados: cards })
+    }
+    const result = {
+      acao: 'lote',
+      dry_run: args.dry_run === true,
+      total: results.length,
+      aplicados: results.filter(item => item.resultado === 'aplicado').length,
+      ignorados: results.filter(item => item.resultado === 'ignorado').length,
+      erros: results.filter(item => item.resultado === 'erro').length,
+      itens: results,
+      porArquivo,
+      avisos,
+      diffs,
+    }
+    if (args.dry_run === true) {
+      const v = validate(data)
+      return ok({ ...result, validacao: { totalErros: v.errors.length, totalAvisos: v.warnings.length, erros: v.errors.slice(0, 80), avisos: v.warnings.slice(0, 80) } })
+    }
+    const written = []
+    try {
+      for (const [file, overlay] of overlays) {
+        const next = joinText(overlay.lines, overlay.eol)
+        if (next === overlay.original) continue
+        await writeAtomic(file, next)
+        written.push({ file, original: overlay.original })
+      }
+    } catch (error) {
+      for (const { file, original } of written.reverse()) await writeAtomic(file, original).catch(() => {})
+      throw error
+    }
+    if (written.length === 0) {
+      const v = validate(data)
+      return ok({ ...result, validacao: { totalErros: v.errors.length, totalAvisos: v.warnings.length, erros: v.errors.slice(0, 80), avisos: v.warnings.slice(0, 80) } })
     }
     return ok(await withValidation(root, result))
   })
@@ -2171,9 +2611,13 @@ export function apply(ctx, config) {
     if (args.arquivo) file = safeInside(root, clean(args.arquivo))
     else if (args.familia) file = await familyPath(root, args.familia)
     else {
-      const row = mapRows(data).find(item => item.feature === args.id)
-      if (row) file = row.file
-      else throw new Error(`linha \`${args.id}\`: informe arquivo ou familia para localizar o mapa. Ex.: {"operacao":"set","id":"${args.id}","arquivo":"features/<familia>/<familia>.md","campo":"depende","valor":"..."}.`)
+      const hits = mapRows(data).filter(item => item.feature === args.id)
+      if (hits.length === 1) file = hits[0].file
+      else if (hits.length > 1) {
+        throw new Error(`linha \`${args.id}\` aparece em ${hits.length} mapas: ${hits.map(item => `${relOf(root, item.file)}:${item.line}`).join(', ')}. Informe "arquivo" ou "familia" para escolher o mapa.`)
+      } else {
+        throw new Error(`linha \`${args.id}\`: nenhum mapa contém essa linha. Informe "arquivo" ou "familia" para localizar o mapa. Ex.: {"operacao":"set","id":"${args.id}","arquivo":"features/<familia>/<familia>.md","campo":"depende","valor":"..."}.`)
+      }
     }
     const rel = relOf(root, file)
     const exists = existsSync(file)
@@ -2351,6 +2795,19 @@ export function apply(ctx, config) {
       .filter(block => block.file === file)
       .map(block => [block.start - 1, cardContentEnd(block, split.lines)])
     const insideCard = (line) => cardRanges.some(([start, end]) => line >= start && line < end)
+    const want = normKey(args.ancora)
+    const anchorAt = (i) => {
+      const heading = /^(#{1,6})\s+(.+?)\s*$/.exec(split.lines[i] ?? '')
+      if (heading && normKey(heading[2]) === want) return heading
+      const bold = /^\*\*([^*\n]+?)\.\*\*/.exec(split.lines[i] ?? '')
+      return bold && normKey(bold[1]) === want ? bold : null
+    }
+    const cardAnchor = split.lines.findIndex((line, i) => insideCard(i) && anchorAt(i))
+    if (cardAnchor >= 0 && !split.lines.some((line, i) => !insideCard(i) && anchorAt(i))) {
+      const range = cardRanges.find(([start, end]) => cardAnchor >= start && cardAnchor < end)
+      const block = data.blocks.find(item => item.file === file && item.start - 1 === range?.[0])
+      throw new Error(`${rel}:${cardAnchor + 1}: a âncora "${args.ancora}" pertence ao card \`${block?.id ?? '?'}\` (linhas ${range ? `${range[0] + 1}–${range[1]}` : '?'}); use req_card_edit com {"id":"${block?.id ?? '?'}", ...}.`)
+    }
     const section = locateSection(split.lines, args.ancora, rel, insideCard)
     if (normKey(section.title) === 'mapa da familia') {
       throw new Error(`${rel}:${section.start + 1}: o mapa da família não é prosa. Use req_map_row para editar linhas do mapa.`)

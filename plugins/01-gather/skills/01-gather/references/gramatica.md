@@ -2,6 +2,24 @@
 
 O validador confere títulos, campos e marcadores. Use exatamente estas formas.
 
+## Topo de todo arquivo
+
+Todo arquivo de `01-gather/`, inclusive README, AGENTS, TODO e `bands/`, começa assim:
+
+```markdown
+# `identificador` ou # título
+
+> o que este arquivo é, em uma frase
+
+**prioridade.** 1
+**importância.** 1
+```
+
+- o resumo `>` é a segunda linha não vazia e diz o que o arquivo faz
+- `prioridade` e `importância` são números maiores ou iguais a zero; o padrão é 1
+- `produto = prioridade × importância` ordena o trabalho; 0 significa sem prioridade
+- falta de qualquer um dos três gera aviso e o comando `req_meta` corrige
+
 ## Card completo
 
 Arquivo próprio, começa com `#` e usa seções:
@@ -9,7 +27,10 @@ Arquivo próprio, começa com `#` e usa seções:
 ```markdown
 # `pesquisar-localizacao`
 
-> frase curta na voz da pessoa
+> frase curta que diz o que a feature resolve
+
+**prioridade.** 1
+**importância.** 1
 
 ## história
 ## quem usa
@@ -31,10 +52,13 @@ Arquivo próprio em `features/integracoes/`, começa com `#` e usa seções:
 ```markdown
 # `integracao-<provedor>`
 
-> frase curta na voz da pessoa
+> o que a integração entrega e o que não entrega
 
-## história
+**prioridade.** 1
+**importância.** 1
+
 ## descrição
+## história
 ## url
 ## pricing
 ## licenciamento
