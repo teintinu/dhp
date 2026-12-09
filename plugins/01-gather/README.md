@@ -57,7 +57,23 @@ Integração com provedor é feature, não camada. O card fica em `01-gather/fea
 | `req_validate`, `req_graph` | `req_integration_create` |
 | `req_diff`, `req_compare` | `req_scenario_create`, `req_case_create`, `req_case_link` |
 | `req_find_duplicates`, `req_suggest_name` | `req_question_add`, `req_question_resolve` |
-| | `req_rename`, `req_absorb_plan` |
+| | `req_map_row`, `req_doc_edit`, `req_feature_move` |
+| | `req_archive`, `req_delete`, `req_merge`, `req_rename`, `req_absorb_plan` |
+
+## Correção segura
+
+As ferramentas de escrita aceitam `dry_run: true`, devolvem o diff de linhas e, depois de gravar, anexam erros e avisos da validação. Toda escrita é atômica (tmp + rename) e só o trecho pedido muda.
+
+| Ferramenta | O que faz |
+|---|---|
+| `req_feature_update` | atualiza um campo e **cria a seção quando falta**, na ordem canônica do card; aceita `**campo.**` e `## campo`/`### campo` |
+| `req_map_row` | `set`, `add`, `remove` e `move` na tabela `## Mapa da família`; recusa dependência com curinga ou que feche ciclo e avisa quando a linha não tem card |
+| `req_doc_edit` | `replace`, `append` e `delete` de prosa fora de card, por âncora de seção; exige trecho único e mostra as linhas das ocorrências |
+| `req_feature_move` | move o card entre arquivos da mesma família, inclusive para o arquivo próprio da feature, levando a linha do mapa e ajustando links |
+| `req_case_link` | liga casos a cenário/feature e cenários a features em lote, devolvendo por item `ligado`, `ignorado` com motivo ou `erro` |
+| `req_archive` | aposenta uma feature com o marcador `**aposentada.**`, mantém o histórico e remove a linha do mapa |
+| `req_delete` | remove um documento com `confirmar: true`, backup em `.req-backup/` e recusa se cenário, caso ou integração o referenciar |
+| `req_merge` | mescla dois identificadores do mesmo tipo: une o conteúdo, troca referências, consolida o mapa e remove o card/arquivo absorvido |
 
 ## Regras
 

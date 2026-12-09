@@ -127,6 +127,18 @@ python3 01-gather/scripts/gerar_indice.py  # index.csv com identificador, descri
 
 Critérios de pronto estão em `references/qualidade.md`.
 
+## Ferramentas de correção
+
+Use as ferramentas `req_*` para corrigir o levantamento sem reescrever arquivo inteiro. Toda escrita aceita `dry_run: true`, devolve diff de linhas e anexa a validação ao final.
+
+- `req_feature_update` cria a seção que falta, na ordem canônica; aceita `**campo.**` e `## campo`/`### campo`.
+- `req_map_row` edita o `## Mapa da família` por linha: `set`, `add`, `remove` e `move`.
+- `req_doc_edit` edita prosa fora de card, por âncora de seção, com `replace`, `append` ou `delete`.
+- `req_feature_move` move o card entre arquivos da mesma família, levando a linha do mapa.
+- `req_case_link` resolve vários vínculos em uma chamada e devolve o resultado por item.
+- `req_archive` aposenta a feature mantendo o histórico; `req_delete` remove documento com confirmação e backup.
+- `req_merge` funde dois identificadores do mesmo tipo quando um deles é sinônimo do outro; prefira um único id canônico.
+
 ## Rotas de leitura
 
 | Precisa de | Leia |

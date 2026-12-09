@@ -14,6 +14,7 @@ jobs:
         with:
           node-version: 22
       - run: node --check plugins/01-gather/index.js
+      - run: node --test plugins/01-gather/test/*.test.js
       - run: node --check plugins/off-peak/index.js
       - run: node --check plugins/off-peak/client.js
       - run: node --check plugins/off-peak/peak-window.js

@@ -243,7 +243,9 @@ function validate(data) {
   for (const l of data.links) if (!l.ok) errors.push(`${relative(data.root, l.file)}:${l.line}: link quebrado ${l.target}`)
   for (const q of data.questions) if (!q.ok) warnings.push(`${relative(data.root, q.file)}:${q.line}: pergunta fora do formato`)
   for (const m of data.maps) {
-    const ids = new Set(data.blocks.filter(b => b.file === m.file && b.level <= 2).map(b => b.id))
+    const ids = new Set(data.blocks
+      .filter(b => b.file === m.file && b.level <= 2 && !/^\*\*aposentada\.\*\*/im.test(b.body))
+      .map(b => b.id))
     for (const id of ids) if (!m.ids.includes(id)) errors.push(`${relative(data.root, m.file)}: \`${id}\` sem linha no mapa da família`)
   }
   return { errors, warnings }
@@ -323,18 +325,19 @@ function insertBefore(text, marker, block) {
 }
 
 function addMapRow(text, row) {
-  if (!text.includes('## Mapa da família')) {
-    const map = `## Mapa da família\n\n| feature | quem | flags | depende |\n|---|---|---|---|\n${row}\n`
+  const split = splitText(text)
+  const map = locateMap(split.lines)
+  if (!map) {
+    const block = `## Mapa da família\n\n| feature | quem | flags | depende |\n|---|---|---|---|\n${row}\n`
     const marker = text.includes('## fora de escopo') ? '## fora de escopo' : '## Fora de escopo'
-    return insertBefore(text, marker, map)
+    return insertBefore(text, marker, block)
   }
-  const i = text.indexOf('## Mapa da família')
-  const after = text.slice(i)
-  const lines = after.split('\n')
-  let last = 0
-  for (let n = 0; n < lines.length; n++) if (lines[n].startsWith('|')) last = n
-  lines.splice(last + 1, 0, row)
-  return text.slice(0, i) + lines.join('\n')
+  let last = -1
+  for (let n = map.start + 1; n < map.end; n++) {
+    if (split.lines[n].trim().startsWith('|')) last = n
+  }
+  split.lines.splice(last >= 0 ? last + 1 : map.start + 1, 0, row)
+  return joinText(split.lines, split.eol)
 }
 
 async function familyFile(root, familia) {
@@ -415,7 +418,7 @@ function mapRows(data) {
       const feature = backtickIds(cells[column('feature', 0)])[0]
       if (!feature) continue
       rows.push({
-        file, line: i + 1, feature,
+        file, line: i + 1, feature, cells, columns: header,
         flags: backtickIds(cells[column('flags', 2)] ?? ''),
         depende: backtickIds(cells[column('depende', 3)] ?? ''),
       })
@@ -819,6 +822,863 @@ function appendReviewBullets(text, bullets) {
   return lines.join('\n')
 }
 
+/* -------------------------------------------------------------------------
+ * Edição segura: seções de card, mapa da família, prosa, lote e ciclo de vida.
+ *
+ * Toda escrita passa por writeAtomic (tmp + rename), devolve diff de linhas e
+ * roda a validação existente ao final. O texto fora do trecho pedido não é
+ * reescrito.
+ * ---------------------------------------------------------------------- */
+
+const FIELD_META = {
+  historia: { key: 'historia', label: 'história', structured: false },
+  entra: { key: 'entra', label: 'entra', structured: false },
+  sai: { key: 'sai', label: 'sai', structured: false },
+  variacoes: { key: 'variacoes', label: 'variações', structured: false },
+  bordas: { key: 'bordas', label: 'bordas', structured: false },
+  depende: { key: 'depende de', label: 'depende de', structured: false },
+  'depende de': { key: 'depende de', label: 'depende de', structured: false },
+  fora: { key: 'fora de escopo', label: 'fora de escopo', structured: false },
+  'fora de escopo': { key: 'fora de escopo', label: 'fora de escopo', structured: false },
+  descricao: { key: 'descricao', label: 'descrição', structured: true },
+  url: { key: 'url', label: 'url', structured: true },
+  pricing: { key: 'pricing', label: 'pricing', structured: true },
+  licenciamento: { key: 'licenciamento', label: 'licenciamento', structured: true },
+  sdk: { key: 'sdk', label: 'sdk', structured: true },
+  linguagens: { key: 'sdk', label: 'sdk', structured: true },
+  relacionadas: { key: 'features relacionadas', label: 'features relacionadas', structured: true },
+  'features relacionadas': { key: 'features relacionadas', label: 'features relacionadas', structured: true },
+  'perguntas abertas': { key: 'perguntas abertas', label: 'Perguntas abertas', structured: true },
+  quem: { key: 'quem usa', label: 'quem usa', structured: false },
+  'quem usa': { key: 'quem usa', label: 'quem usa', structured: false },
+}
+
+const SECTION_KEYS = new Map()
+for (const meta of Object.values(FIELD_META)) SECTION_KEYS.set(meta.key, meta)
+SECTION_KEYS.set('quem usa', { key: 'quem usa', label: 'quem usa', structured: false })
+SECTION_KEYS.set('fora de escopo', { key: 'fora de escopo', label: 'fora de escopo', structured: false })
+
+/** Ordem canônica usada para inserir uma seção nova no lugar certo. */
+const CARD_ORDER = {
+  feature: ['historia', 'quem usa', 'entra', 'sai', 'variacoes', 'bordas', 'depende de', 'fora de escopo', 'perguntas abertas'],
+  integracao: ['historia', 'descricao', 'url', 'pricing', 'licenciamento', 'sdk', 'features relacionadas', 'variacoes', 'bordas', 'fora de escopo', 'perguntas abertas'],
+}
+
+function normKey(text) {
+  return clean(text).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[`*#]/g, '').replace(/\.$/, '').replace(/\s+/g, ' ')
+}
+
+function fieldMeta(campo) {
+  const key = normKey(campo)
+  return FIELD_META[key] ?? FIELD_META[key.replace(/\s+/g, '-')] ?? null
+}
+
+function splitText(text) {
+  const eol = String(text).includes('\r\n') ? '\r\n' : '\n'
+  const normalized = eol === '\r\n' ? String(text).replace(/\r\n/g, '\n') : String(text)
+  return { lines: normalized.split('\n'), eol }
+}
+
+function joinText(lines, eol) { return lines.join(eol) }
+
+/** Diff de linhas: bloco alterado por prefixo/sufixo comum, sem reescrever o resto. */
+function computeDiff(oldLines, newLines, limit = 200) {
+  let prefix = 0
+  while (prefix < oldLines.length && prefix < newLines.length && oldLines[prefix] === newLines[prefix]) prefix++
+  let suffix = 0
+  while (suffix < oldLines.length - prefix && suffix < newLines.length - prefix &&
+    oldLines[oldLines.length - 1 - suffix] === newLines[newLines.length - 1 - suffix]) suffix++
+  const oldEnd = oldLines.length - suffix
+  const newEnd = newLines.length - suffix
+  const entries = []
+  for (let i = prefix; i < oldEnd; i++) entries.push({ tipo: '-', linha: i + 1, texto: oldLines[i] })
+  for (let i = prefix; i < newEnd; i++) entries.push({ tipo: '+', linha: i + 1, texto: newLines[i] })
+  const diff = {
+    linhaInicial: prefix + 1,
+    linhasRemovidas: oldEnd - prefix,
+    linhasAdicionadas: newEnd - prefix,
+    oldStart: prefix,
+    oldEnd,
+    newStart: prefix,
+    newEnd,
+    totalMudancas: entries.length,
+    alteracoes: entries.slice(0, limit),
+  }
+  if (entries.length > limit) diff.alteracoes.push({ tipo: '…', texto: `${entries.length - limit} alterações omitidas` })
+  return diff
+}
+
+function assertDiffInside(diff, min, max, file) {
+  if (diff.oldStart === diff.oldEnd) {
+    if (diff.oldStart < min || diff.oldStart > max) {
+      throw new Error(`${file}: alteração fora do trecho pedido (linha ${diff.oldStart + 1}, esperado entre ${min + 1} e ${max + 1}). Nada foi gravado.`)
+    }
+    return
+  }
+  if (diff.oldStart < min || diff.oldEnd > max) {
+    throw new Error(`${file}: alteração fora do trecho pedido (linhas ${diff.oldStart + 1}–${diff.oldEnd}, esperado entre ${min + 1} e ${max + 1}). Nada foi gravado.`)
+  }
+}
+
+async function withValidation(root, result) {
+  invalidate(root)
+  const data = await load(root, true)
+  const v = validate(data)
+  return {
+    ...result,
+    validacao: {
+      totalErros: v.errors.length,
+      totalAvisos: v.warnings.length,
+      erros: v.errors.slice(0, 80),
+      avisos: v.warnings.slice(0, 80),
+    },
+  }
+}
+
+function relOf(root, file) { return relative(root, file) }
+
+function normalizeRel(root, value) {
+  const raw = clean(value).replace(/^\.\//, '').replace(new RegExp(`^${GATHER_DIR}/`), '')
+  return relOf(root, safeInside(root, raw))
+}
+
+function valueToLines(value) {
+  const lines = String(value ?? '').replace(/\r\n?/g, '\n').split('\n')
+  while (lines.length && lines[0].trim() === '') lines.shift()
+  while (lines.length && lines[lines.length - 1].trim() === '') lines.pop()
+  return lines
+}
+
+function fieldValueLines(campo, valor) {
+  const key = fieldMeta(campo)?.key
+  if (key === 'features relacionadas' || campo === 'relacionadas') return valueToLines(relatedLines(valor))
+  if (key === 'url') return urlLines(valor).map(url => `- ${url}`)
+  if (campo === 'linguagens') return [`- linguagens: ${clean(valor)}`]
+  return valueToLines(valor)
+}
+
+function fieldStyle(block, meta, sections = []) {
+  if (meta.structured) return 'heading'
+  const narrative = sections.filter(section => !SECTION_KEYS.get(section.key)?.structured)
+  if (narrative.length) {
+    const bold = narrative.filter(section => section.style === 'bold').length
+    return bold >= narrative.length - bold ? 'bold' : 'heading'
+  }
+  return block.level >= 2 ? 'bold' : 'heading'
+}
+
+function sectionStartSet(lines, stopAtMap = true) {
+  const set = new Set()
+  let fence = false
+  for (let i = 1; i < lines.length; i++) {
+    if (stopAtMap && isMapHeading(lines[i])) break
+    if (/^\s*```/.test(lines[i])) { fence = !fence; continue }
+    if (fence) continue
+    const bold = /^\*\*([^*\n]+?)\*\*/.exec(lines[i])
+    const heading = /^(#{2,6})\s+(.+?)\s*$/.exec(lines[i])
+    if (bold && SECTION_KEYS.has(normKey(bold[1]))) set.add(i)
+    else if (heading && SECTION_KEYS.has(normKey(heading[2]))) set.add(i)
+  }
+  return set
+}
+
+/** Seções reconhecidas de um card, com início, fim e conteúdo. */
+function scanCardSections(lines, stopAtMap = true) {
+  const starts = sectionStartSet(lines, stopAtMap)
+  const sections = []
+  let fence = false
+  for (let i = 1; i < lines.length; i++) {
+    if (stopAtMap && isMapHeading(lines[i])) break
+    if (/^\s*```/.test(lines[i])) { fence = !fence; continue }
+    if (fence) continue
+    const bold = /^\*\*([^*\n]+?)\*\*\s*(.*)$/.exec(lines[i])
+    const heading = /^(#{2,6})\s+(.+?)\s*$/.exec(lines[i])
+    let key = null
+    let style = null
+    let label = null
+    let level = 0
+    let inline = ''
+    if (bold) {
+      key = SECTION_KEYS.get(normKey(bold[1]))?.key ?? null
+      style = 'bold'; label = bold[1].replace(/\.$/, '').trim(); inline = bold[2] ?? ''
+    } else if (heading) {
+      key = SECTION_KEYS.get(normKey(heading[2]))?.key ?? null
+      style = 'heading'; label = heading[2].trim(); level = heading[1].length
+    }
+    if (!key) continue
+    let end = i + 1
+    if (style === 'bold') {
+      while (end < lines.length && lines[end].trim() !== '' && !starts.has(end) && !/^#{1,6}\s/.test(lines[end])) end++
+    } else {
+      while (end < lines.length) {
+        const next = /^(#{1,6})\s+/.exec(lines[end])
+        if (next && next[1].length <= level) break
+        end++
+      }
+    }
+    sections.push({ key, style, label, level, start: i, end, inline })
+  }
+  return sections
+}
+
+function orderFor(block) {
+  return isIntegrationBlock(block) ? CARD_ORDER.integracao : CARD_ORDER.feature
+}
+
+function findSection(sections, key) { return sections.find(s => s.key === key) ?? null }
+
+function renderNewSection(block, meta, valueLines, sections = []) {
+  const style = fieldStyle(block, meta, sections)
+  if (style === 'bold') {
+    const first = valueLines.length ? ` ${valueLines[0]}` : ''
+    return [`**${meta.label}.**${first}`, ...valueLines.slice(1)]
+  }
+  return [`## ${meta.label}`, '', ...valueLines]
+}
+
+function insertSectionOrdered(lines, block, meta, valueLines, sections) {
+  const order = orderFor(block)
+  const rank = order.indexOf(meta.key)
+  let at = null
+  const higher = sections.filter(s => order.indexOf(s.key) > rank).sort((a, b) => a.start - b.start)
+  if (higher.length) {
+    at = higher[0].start
+  } else if (sections.length) {
+    at = Math.max(...sections.map(s => s.end))
+  } else {
+    at = -1
+    for (let i = 1; i < lines.length; i++) {
+      if (/^##\s+/.test(lines[i])) { at = i; break }
+    }
+    if (at < 0) {
+      at = lines.length
+      while (at > 1 && lines[at - 1].trim() === '') at--
+    }
+  }
+  const rendered = renderNewSection(block, meta, valueLines, sections)
+  const before = lines.slice(0, at)
+  while (before.length > 1 && before[before.length - 1].trim() === '') before.pop()
+  const after = lines.slice(at)
+  while (after.length && after[0].trim() === '') after.shift()
+  lines.splice(0, lines.length, ...before, '', ...rendered, '', ...after)
+}
+
+function applySectionValue(lines, section, valueLines) {
+  if (section.style === 'bold') {
+    const first = valueLines.length ? ` ${valueLines[0]}` : ''
+    lines.splice(section.start, section.end - section.start, `**${section.label}.**${first}`, ...valueLines.slice(1))
+  } else {
+    lines.splice(section.start + 1, section.end - section.start - 1, ...(valueLines.length ? ['', ...valueLines, ''] : ['']))
+  }
+}
+
+/* ----------------------------- mapa da família ------------------------- */
+
+const MAP_DEFAULT_COLUMNS = ['feature', 'quem', 'flags', 'depende']
+
+function isMapHeading(line) {
+  return /^##\s+/.test(line) && normKey(line.replace(/^##\s+/, '')) === 'mapa da familia'
+}
+
+function locateMap(lines) {
+  for (let i = 0; i < lines.length; i++) {
+    if (!isMapHeading(lines[i])) continue
+    let end = i + 1
+    while (end < lines.length && !/^##\s+/.test(lines[end])) end++
+    return { start: i, end }
+  }
+  return null
+}
+
+/**
+ * Fim real do conteúdo de um card. O parser fecha blocos apenas em títulos com
+ * id; o último card compacto da família, portanto, avançaria até o fim do
+ * arquivo. Aqui o card compacto termina no mapa; o card completo (nível 1) é o
+ * arquivo inteiro, inclusive o que vem depois do mapa.
+ */
+function cardContentEnd(block, lines) {
+  if (block.level >= 2) {
+    for (let i = block.start - 1; i < block.end && i < lines.length; i++) {
+      if (isMapHeading(lines[i])) return i
+    }
+  }
+  return block.end
+}
+
+function splitTableRow(line) {
+  return line.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map(cell => cell.trim())
+}
+
+function joinTableRow(cells) { return `| ${cells.join(' | ')} |` }
+
+function isSeparatorRow(cells) {
+  return cells.length > 0 && cells.every(cell => /^:?-{3,}:?$/.test(cell.replace(/\s/g, '')))
+}
+
+function parseIds(value) {
+  const raw = String(value ?? '').trim()
+  if (raw === '' || raw === '—' || raw === '-') return []
+  const ticked = [...raw.matchAll(/`([^`]+)`/g)].map(m => m[1].trim()).filter(Boolean)
+  if (ticked.length) return ticked
+  return raw.split(/[,;\n]+/).map(part => part.trim().replace(/^[-•]\s*/, '').trim()).filter(Boolean)
+}
+
+function formatIds(ids) { return ids.length ? ids.map(id => `\`${id}\``).join(', ') : '—' }
+
+function parseMap(text) {
+  const { lines } = splitText(text)
+  const range = locateMap(lines)
+  if (!range) return { range: null, lines, columns: [...MAP_DEFAULT_COLUMNS], headerLine: -1, rows: [] }
+  let headerLine = -1
+  let columns = [...MAP_DEFAULT_COLUMNS]
+  for (let i = range.start + 1; i < range.end; i++) {
+    if (!lines[i].trim().startsWith('|')) continue
+    const cells = splitTableRow(lines[i])
+    if (normKey(cells[0] ?? '') === 'feature') {
+      headerLine = i
+      columns = cells.map(cell => normKey(cell))
+      break
+    }
+  }
+  const rows = []
+  if (headerLine >= 0) {
+    const featureAt = Math.max(0, columns.indexOf('feature'))
+    for (let i = headerLine + 1; i < range.end; i++) {
+      const line = lines[i]
+      if (!line.trim().startsWith('|')) continue
+      const cells = splitTableRow(line)
+      if (isSeparatorRow(cells)) continue
+      const feature = parseIds(cells[featureAt] ?? '')[0] ?? (cells[featureAt] ?? '').replace(/`/g, '').trim()
+      if (!feature) continue
+      rows.push({ line: i, feature, cells })
+    }
+  }
+  return { range, lines, columns, headerLine, rows }
+}
+
+function mapColumnValue(row, columns, name) {
+  const at = columns.indexOf(name)
+  return at >= 0 ? (row.cells[at] ?? '') : ''
+}
+
+function rowValues(row, columns) {
+  return {
+    feature: row.feature,
+    quem: mapColumnValue(row, columns, 'quem'),
+    fontes: mapColumnValue(row, columns, 'fontes'),
+    flags: formatIds(parseIds(mapColumnValue(row, columns, 'flags'))),
+    depende: formatIds(parseIds(mapColumnValue(row, columns, 'depende'))),
+  }
+}
+
+function validateDependencies(root, data, rowFile, rowLine, feature, depends) {
+  const warnings = []
+  const errors = []
+  const ids = new Set(data.blocks.map(b => b.id))
+  const wildcard = depends.filter(dep => dep.includes('*'))
+  if (wildcard.length) {
+    errors.push(`${relOf(root, rowFile)}:${rowLine}: dependência com curinga ${wildcard.map(dep => `\`${dep}\``).join(', ')}. Use o identificador exato da feature.`)
+  }
+  if (depends.includes(feature)) {
+    errors.push(`${relOf(root, rowFile)}:${rowLine}: \`${feature}\` não pode depender de si mesma. Remova a auto-dependência.`)
+  }
+  for (const dep of depends) {
+    if (!dep.includes('*') && !ids.has(dep)) warnings.push(`${relOf(root, rowFile)}:${rowLine}: \`${feature}\` depende de \`${dep}\`, que não tem card. Crie o card ou corrija o identificador.`)
+  }
+  const rows = mapRows(data)
+  const edges = []
+  const seen = new Set()
+  for (const row of rows) {
+    for (const dep of row.depende) {
+      if (dep === row.feature || dep.includes('*')) continue
+      const key = `${row.feature}\u0000${dep}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      edges.push([row.feature, dep])
+    }
+  }
+  // substitui as arestas declaradas por esta linha
+  const filtered = edges.filter(([from]) => from !== feature)
+  for (const dep of depends) {
+    if (dep === feature || dep.includes('*')) continue
+    const key = `${feature}\u0000${dep}`
+    if (!seen.has(key) || !filtered.some(([from, to]) => from === feature && to === dep)) filtered.push([feature, dep])
+  }
+  const cycles = dependencyCycles(filtered, ids)
+  if (cycles.length) {
+    const cycle = cycles[0]
+    errors.push(`${relOf(root, rowFile)}:${rowLine}: dependência criaria ciclo: ${cycle.join(' → ')}. Remova uma das arestas do ciclo.`)
+  }
+  return { errors, warnings }
+}
+
+function mapWarnings(root, data, file, id, line) {
+  const warnings = []
+  const sameFile = data.blocks.some(b => b.file === file && b.id === id)
+  const sameFamily = data.blocks.some(b => path.dirname(b.file) === path.dirname(file) && b.id === id)
+  if (!sameFile) {
+    warnings.push(sameFamily
+      ? `${relOf(root, file)}:${line}: linha \`${id}\` sem card no mesmo arquivo (o card existe na família). Confira se a linha deve ficar neste mapa.`
+      : `${relOf(root, file)}:${line}: linha \`${id}\` sem card no mesmo arquivo nem na família. Crie o card ou remova a linha.`)
+  }
+  return warnings
+}
+
+function insertTableRow(text, rowText) {
+  const { lines, eol } = splitText(text)
+  const map = locateMap(lines)
+  if (!map) return addMapRow(text, rowText)
+  const parsed = parseMap(text)
+  const at = (parsed.rows.length ? parsed.rows[parsed.rows.length - 1].line + 1 : (parsed.headerLine >= 0 ? parsed.headerLine + 2 : map.start + 1))
+  lines.splice(at, 0, rowText)
+  return joinText(lines, eol)
+}
+
+/* ----------------------------- prosa fora do card ---------------------- */
+
+function locateSection(lines, ancora, file) {
+  const want = normKey(ancora)
+  const found = []
+  let fence = false
+  for (let i = 0; i < lines.length; i++) {
+    if (/^\s*```/.test(lines[i])) { fence = !fence; continue }
+    if (fence) continue
+    const m = /^(#{1,6})\s+(.+?)\s*$/.exec(lines[i])
+    if (m && normKey(m[2]) === want) found.push({ start: i, level: m[1].length, title: m[2].trim() })
+  }
+  if (found.length === 0) {
+    const headings = lines.map((line, i) => ({ line, i })).filter(({ line }) => /^#{1,6}\s+/.test(line)).slice(0, 8)
+    const hint = headings.length ? ` Seções disponíveis: ${headings.map(({ line, i }) => `${i + 1}: ${line.trim()}`).join('; ')}.` : ''
+    throw new Error(`${file}: âncora de seção não encontrada: "${ancora}". Confira o título ou passe a âncora exata.${hint}`)
+  }
+  if (found.length > 1) {
+    throw new Error(`${file}: âncora de seção ambígua: "${ancora}" aparece nas linhas ${found.map(s => s.start + 1).join(', ')}. Use um título único.`)
+  }
+  const section = found[0]
+  let end = section.start + 1
+  while (end < lines.length) {
+    const m = /^(#{1,6})\s+/.exec(lines[end])
+    if (m && m[1].length <= section.level) break
+    end++
+  }
+  return { ...section, end }
+}
+
+function assertOutsideCards(data, file, start, end) {
+  const fileLines = splitText(data.texts.get(file) ?? '').lines
+  for (const block of data.blocks.filter(b => b.file === file)) {
+    const blockEnd = cardContentEnd(block, fileLines)
+    if (start < blockEnd && end > block.start - 1) {
+      throw new Error(`${relOf(data.root, file)}:${start + 1}: o trecho está dentro do card \`${block.id}\` (linhas ${block.start}–${blockEnd}). Use req_feature_update ou req_map_row em vez de req_doc_edit.`)
+    }
+  }
+}
+
+function occurrencesOf(haystack, needle) {
+  const out = []
+  let from = 0
+  while (needle.length > 0) {
+    const at = haystack.indexOf(needle, from)
+    if (at < 0) break
+    out.push(at)
+    from = at + needle.length
+  }
+  return out
+}
+
+/* ----------------------------- mover card ------------------------------- */
+
+async function familyPath(root, familia) {
+  const dir = path.join(root, 'features', familia)
+  if (existsSync(dir)) {
+    const entries = (await readdir(dir)).filter(name => name.endsWith('.md') && name !== 'README.md').sort()
+    if (entries.length) return path.join(dir, entries[0])
+  }
+  return path.join(dir, `${familia}.md`)
+}
+
+function convertCardForDestination(cardLines, id, targetLevel) {
+  const map = locateMap(cardLines)
+  const cleanLines = map ? [...cardLines.slice(0, map.start), ...cardLines.slice(map.end)] : cardLines
+  const header = `#${'#'.repeat(targetLevel - 1)} \`${id}\``
+  const m = /^(#{1,2})\s+`([^`]+)`/.exec(cleanLines[0] ?? '')
+  const sourceLevel = m ? m[1].length : targetLevel
+  if (sourceLevel === targetLevel) {
+    return [header, ...cleanLines.slice(1)]
+  }
+  const sections = scanCardSections(cleanLines)
+  if (sections.length === 0) return [header, ...cleanLines.slice(1)]
+  const out = [header]
+  let cursor = 1
+  for (const section of sections) {
+    out.push(...cleanLines.slice(cursor, section.start))
+    const body = section.style === 'bold'
+      ? [section.inline, ...cleanLines.slice(section.start + 1, section.end)]
+      : cleanLines.slice(section.start + 1, section.end)
+    while (body.length && body[0].trim() === '') body.shift()
+    while (body.length && body[body.length - 1].trim() === '') body.pop()
+    const meta = SECTION_KEYS.get(section.key)
+    if (section.style === 'bold' && targetLevel === 1) {
+      out.push(`## ${meta?.label ?? section.label}`, '', ...body, '')
+    } else if (section.style === 'heading' && targetLevel === 2) {
+      const simple = body.length <= 1 && !body.some(line => /^\s*(?:\||[-*+]\s|\d+[.)]\s)/.test(line))
+      if (simple) {
+        const first = body[0] ?? ''
+        out.push(`**${meta?.label ?? section.label}.**${first ? ` ${first}` : ''}`, '')
+      } else {
+        // Tabelas, listas e prosa longa continuam como seção: colapsar em uma
+        // linha quebraria o markdown.
+        out.push(`## ${meta?.label ?? section.label}`, '', ...body, '')
+      }
+    } else {
+      out.push(...cleanLines.slice(section.start, section.end))
+    }
+    cursor = section.end
+  }
+  out.push(...cleanLines.slice(cursor))
+  return out
+}
+
+function rebaseLinks(cardLines, sourceFile, destFile) {
+  const fromDir = path.dirname(sourceFile)
+  const toDir = path.dirname(destFile)
+  if (fromDir === toDir) return cardLines
+  return cardLines.map(line => line.replace(/\]\(([^)\s]+)\)/g, (whole, target) => {
+    if (/^(https?:|#|mailto:)/i.test(target) || target.startsWith('/')) return whole
+    const [pathPart, fragment] = target.split('#')
+    if (!pathPart) return whole
+    const absolute = path.resolve(fromDir, pathPart)
+    const rebased = path.relative(toDir, absolute).split(path.sep).join('/') || path.basename(absolute)
+    return `](${rebased}${fragment ? `#${fragment}` : ''})`
+  }))
+}
+
+async function moveFeatureCard(root, args, data) {
+  const id = args.id
+  assertId(id)
+  const origin = args.origem || args.arquivo
+  let source = data.blocks.find(b => b.id === id && (!origin || relOf(root, b.file) === normalizeRel(root, origin)))
+  if (!source) throw new Error(`${origin ? normalizeRel(root, origin) : 'repositório'}: card \`${id}\` não encontrado. Confira o identificador${origin ? ' e o arquivo de origem' : ''}.`)
+  if (source.type !== 'feature') throw new Error(`${relOf(root, source.file)}:${source.start}: \`${id}\` é ${source.type}, não feature. Use a ferramenta do tipo certo.`)
+
+  let destFile = null
+  if (args.destino) {
+    const value = String(args.destino).trim()
+    const direct = normalizeRel(root, value)
+    const full = path.resolve(root, direct)
+    if (direct.endsWith('.md')) destFile = full
+    else if (existsSync(full)) destFile = path.join(full, `${id}.md`)
+    else throw new Error(`${value}: destino deve ser um arquivo .md ou uma pasta existente. Informe, por exemplo, features/${path.basename(path.dirname(source.file))}/${id}.md.`)
+  } else if (args.destinoFamilia || args.familia) {
+    destFile = await familyPath(root, args.destinoFamilia || args.familia)
+  } else {
+    throw new Error(`card \`${id}\`: informe destino (arquivo .md) ou destinoFamilia. Ex.: {"id":"${id}","destino":"features/${path.basename(path.dirname(source.file))}/${id}.md"}.`)
+  }
+
+  if (!origin && source.file === destFile) {
+    const other = data.blocks.find(b => b.id === id && b.file !== destFile)
+    if (other) source = other
+  }
+  const destBlocks = data.blocks.filter(b => b.file === destFile && b.id === id)
+  if (destBlocks.length) {
+    throw new Error(`${relOf(root, destFile)}:${destBlocks[0].start}: identificador \`${id}\` já existe no destino. Corrija o identificador antes de mover ou escolha outro arquivo.`)
+  }
+  if (destFile === source.file) throw new Error(`${relOf(root, destFile)}: o card \`${id}\` já está neste arquivo. Informe outro destino.`)
+  if (path.dirname(destFile) !== path.dirname(source.file)) {
+    throw new Error(`${relOf(root, destFile)}: destino fora da família de \`${id}\` (${relOf(root, path.dirname(source.file))}/). Mova apenas entre arquivos da mesma família.`)
+  }
+
+  const sourceText = await readFile(source.file, 'utf8')
+  const destExists = existsSync(destFile)
+  const destText = destExists
+    ? await readFile(destFile, 'utf8')
+    : (path.basename(destFile) === `${id}.md` ? '' : `# ${path.basename(path.dirname(destFile))}\n\n`)
+  if (destText.includes(`## \`${id}\``) || destText.includes(`# \`${id}\``)) {
+    throw new Error(`${relOf(root, destFile)}: identificador \`${id}\` já existe no destino. Escolha outro arquivo.`)
+  }
+
+  const sourceSplit = splitText(sourceText)
+  const destSplit = splitText(destText)
+  const sourceCardEnd = cardContentEnd(source, sourceSplit.lines)
+  const cardLines = sourceSplit.lines.slice(source.start - 1, sourceCardEnd)
+  while (cardLines.length > 1 && cardLines[cardLines.length - 1].trim() === '') cardLines.pop()
+
+  // linha do mapa sai do arquivo de origem
+  const sourceRows = mapRows(data).filter(row => row.file === source.file && row.feature === id)
+  const sourceRow = sourceRows[0] ?? null
+  const sourceRowText = sourceRow ? sourceSplit.lines[sourceRow.line - 1] : null
+  const sourceRowValues = sourceRow ? rowValues(sourceRow, parseMap(sourceText).columns) : null
+  const removeLines = new Set()
+  for (let i = source.start - 1; i < sourceCardEnd; i++) removeLines.add(i)
+  for (const row of sourceRows) removeLines.add(row.line - 1)
+  let newSourceLines = sourceSplit.lines.filter((_, i) => !removeLines.has(i))
+  if (path.basename(source.file) === `${id}.md`) {
+    const leftoverMap = locateMap(newSourceLines)
+    if (leftoverMap) newSourceLines.splice(leftoverMap.start, leftoverMap.end - leftoverMap.start)
+  }
+  while (newSourceLines.length && newSourceLines[newSourceLines.length - 1].trim() === '') newSourceLines.pop()
+
+  // card no destino, com nível e links ajustados
+  const targetLevel = path.basename(destFile) === `${id}.md` ? 1 : 2
+  const moved = convertCardForDestination(rebaseLinks(cardLines, source.file, destFile), id, targetLevel)
+  const destMap = locateMap(destSplit.lines)
+  let at = destMap ? destMap.start : destSplit.lines.length
+  while (at > 0 && destSplit.lines[at - 1].trim() === '') at--
+  const destBefore = destSplit.lines.slice(0, at)
+  while (destBefore.length && destBefore[destBefore.length - 1].trim() === '') destBefore.pop()
+  const destAfter = destSplit.lines.slice(at)
+  while (destAfter.length && destAfter[0].trim() === '') destAfter.shift()
+  destSplit.lines = [...(destBefore.length ? [...destBefore, ''] : []), ...moved, '', ...destAfter]
+  while (destSplit.lines.length && destSplit.lines[destSplit.lines.length - 1].trim() === '') destSplit.lines.pop()
+
+  let nextDestText = joinText(destSplit.lines, destSplit.eol)
+  const destMapBefore = parseMap(nextDestText)
+  const existingDestRows = destMapBefore.rows.filter(row => row.feature === id)
+  const previousValues = existingDestRows[0] ? rowValues(existingDestRows[0], destMapBefore.columns) : null
+  if (existingDestRows.length) {
+    const destLines = splitText(nextDestText)
+    for (const row of [...existingDestRows].sort((a, b) => b.line - a.line)) destLines.lines.splice(row.line, 1)
+    nextDestText = joinText(destLines.lines, destLines.eol)
+  }
+  const combineCell = (name) => {
+    if (name === 'flags' || name === 'depende') {
+      return formatIds([...new Set([...parseIds(previousValues?.[name]), ...parseIds(sourceRowValues?.[name])])])
+    }
+    const source = clean(sourceRowValues?.[name])
+    if (source && source !== '—') return source
+    return previousValues?.[name] ?? '—'
+  }
+  const rowForDest = (() => {
+    const destMapInfo = parseMap(nextDestText)
+    if (destMapInfo.range) {
+      const cells = destMapInfo.columns.map(name => {
+        if (name === 'feature') return `\`${id}\``
+        if (['depende', 'flags', 'quem', 'fontes'].includes(name)) return combineCell(name)
+        return '—'
+      })
+      return joinTableRow(cells)
+    }
+    const cells = MAP_DEFAULT_COLUMNS.map(name => {
+      if (name === 'feature') return `\`${id}\``
+      return combineCell(name)
+    })
+    return joinTableRow(cells)
+  })()
+  nextDestText = insertTableRow(nextDestText, rowForDest)
+
+  const newSourceText = joinText(newSourceLines, sourceSplit.eol)
+  const warnings = []
+  if (!sourceRowText) warnings.push(`${relOf(root, source.file)}: card \`${id}\` sem linha no mapa de origem. O mapa do destino recebeu a linha; confira os dois mapas.`)
+  if (sourceRows.length > 1) warnings.push(`${relOf(root, source.file)}: ${sourceRows.length} linhas de mapa para \`${id}\`; todas foram movidas para uma única linha no destino.`)
+
+  if (args.dry_run) {
+    return {
+      dry_run: true,
+      acao: 'moveria',
+      id,
+      de: relOf(root, source.file),
+      para: relOf(root, destFile),
+      avisos: warnings,
+      diffs: [
+        { arquivo: relOf(root, source.file), diff: computeDiff(splitText(sourceText).lines, newSourceLines) },
+        { arquivo: relOf(root, destFile), diff: computeDiff(splitText(destText).lines, splitText(nextDestText).lines) },
+      ],
+    }
+  }
+
+  await mkdir(path.dirname(destFile), { recursive: true })
+  await writeAtomic(destFile, nextDestText)
+  try {
+    if (newSourceText.trim() === '' && path.basename(source.file) === `${id}.md`) {
+      const { unlink } = await import('node:fs/promises')
+      await unlink(source.file)
+    } else {
+      await writeAtomic(source.file, newSourceText)
+    }
+  } catch (error) {
+    await writeAtomic(destFile, destText)
+    throw error
+  }
+
+  return await withValidation(root, {
+    acao: 'movida',
+    id,
+    de: relOf(root, source.file),
+    para: relOf(root, destFile),
+    avisos: warnings,
+    mapa: rowForDest,
+    diffs: [
+      { arquivo: relOf(root, source.file), diff: computeDiff(splitText(sourceText).lines, newSourceLines) },
+      { arquivo: relOf(root, destFile), diff: computeDiff(splitText(destText).lines, splitText(nextDestText).lines) },
+    ],
+  })
+}
+
+/* ----------------------------- lote de vínculos ------------------------- */
+
+/** Funde o conteúdo do card de origem no card canônico, sem perder seções únicas. */
+function mergeCardContent(dstCard, srcCard, source, target, destino) {
+  const dstLines = [...dstCard]
+  const dstLevel = /^(#{1,2})\s+/.exec(dstLines[0] ?? '')?.[1]?.length ?? target.level
+  const srcMap = locateMap(srcCard)
+  const srcClean = srcMap ? [...srcCard.slice(0, srcMap.start), ...srcCard.slice(srcMap.end)] : [...srcCard]
+  const srcSections = scanCardSections(srcClean, false)
+  const pseudo = { level: dstLevel, type: source.type, file: target.file, id: destino }
+
+  if (source.type === 'caso') {
+    const body = srcClean.slice(1).filter(line => line.trim())
+    const existingKeys = new Set(dstLines.map(line => /^(cenário|feature):/.exec(line)?.[1]).filter(Boolean))
+    for (const line of body) {
+      const key = /^(cenário|feature):/.exec(line)?.[1]
+      if (key) {
+        if (existingKeys.has(key)) continue
+        existingKeys.add(key)
+      }
+      if (dstLines.some(item => item.trim() === line.trim())) continue
+      let at = dstLines.length
+      while (at > 1 && dstLines[at - 1].trim() === '') at--
+      dstLines.splice(at, 0, line)
+    }
+    dstLines[0] = `${'#'.repeat(dstLevel)} \`${destino}\``
+    return dstLines
+  }
+
+  if (source.type === 'cenario' || source.type === 'outro') {
+    const fieldKey = (line) => {
+      const m = /^\*\*([^*\n]+?)\.\*\*\s*(.*)$/.exec(line)
+      return m ? { key: normKey(m[1]), value: m[2] } : null
+    }
+    const dstFieldLines = new Map()
+    dstLines.forEach((line, index) => {
+      const field = fieldKey(line)
+      if (field && !dstFieldLines.has(field.key)) dstFieldLines.set(field.key, index)
+    })
+    for (const line of srcClean.slice(1)) {
+      if (!line.trim()) continue
+      const field = fieldKey(line)
+      if (field) {
+        const at = dstFieldLines.get(field.key)
+        if (at !== undefined) {
+          if (field.key === 'features') {
+            const merged = formatIds([...new Set([...parseIds(dstLines[at].replace(/^\*\*features\.\*\*/, '')), ...parseIds(field.value)])])
+            dstLines[at] = `**features.** ${merged}`
+          } else if (!dstLines[at].replace(/^\*\*[^*]+\.\*\*/, '').trim() && field.value.trim()) {
+            dstLines[at] = line.trim()
+          }
+          continue
+        }
+        let insertAt = dstLines.length
+        while (insertAt > 1 && dstLines[insertAt - 1].trim() === '') insertAt--
+        dstLines.splice(insertAt, 0, line.trim())
+        dstFieldLines.set(field.key, insertAt)
+        continue
+      }
+      if (dstLines.some(item => item.trim() === line.trim())) continue
+      let insertAt = dstLines.length
+      while (insertAt > 1 && dstLines[insertAt - 1].trim() === '') insertAt--
+      dstLines.splice(insertAt, 0, line)
+    }
+    dstLines[0] = `${'#'.repeat(dstLevel)} \`${destino}\``
+    return dstLines
+  }
+
+  // preâmbulo (citação, avisos) que só existe na origem
+  const firstSrc = srcSections.length ? srcSections[0].start : srcClean.length
+  const srcPreamble = srcClean.slice(1, firstSrc).filter(line => line.trim() && !dstLines.some(d => d.trim() === line.trim()))
+  if (srcPreamble.length) {
+    const firstDst = scanCardSections(dstLines, false)[0]?.start ?? dstLines.length
+    let at = firstDst
+    while (at > 1 && dstLines[at - 1].trim() === '') at--
+    dstLines.splice(at, 0, ...srcPreamble)
+  }
+
+  for (const section of srcSections) {
+    const meta = SECTION_KEYS.get(section.key)
+    const content = section.style === 'bold'
+      ? [section.inline, ...srcClean.slice(section.start + 1, section.end)]
+      : srcClean.slice(section.start + 1, section.end)
+    while (content.length && content[0].trim() === '') content.shift()
+    while (content.length && content[content.length - 1].trim() === '') content.pop()
+    if (content.length === 0) continue
+    const sections = scanCardSections(dstLines, false)
+    const existing = findSection(sections, section.key)
+    if (!existing) {
+      if (meta) insertSectionOrdered(dstLines, pseudo, meta, content, sections)
+      else {
+        const map = locateMap(dstLines)
+        const at = map ? map.start : dstLines.length
+        while (at > 1 && dstLines[at - 1].trim() === '') dstLines.splice(at - 1, 1)
+        dstLines.splice(at, 0, ...srcClean.slice(section.start, section.end), '')
+      }
+      continue
+    }
+    const current = existing.style === 'bold'
+      ? [existing.inline, ...dstLines.slice(existing.start + 1, existing.end)]
+      : dstLines.slice(existing.start + 1, existing.end)
+    const unique = content.filter(line => line.trim() && !current.some(item => item.trim() === line.trim()))
+    if (unique.length === 0) continue
+    if (existing.style === 'bold' && existing.inline.trim() === '' && unique[0]) {
+      dstLines[existing.start] = `**${existing.label}.** ${unique.shift()}`
+    }
+    let at = existing.end
+    if (existing.style === 'heading') {
+      while (at > existing.start + 1 && dstLines[at - 1].trim() === '') at--
+    }
+    dstLines.splice(at, 0, ...unique)
+  }
+
+  // cabeçalho canônico e nenhuma sobra do id absorvido
+  dstLines[0] = `${'#'.repeat(dstLevel)} \`${destino}\``
+  return dstLines
+}
+
+function normalizeIdList(value) {
+  if (value === undefined || value === null) return []
+  const raw = Array.isArray(value) ? value : String(value).split(/[\n,;]+/)
+  return raw.map(item => {
+    if (item && typeof item === 'object') return clean(item.id)
+    return clean(item)
+  }).filter(Boolean)
+}
+
+/* ----------------------------- exclusão -------------------------------- */
+
+function fileReferences(data, file) {
+  const refs = []
+  const target = path.resolve(file)
+  const ids = new Set(data.blocks.filter(b => b.file === file).map(b => b.id))
+  for (const link of data.links) {
+    const linked = path.resolve(path.dirname(link.file), link.target.split('#')[0])
+    if (linked !== target) continue
+    const owner = data.blocks.find(b => b.file === link.file && b.start <= link.line && link.line <= b.end)
+    refs.push({
+      arquivo: relOf(data.root, link.file), linha: link.line, tipo: owner?.type ?? typeOf(link.file),
+      id: owner?.id, motivo: 'link', critico: owner ? owner.type === 'cenario' || owner.type === 'caso' || isIntegrationBlock(owner) : typeOf(link.file) === 'cenario' || typeOf(link.file) === 'caso',
+    })
+  }
+  for (const block of data.blocks) {
+    if (block.file === file) continue
+    if (!ids.size) break
+    const cited = [...ids].find(id => block.body.includes(`\`${id}\``))
+    if (!cited) continue
+    const critical = block.type === 'cenario' || block.type === 'caso' || isIntegrationBlock(block)
+    if (refs.some(ref => ref.arquivo === relOf(data.root, block.file) && ref.linha === block.start && ref.id === block.id)) continue
+    refs.push({
+      arquivo: relOf(data.root, block.file), linha: block.start, tipo: block.type, id: block.id,
+      motivo: `cita \`${cited}\``,
+      critico: critical,
+    })
+  }
+  const seen = new Set()
+  return refs.filter(ref => {
+    const key = `${ref.arquivo}\u0000${ref.linha}\u0000${ref.motivo}`
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
+}
+
 export function apply(ctx, config) {
   // A entrada de raiz existe só para carregar a metade de navegador do bundle
   // (os contadores de pendências e TODOs). Ferramentas e skill pertencem ao
@@ -1168,49 +2028,352 @@ export function apply(ctx, config) {
     return ok({ criado: args.id, arquivo: relative(root, file), relacionadas: relatedIds(lines.join('\n')) })
   })
 
-  tool('req_feature_update', 'Atualiza um campo de um card existente, inclusive integração.', {
+  tool('req_feature_update', 'Atualiza um campo de um card existente, inclusive integração. Cria a seção quando ela falta, na ordem canônica, aceitando **campo.** e ## campo/### campo. Com dry_run devolve o diff sem gravar.', {
     id: { type: 'string', required: true, description: 'Identificador.' },
-    campo: { type: 'string', required: true, description: 'historia, entra, sai, bordas, descricao, url, pricing, licenciamento, sdk, linguagens, relacionadas ou variacoes.' },
-    valor: { type: 'string', required: true, description: 'Novo texto; seções aceitam markdown.' },
+    campo: { type: 'string', required: true, description: 'historia, quem, entra, sai, variações, bordas, depende, fora de escopo, descricao, url, pricing, licenciamento, sdk, linguagens, relacionadas ou variacoes.' },
+    valor: { type: 'string', required: true, description: 'Novo texto; seções aceitam markdown e quebras de linha.' },
+    dry_run: { type: 'boolean', description: 'Devolve o diff sem gravar.' },
     raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
     const data = await load(root, true)
     const b = findBlock(data, args.id)
-    let text = await readFile(b.file, 'utf8')
-    const lines = text.split('\n')
-    const labels = {
-      historia: 'história', entra: 'entra', sai: 'sai', bordas: 'bordas',
-      descricao: 'descrição', url: 'url', pricing: 'pricing', licenciamento: 'licenciamento', sdk: 'sdk', linguagens: 'sdk', relacionadas: 'features relacionadas', variacoes: 'variações',
+    const meta = fieldMeta(args.campo)
+    if (!meta) throw new Error(`${relOf(root, b.file)}:${b.start}: campo inválido "${args.campo}". Use historia, quem, entra, sai, variações, bordas, depende, fora de escopo, descricao, url, pricing, licenciamento, sdk, linguagens, relacionadas ou variacoes.`)
+    const split = splitText(await readFile(b.file, 'utf8'))
+    const contentEnd = cardContentEnd(b, split.lines)
+    const blockLines = split.lines.slice(b.start - 1, contentEnd)
+    const sections = scanCardSections(blockLines, b.level >= 2)
+    const existing = findSection(sections, meta.key)
+    const valueLines = fieldValueLines(args.campo, args.valor)
+    let acao = 'atualizada'
+    if (existing) {
+      applySectionValue(blockLines, existing, valueLines)
+    } else {
+      insertSectionOrdered(blockLines, b, meta, valueLines, sections)
+      acao = 'criada'
     }
-    const label = labels[args.campo] || args.campo
-    const sectionValue = args.campo === 'relacionadas'
-      ? relatedLines(args.valor)
-      : args.campo === 'url'
-        ? urlLines(args.valor).map(url => `- ${url}`).join('\n')
-        : args.campo === 'linguagens'
-          ? `- linguagens: ${clean(args.valor)}`
-          : String(args.valor ?? '').trim()
-    const blockLines = b.body.split('\n')
-    let changed = false
-    for (let i = 0; i < blockLines.length; i++) {
-      const m = new RegExp(`^\\*\\*${label}\\.\\*\\*`).exec(blockLines[i])
-      if (m) { blockLines[i] = `**${label}.** ${clean(args.valor)}`; changed = true; break }
+    const newLines = [...split.lines.slice(0, b.start - 1), ...blockLines, ...split.lines.slice(contentEnd)]
+    const diff = computeDiff(split.lines, newLines)
+    const rel = relOf(root, b.file)
+    assertDiffInside(diff, b.start - 1, contentEnd, rel)
+    const result = {
+      acao,
+      id: args.id,
+      campo: meta.key,
+      arquivo: rel,
+      secao: meta.label,
+      dry_run: args.dry_run === true,
+      diff,
     }
-    if (!changed) {
-      const section = blockLines.findIndex(l => l.trim() === `## ${label}`)
-      if (section >= 0) {
-        let end = section + 1
-        while (end < blockLines.length && !blockLines[end].startsWith('## ')) end++
-        blockLines.splice(section + 1, end - section - 1, '', ...sectionValue.split('\n'), '')
-        changed = true
+    if (args.dry_run === true) return ok(result)
+    if (diff.totalMudancas > 0) {
+      await writeAtomic(b.file, joinText(newLines, split.eol))
+      return ok(await withValidation(root, result))
+    }
+    return ok(await withValidation(root, result))
+  })
+
+  tool('req_map_row', 'Edita a tabela "## Mapa da família" por linha: set (feature/quem/fontes/flags/depende), add, remove ou move junto com o card. Rejeita curinga e ciclo de dependência; avisa quando a linha não tem card.', {
+    operacao: { type: 'string', required: true, description: 'set, add, remove ou move.' },
+    id: { type: 'string', required: true, description: 'Identificador da feature na linha.' },
+    arquivo: { type: 'string', description: 'Arquivo do mapa (relativo a 01-gather).' },
+    familia: { type: 'string', description: 'Família; usa o arquivo da família quando arquivo é omitido.' },
+    campo: { type: 'string', description: 'No set: feature, quem, fontes, flags ou depende.' },
+    valor: { type: 'string', description: 'Novo valor do campo no set.' },
+    quem: { type: 'string', description: 'No add: personas da linha.' },
+    fontes: { type: 'string', description: 'No add/set: fontes da linha.' },
+    flags: { type: 'string', description: 'No add: flags da linha.' },
+    depende: { type: 'string', description: 'No add/set: features das quais depende.' },
+    destino: { type: 'string', description: 'No move: arquivo .md de destino na mesma família.' },
+    destinoFamilia: { type: 'string', description: 'No move: família de destino quando não houver arquivo.' },
+    origem: { type: 'string', description: 'No move: arquivo de origem do card, quando o id aparece em mais de um lugar.' },
+    dry_run: { type: 'boolean', description: 'Devolve o diff sem gravar.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
+  }, async (args, exec) => {
+    const root = rootOf(args, exec)
+    const op = normKey(args.operacao)
+    if (!['set', 'add', 'remove', 'move'].includes(op)) throw new Error(`operação inválida: ${args.operacao}. Use set, add, remove ou move.`)
+    assertId(args.id)
+    const data = await load(root, true)
+
+    if (op === 'move') {
+      return ok(await moveFeatureCard(root, {
+        id: args.id,
+        origem: args.origem || args.arquivo,
+        destino: args.destino,
+        destinoFamilia: args.destinoFamilia || args.familia,
+        dry_run: args.dry_run === true,
+      }, data))
+    }
+
+    let file = null
+    if (args.arquivo) file = safeInside(root, clean(args.arquivo))
+    else if (args.familia) file = await familyPath(root, args.familia)
+    else {
+      const row = mapRows(data).find(item => item.feature === args.id)
+      if (row) file = row.file
+      else throw new Error(`linha \`${args.id}\`: informe arquivo ou familia para localizar o mapa. Ex.: {"operacao":"set","id":"${args.id}","arquivo":"features/<familia>/<familia>.md","campo":"depende","valor":"..."}.`)
+    }
+    const rel = relOf(root, file)
+    const exists = existsSync(file)
+    if (!exists && op !== 'add') throw new Error(`${rel}: arquivo não encontrado. Para criar o mapa use operacao "add".`)
+    let text = exists ? await readFile(file, 'utf8') : `# ${path.basename(path.dirname(file))}\n\n`
+    const split = splitText(text)
+    const parsed = parseMap(text)
+    const warnings = []
+    const errors = []
+    let linha = null
+
+    if (op === 'set') {
+      const campo = normKey(args.campo)
+      if (!['feature', 'quem', 'fontes', 'flags', 'depende'].includes(campo)) {
+        throw new Error(`${rel}: campo inválido "${args.campo}". Use feature, quem, fontes, flags ou depende.`)
+      }
+      if (!parsed.range) throw new Error(`${rel}: seção "## Mapa da família" não encontrada. Crie o mapa com operacao "add" ou adicione a seção antes de usar set.`)
+      const row = parsed.rows.find(item => item.feature === args.id)
+      if (!row) throw new Error(`${rel}: linha \`${args.id}\` não encontrada no mapa (linhas ${parsed.range.start + 1}–${parsed.range.end}). Confira o identificador ou use operacao "add".`)
+      linha = row.line + 1
+      if (!parsed.columns.includes(campo)) {
+        if (parsed.headerLine < 0) throw new Error(`${rel}:${linha}: mapa sem cabeçalho reconhecível. Recrie a tabela antes de definir "${campo}".`)
+        const headerCells = splitTableRow(split.lines[parsed.headerLine])
+        headerCells.push(campo)
+        split.lines[parsed.headerLine] = joinTableRow(headerCells)
+        const sepIndex = parsed.headerLine + 1
+        if (sepIndex < parsed.range.end && /^\s*\|/.test(split.lines[sepIndex])) {
+          const sepCells = splitTableRow(split.lines[sepIndex])
+          sepCells.push('---')
+          split.lines[sepIndex] = joinTableRow(sepCells)
+        }
+        for (const item of parsed.rows) {
+          const cells = splitTableRow(split.lines[item.line])
+          cells.push('—')
+          split.lines[item.line] = joinTableRow(cells)
+        }
+        parsed.columns.push(campo)
+      }
+      const column = parsed.columns.indexOf(campo)
+      const cells = splitTableRow(split.lines[row.line])
+      if (campo === 'feature') {
+        const novo = clean(args.valor).replace(/`/g, '')
+        assertId(novo)
+        if (parsed.rows.some(item => item !== row && item.feature === novo)) {
+          const other = parsed.rows.find(item => item !== row && item.feature === novo)
+          throw new Error(`${rel}:${other.line + 1}: a linha \`${novo}\` já existe no mapa. Escolha outro identificador.`)
+        }
+        cells[column] = `\`${novo}\``
+        warnings.push(`${rel}:${row.line + 1}: a coluna feature agora aponta para \`${novo}\`; o card correspondente precisa existir com esse identificador.`)
+      } else if (campo === 'depende') {
+        const depends = parseIds(args.valor)
+        const check = validateDependencies(root, data, file, row.line + 1, args.id, depends)
+        errors.push(...check.errors)
+        warnings.push(...check.warnings)
+        cells[column] = formatIds(depends)
+      } else if (campo === 'flags') {
+        cells[column] = formatIds(parseIds(args.valor))
+      } else if (campo === 'quem') {
+        cells[column] = clean(args.valor) || '—'
+      } else if (campo === 'fontes') {
+        cells[column] = clean(args.valor) || '—'
+      }
+      split.lines[row.line] = joinTableRow(cells)
+      warnings.push(...mapWarnings(root, data, file, campo === 'feature' ? clean(args.valor).replace(/`/g, '') : args.id, row.line + 1))
+    } else if (op === 'add') {
+      if (parsed.range && parsed.rows.some(item => item.feature === args.id)) {
+        const row = parsed.rows.find(item => item.feature === args.id)
+        throw new Error(`${rel}:${row.line + 1}: linha \`${args.id}\` já existe no mapa. Use operacao "set" para alterar.`)
+      }
+      if (!parsed.range) {
+        const columns = [...MAP_DEFAULT_COLUMNS]
+        if (clean(args.fontes)) columns.push('fontes')
+        const depends = parseIds(args.depende)
+        if (depends.length) {
+          const check = validateDependencies(root, data, file, 1, args.id, depends)
+          errors.push(...check.errors)
+          warnings.push(...check.warnings)
+        }
+        const cells = columns.map(name => name === 'feature' ? `\`${args.id}\`` : (name === 'depende' ? formatIds(depends) : (name === 'flags' ? formatIds(parseIds(args.flags)) : (name === 'quem' ? (clean(args.quem) || '—') : (clean(args.fontes) || '—')))))
+        const mapBlock = [
+          '## Mapa da família', '',
+          joinTableRow(columns),
+          joinTableRow(columns.map(() => '---')),
+          joinTableRow(cells),
+        ].join('\n')
+        const marker = text.includes('## fora de escopo') ? '## fora de escopo' : '## Fora de escopo'
+        text = insertBefore(text, marker, mapBlock)
+      } else {
+        const depends = parseIds(args.depende)
+        if (depends.length) {
+          const check = validateDependencies(root, data, file, parsed.rows.length ? parsed.rows[parsed.rows.length - 1].line + 2 : parsed.range.start + 2, args.id, depends)
+          errors.push(...check.errors)
+          warnings.push(...check.warnings)
+        }
+        if (clean(args.fontes) && !parsed.columns.includes('fontes')) {
+          warnings.push(`${rel}: o mapa não tem coluna "fontes"; o valor foi ignorado. Use req_map_row set campo "fontes" para criar a coluna ou acrescente-a à tabela.`)
+        }
+        const cells = parsed.columns.map(name => {
+          if (name === 'feature') return `\`${args.id}\``
+          if (name === 'depende') return formatIds(depends)
+          if (name === 'flags') return formatIds(parseIds(args.flags))
+          if (name === 'quem') return clean(args.quem) || '—'
+          if (name === 'fontes') return clean(args.fontes) || '—'
+          return '—'
+        })
+        text = insertTableRow(text, joinTableRow(cells))
+      }
+      const after = parseMap(text)
+      const row = after.rows.find(item => item.feature === args.id)
+      linha = row ? row.line + 1 : null
+      warnings.push(...mapWarnings(root, data, file, args.id, linha ?? 1))
+    } else if (op === 'remove') {
+      if (!parsed.range) throw new Error(`${rel}: seção "## Mapa da família" não encontrada. Nada a remover.`)
+      const rows = parsed.rows.filter(item => item.feature === args.id)
+      if (rows.length === 0) throw new Error(`${rel}: linha \`${args.id}\` não encontrada no mapa. Confira o identificador.`)
+      if (rows.length > 1) warnings.push(`${rel}: ${rows.length} linhas de \`${args.id}\`; todas foram removidas.`)
+      for (const row of [...rows].sort((a, b) => b.line - a.line)) {
+        split.lines.splice(row.line, 1)
+        linha = row.line + 1
+      }
+      text = joinText(split.lines, split.eol)
+      if (data.blocks.some(b => b.file === file && b.id === args.id)) {
+        warnings.push(`${rel}: o card \`${args.id}\` continua no arquivo sem linha no mapa. Rode req_validate e recoloque a linha ou remova o card.`)
       }
     }
-    if (!changed) throw new Error(`campo não encontrado: ${label}`)
-    lines.splice(b.start - 1, b.end - b.start + 1, ...blockLines)
-    await writeAtomic(b.file, lines.join('\n'))
-    invalidate(root)
-    return ok({ atualizado: args.id, campo: label, arquivo: relative(root, b.file) })
+
+    if (errors.length) throw new Error(errors.join('\n'))
+    const newLines = (op === 'remove' || op === 'set') ? split.lines : splitText(text).lines
+    const oldLines = splitText(exists ? await readFile(file, 'utf8') : '').lines
+    const diff = computeDiff(oldLines, newLines)
+    const min = parsed.range ? parsed.range.start : 0
+    const max = parsed.range ? parsed.range.end : oldLines.length
+    assertDiffInside(diff, min, max, rel)
+    const result = {
+      acao: op === 'add' ? 'adicionada' : op === 'remove' ? 'removida' : 'atualizada',
+      id: args.id,
+      arquivo: rel,
+      linha,
+      dry_run: args.dry_run === true,
+      avisos: warnings,
+      diff,
+    }
+    if (args.dry_run === true) return ok(result)
+    if (diff.totalMudancas > 0 || !exists) {
+      await mkdir(path.dirname(file), { recursive: true })
+      await writeAtomic(file, joinText(newLines, split.eol))
+      return ok(await withValidation(root, result))
+    }
+    return ok(await withValidation(root, result))
+  })
+
+  tool('req_doc_edit', 'Edita prosa fora de card (product/**, features/**.md e README de família) por âncora de seção: replace de trecho exato, append ao fim da seção ou delete da seção. Exige trecho único, devolve diff e não toca em card.', {
+    arquivo: { type: 'string', required: true, description: 'Arquivo .md relativo a 01-gather.' },
+    ancora: { type: 'string', required: true, description: 'Título da seção, com ou sem ##.' },
+    operacao: { type: 'string', required: true, description: 'replace, append ou delete.' },
+    antigo: { type: 'string', description: 'No replace: trecho exato que deve casar uma única vez.' },
+    novo: { type: 'string', description: 'Texto novo (replace/append).' },
+    conteudo: { type: 'string', description: 'Alternativa a novo no append.' },
+    dry_run: { type: 'boolean', description: 'Devolve o diff sem gravar.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
+  }, async (args, exec) => {
+    const root = rootOf(args, exec)
+    const op = normKey(args.operacao)
+    if (!['replace', 'append', 'delete'].includes(op)) throw new Error(`operação inválida: ${args.operacao}. Use replace, append ou delete.`)
+    const file = safeInside(root, clean(args.arquivo))
+    const rel = relOf(root, file)
+    const relPosix = rel.split(path.sep).join('/')
+    const allowed = /^(product\/|features\/)/.test(relPosix) && relPosix.endsWith('.md')
+    if (!allowed) throw new Error(`${rel}: req_doc_edit edita prosa em product/** e features/*.md. Para card use req_feature_update; para arquivo fora dessas camadas, informe o caminho correto.`)
+    if (!existsSync(file)) throw new Error(`${rel}: arquivo não encontrado. Confira o caminho relativo a 01-gather.`)
+    const data = await load(root, true)
+    const split = splitText(await readFile(file, 'utf8'))
+    const originalLines = split.lines.slice()
+    const section = locateSection(split.lines, args.ancora, rel)
+    if (normKey(section.title) === 'mapa da familia') {
+      throw new Error(`${rel}:${section.start + 1}: o mapa da família não é prosa. Use req_map_row para editar linhas do mapa.`)
+    }
+    assertOutsideCards(data, file, section.start, section.end)
+    let newLines = null
+    let removed = null
+
+    if (op === 'replace') {
+      const antigo = String(args.antigo ?? '')
+      if (antigo === '') throw new Error(`${rel}:${section.start + 1}: replace exige "antigo" não vazio. Informe o trecho exato a substituir.`)
+      const sectionText = split.lines.slice(section.start, section.end).join('\n')
+      const occurrences = occurrencesOf(sectionText, antigo)
+      if (occurrences.length !== 1) {
+        // section.start é 0-based; o slice inclui o título, então o número de
+        // linhas anterior à ocorrência já dá a linha 1-based correta.
+        const lineOf = (offset) => section.start + (sectionText.slice(0, offset).split('\n').length)
+        const locs = occurrences.slice(0, 20).map(at => `${rel}:${lineOf(at)}`)
+        throw new Error(occurrences.length === 0
+          ? `${rel}:${section.start + 1}: trecho não encontrado na seção "${section.title}". Confira espaços e quebras de linha; o replace exige casamento exato.`
+          : `${rel}: trecho ambíguo: ${occurrences.length} ocorrências da seção "${section.title}" em ${locs.join(', ')}. Escolha um trecho que case uma única vez.`)
+      }
+      const offsets = []
+      let total = 0
+      for (const line of split.lines) { offsets.push(total); total += line.length + 1 }
+      const base = offsets[section.start]
+      const full = split.lines.join('\n')
+      const at = base + occurrences[0]
+      const next = full.slice(0, at) + String(args.novo ?? '') + full.slice(at + antigo.length)
+      newLines = next.split('\n')
+    } else if (op === 'append') {
+      const content = valueToLines(args.novo ?? args.conteudo ?? '')
+      if (content.length === 0) throw new Error(`${rel}:${section.start + 1}: append exige "novo" com texto. Informe o conteúdo a acrescentar.`)
+      let at = section.end
+      while (at > section.start + 1 && split.lines[at - 1].trim() === '') {
+        split.lines.splice(at - 1, 1)
+        at--
+      }
+      const insert = []
+      if (at > section.start + 1 && split.lines[at - 1].trim() !== '') insert.push('')
+      insert.push(...content, '')
+      split.lines.splice(at, 0, ...insert)
+      newLines = split.lines
+    } else {
+      removed = split.lines.slice(section.start, section.end).join('\n')
+      const next = [...split.lines.slice(0, section.start), ...split.lines.slice(section.end)]
+      let at = section.start
+      while (at > 0 && at < next.length && next[at - 1].trim() === '' && next[at].trim() === '') next.splice(at, 1)
+      newLines = next
+    }
+
+    const diff = computeDiff(originalLines, newLines)
+    assertDiffInside(diff, section.start, section.end, rel)
+    const result = {
+      acao: op === 'replace' ? 'substituido' : op === 'append' ? 'acrescentado' : 'removido',
+      arquivo: rel,
+      ancora: section.title,
+      linhas: [section.start + 1, section.end],
+      dry_run: args.dry_run === true,
+      diff,
+      ...(removed ? { removido: removed.slice(0, 4000) } : {}),
+    }
+    if (args.dry_run === true) return ok(result)
+    if (diff.totalMudancas > 0) {
+      await writeAtomic(file, joinText(newLines, split.eol))
+      return ok(await withValidation(root, result))
+    }
+    return ok(await withValidation(root, result))
+  })
+
+  tool('req_feature_move', 'Move um card entre arquivos da mesma família (inclusive para o arquivo próprio da feature), levando a linha do mapa e ajustando links. Falha se o id já existir no destino.', {
+    id: { type: 'string', required: true, description: 'Identificador do card.' },
+    destino: { type: 'string', description: 'Arquivo .md de destino na mesma família.' },
+    destinoFamilia: { type: 'string', description: 'Família de destino quando não houver arquivo.' },
+    origem: { type: 'string', description: 'Arquivo de origem, quando o id aparece em mais de um lugar.' },
+    dry_run: { type: 'boolean', description: 'Devolve o diff sem gravar.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
+  }, async (args, exec) => {
+    const root = rootOf(args, exec)
+    const data = await load(root, true)
+    return ok(await moveFeatureCard(root, {
+      id: args.id,
+      origem: args.origem,
+      destino: args.destino,
+      destinoFamilia: args.destinoFamilia,
+      dry_run: args.dry_run === true,
+    }, data))
   })
 
   tool('req_scenario_create', 'Cria um cenário em domain/cenarios, no arquivo da persona.', {
@@ -1273,28 +2436,169 @@ export function apply(ctx, config) {
     return ok({ criado: args.id, arquivo: relative(root, file) })
   })
 
-  tool('req_case_link', 'Liga um caso a cenário e feature, sem reescrever o resto.', {
-    id: { type: 'string', required: true, description: 'Caso.' },
-    cenario: { type: 'string', description: 'Cenário.' },
-    feature: { type: 'string', description: 'Feature.' },
+  tool('req_case_link', 'Liga casos a cenário/feature e cenários a features em lote. Aceita listas de ids e devolve, por item, ligado, ignorado com motivo ou erro; um item inválido não impede os demais.', {
+    id: { type: 'string', description: 'Caso único (forma antiga).' },
+    casos: { type: 'array', items: { type: 'string' }, description: 'Ids de casos a ligar.' },
+    cenarios: { type: 'array', items: { type: 'string' }, description: 'Ids de cenários: alvos dos casos e origem dos vínculos com features.' },
+    features: { type: 'array', items: { type: 'string' }, description: 'Ids de features alvo.' },
+    itens: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, cenario: { type: 'string' }, feature: { type: 'string' } } }, description: 'Itens explícitos {id, cenario, feature}; tem precedência sobre as listas.' },
+    cenario: { type: 'string', description: 'Cenário único aplicado a todos os casos.' },
+    feature: { type: 'string', description: 'Feature única aplicada a todos os casos e cenários.' },
+    dry_run: { type: 'boolean', description: 'Devolve os diffs sem gravar.' },
     raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
     const data = await load(root, true)
-    const b = findBlock(data, args.id)
-    const lines = (await readFile(b.file, 'utf8')).split('\n')
-    const block = b.body.split('\n')
-    const set = (key, value) => {
-      const i = block.findIndex(l => l.startsWith(`${key}:`))
-      if (i >= 0) block[i] = `${key}: \`${value}\``
-      else block.splice(1, 0, `${key}: \`${value}\``)
+    const byId = new Map()
+    for (const block of data.blocks) if (!byId.has(block.id)) byId.set(block.id, block)
+    const casos = normalizeIdList(args.casos)
+    if (args.id && casos.length === 0) casos.push(clean(args.id))
+    const cenarios = normalizeIdList(args.cenarios)
+    const features = normalizeIdList(args.features)
+    const explicit = Array.isArray(args.itens) ? args.itens : []
+    const work = []
+
+    if (explicit.length) {
+      explicit.forEach((item, index) => {
+        const id = clean(typeof item === 'object' ? item.id : item)
+        if (!id) { work.push({ id: `item-${index + 1}`, tipo: '?', cenario: '', feature: '', resultado: 'erro', motivo: `item ${index + 1} sem id. Informe {"id":"caso-..."}.` }); return }
+        const block = byId.get(id)
+        if (!block) { work.push({ id, tipo: '?', cenario: '', feature: '', resultado: 'erro', motivo: `\`${id}\` não encontrado no índice. Confira o identificador.` }); return }
+        work.push({ id, tipo: block.type, cenario: clean(item.cenario || args.cenario), feature: clean(item.feature || args.feature) })
+      })
+    } else {
+      casos.forEach((id, index) => {
+        const cenario = clean(args.cenario) || (cenarios.length === 1 ? cenarios[0] : (cenarios[index] ?? ''))
+        const feature = clean(args.feature) || (features.length === 1 ? features[0] : (features[index] ?? ''))
+        work.push({ id, tipo: 'caso', cenario, feature })
+      })
+      cenarios.forEach((id, index) => {
+        const target = clean(args.feature) || (features.length === 1 ? features[0] : (features[index] ?? ''))
+        work.push({ id, tipo: 'cenario', cenario: '', feature: target })
+      })
     }
-    if (args.cenario) set('cenário', args.cenario)
-    if (args.feature) set('feature', args.feature)
-    lines.splice(b.start - 1, b.end - b.start + 1, ...block)
-    await writeAtomic(b.file, lines.join('\n'))
-    invalidate(root)
-    return ok({ ligado: args.id, arquivo: relative(root, b.file) })
+
+    if (work.length === 0) throw new Error('informe ao menos um id em casos, cenarios, features ou itens. Ex.: {"casos":["caso-a","caso-b"],"cenario":"cenario-x","feature":"feature-y"}.')
+
+    const overlays = new Map()
+    const overlayFor = (file) => {
+      if (!overlays.has(file)) {
+        const split = splitText(data.texts.get(file) ?? '')
+        overlays.set(file, { ...split, original: data.texts.get(file) ?? '' })
+      }
+      return overlays.get(file)
+    }
+    const results = []
+    const warnings = []
+
+    for (const item of work) {
+      if (item.resultado === 'erro') { results.push(item); continue }
+      try {
+        const block = byId.get(item.id)
+        if (!block) throw new Error(`\`${item.id}\` não encontrado no índice. Confira o identificador.`)
+        if (item.tipo === 'caso') {
+          if (block.type !== 'caso') throw new Error(`${relOf(root, block.file)}:${block.start}: \`${item.id}\` é ${block.type}, não caso. Use a lista correta.`)
+          if (!item.cenario && !item.feature) {
+            results.push({ id: item.id, tipo: 'caso', resultado: 'ignorado', motivo: 'sem cenário ou feature informado; nada a ligar.' })
+            continue
+          }
+          if (item.cenario) {
+            const c = byId.get(item.cenario)
+            if (!c || c.type !== 'cenario') throw new Error(`cenário \`${item.cenario}\` não existe${c ? ` (é ${c.type})` : ''}. Crie o cenário ou corrija o id.`)
+          }
+          if (item.feature) {
+            const f = byId.get(item.feature)
+            if (!f || f.type !== 'feature') throw new Error(`feature \`${item.feature}\` não existe${f ? ` (é ${f.type})` : ''}. Crie a feature ou corrija o id.`)
+          }
+          const ov = overlayFor(block.file)
+          const now = parseBlocks(block.file, ov.lines).find(b => b.id === item.id)
+          if (!now) throw new Error(`${relOf(root, block.file)}: card \`${item.id}\` não encontrado após edição anterior. Reordene os itens do lote.`)
+          const card = ov.lines.slice(now.start - 1, now.end)
+          const set = (key, value) => {
+            const at = card.findIndex(line => line.startsWith(`${key}:`))
+            if (at >= 0) {
+              if (card[at] === `${key}: \`${value}\``) return false
+              card[at] = `${key}: \`${value}\``
+              return true
+            }
+            const insertAt = card.length > 1 && card[1].trim() === '' ? 2 : 1
+            card.splice(insertAt, 0, `${key}: \`${value}\``)
+            return true
+          }
+          let changed = false
+          if (item.cenario) changed = set('cenário', item.cenario) || changed
+          if (item.feature) changed = set('feature', item.feature) || changed
+          if (!changed) {
+            results.push({ id: item.id, tipo: 'caso', resultado: 'ignorado', motivo: 'já ligado a esses valores.', arquivo: relOf(root, block.file), linha: now.start })
+            continue
+          }
+          ov.lines.splice(now.start - 1, now.end - now.start + 1, ...card)
+          results.push({ id: item.id, tipo: 'caso', resultado: 'ligado', arquivo: relOf(root, block.file), linha: now.start, cenario: item.cenario || undefined, feature: item.feature || undefined })
+        } else if (item.tipo === 'cenario') {
+          if (block.type !== 'cenario') throw new Error(`${relOf(root, block.file)}:${block.start}: \`${item.id}\` é ${block.type}, não cenário. Use a lista correta.`)
+          if (!item.feature) {
+            results.push({ id: item.id, tipo: 'cenario', resultado: 'ignorado', motivo: 'sem feature informada para o cenário.', arquivo: relOf(root, block.file), linha: block.start })
+            continue
+          }
+          const f = byId.get(item.feature)
+          if (!f || f.type !== 'feature') throw new Error(`feature \`${item.feature}\` não existe${f ? ` (é ${f.type})` : ''}. Crie a feature ou corrija o id.`)
+          const ov = overlayFor(block.file)
+          const now = parseBlocks(block.file, ov.lines).find(b => b.id === item.id)
+          if (!now) throw new Error(`${relOf(root, block.file)}: card \`${item.id}\` não encontrado após edição anterior. Reordene os itens do lote.`)
+          const card = ov.lines.slice(now.start - 1, now.end)
+          const at = card.findIndex(line => /^\*\*features\.\*\*/.test(line))
+          const current = at >= 0 ? parseIds(card[at].replace(/^\*\*features\.\*\*/, '')) : []
+          if (current.includes(item.feature)) {
+            results.push({ id: item.id, tipo: 'cenario', resultado: 'ignorado', motivo: `já cita \`${item.feature}\` em **features.**.`, arquivo: relOf(root, block.file), linha: now.start })
+            continue
+          }
+          const next = formatIds([...current, item.feature])
+          if (at >= 0) card[at] = `**features.** ${next}`
+          else {
+            let insertAt = card.length
+            while (insertAt > 1 && card[insertAt - 1].trim() === '') insertAt--
+            card.splice(insertAt, 0, `**features.** ${next}`)
+          }
+          ov.lines.splice(now.start - 1, now.end - now.start + 1, ...card)
+          results.push({ id: item.id, tipo: 'cenario', resultado: 'ligado', arquivo: relOf(root, block.file), linha: now.start, feature: item.feature })
+        } else {
+          results.push({ id: item.id, tipo: item.tipo ?? '?', resultado: 'ignorado', motivo: `tipo ${item.tipo ?? '?'} não recebe vínculo por esta ferramenta; use casos ou cenarios.` })
+        }
+      } catch (error) {
+        results.push({ id: item.id, tipo: item.tipo, resultado: 'erro', motivo: error.message })
+      }
+    }
+
+    const written = []
+    const diffs = []
+    try {
+      for (const [file, ov] of overlays) {
+        const newText = joinText(ov.lines, ov.eol)
+        const diff = computeDiff(splitText(ov.original).lines, ov.lines)
+        if (diff.totalMudancas === 0) continue
+        diffs.push({ arquivo: relOf(root, file), diff })
+        if (args.dry_run === true) continue
+        await writeAtomic(file, newText)
+        written.push({ file, original: ov.original })
+      }
+    } catch (error) {
+      for (const { file, original } of written.reverse()) await writeAtomic(file, original).catch(() => {})
+      throw error
+    }
+
+    const summary = {
+      acao: args.dry_run === true ? 'simularia' : 'ligado',
+      dry_run: args.dry_run === true,
+      total: results.length,
+      ligados: results.filter(r => r.resultado === 'ligado').length,
+      ignorados: results.filter(r => r.resultado === 'ignorado').length,
+      erros: results.filter(r => r.resultado === 'erro').length,
+      itens: results,
+      avisos: warnings,
+      diffs,
+    }
+    if (args.dry_run === true || written.length === 0) return ok(summary)
+    return ok(await withValidation(root, summary))
   })
 
   tool('req_question_add', 'Adiciona pergunta aberta com identificador e impacto.', {
@@ -1346,6 +2650,307 @@ export function apply(ctx, config) {
     await writeAtomic(file, text)
     invalidate(root)
     return ok({ resolvida: args.id, arquivo: args.arquivo })
+  })
+
+  tool('req_archive', 'Aposenta uma feature: marca o card como **aposentada.**, mantém o histórico e remove suas linhas do mapa. Com dry_run, só mostra o diff.', {
+    id: { type: 'string', required: true, description: 'Feature a aposentar.' },
+    motivo: { type: 'string', description: 'Motivo curto da aposentadoria; fica no marcador.' },
+    dry_run: { type: 'boolean', description: 'Devolve o diff sem gravar.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
+  }, async (args, exec) => {
+    const root = rootOf(args, exec)
+    const data = await load(root, true)
+    const block = findBlock(data, args.id)
+    if (block.type !== 'feature') throw new Error(`${relOf(root, block.file)}:${block.start}: \`${args.id}\` é ${block.type}, não feature. req_archive só aposenta features.`)
+    const marker = `**aposentada.** ${clean(args.motivo) || '—'}`
+    const files = new Set([block.file])
+    for (const row of mapRows(data)) if (row.feature === args.id) files.add(row.file)
+    const overlays = new Map()
+    const original = new Map()
+    for (const file of files) {
+      const text = data.texts.get(file) ?? await readFile(file, 'utf8')
+      original.set(file, text)
+      overlays.set(file, splitText(text))
+    }
+
+    let removedRows = 0
+    for (const [file, ov] of overlays) {
+      const rows = mapRows(data).filter(row => row.file === file && row.feature === args.id)
+      for (const row of [...rows].sort((a, b) => b.line - a.line)) {
+        ov.lines.splice(row.line - 1, 1)
+        removedRows++
+      }
+    }
+
+    const cardOv = overlays.get(block.file)
+    const now = parseBlocks(block.file, cardOv.lines).find(b => b.id === args.id)
+    if (!now) throw new Error(`${relOf(root, block.file)}: card \`${args.id}\` não localizado após remover linhas do mapa. Nada foi gravado.`)
+    const card = cardOv.lines.slice(now.start - 1, now.end)
+    const at = card.findIndex(line => /^\*\*aposentada\.\*\*/i.test(line))
+    if (at >= 0) card[at] = marker
+    else {
+      const insertAt = card.length > 1 && card[1].trim() === '' ? 2 : 1
+      card.splice(insertAt, 0, marker, '')
+    }
+    cardOv.lines.splice(now.start - 1, now.end - now.start + 1, ...card)
+
+    const diffs = []
+    for (const [file, ov] of overlays) {
+      const diff = computeDiff(splitText(original.get(file)).lines, ov.lines)
+      if (diff.totalMudancas) diffs.push({ arquivo: relOf(root, file), diff })
+    }
+    const result = {
+      acao: 'aposentada',
+      id: args.id,
+      arquivo: relOf(root, block.file),
+      marcador: marker,
+      linhasDeMapaRemovidas: removedRows,
+      avisos: removedRows === 0 ? [`${relOf(root, block.file)}: \`${args.id}\` não tinha linha no mapa; confira se o mapa está correto.`] : [],
+      dry_run: args.dry_run === true,
+      diffs,
+    }
+    if (args.dry_run === true) return ok(result)
+    const written = []
+    try {
+      for (const [file, ov] of overlays) {
+        const next = joinText(ov.lines, ov.eol)
+        if (next === original.get(file)) continue
+        await writeAtomic(file, next)
+        written.push({ file, text: original.get(file) })
+      }
+    } catch (error) {
+      for (const { file, text } of written.reverse()) await writeAtomic(file, text).catch(() => {})
+      throw error
+    }
+    return ok(await withValidation(root, result))
+  })
+
+  tool('req_delete', 'Remove um arquivo de documento com confirmação explícita, backup em .req-backup/ e recusa se cenário, caso ou integração o referenciar.', {
+    arquivo: { type: 'string', required: true, description: 'Arquivo .md relativo a 01-gather.' },
+    confirmar: { type: 'boolean', required: true, description: 'Precisa ser true; confirma a remoção.' },
+    dry_run: { type: 'boolean', description: 'Devolve o diff sem gravar.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
+  }, async (args, exec) => {
+    const root = rootOf(args, exec)
+    if (args.confirmar !== true) throw new Error(`${clean(args.arquivo)}: exclusão exige confirmação explícita. Chame de novo com {"confirmar":true}.`)
+    const file = safeInside(root, clean(args.arquivo))
+    const rel = relOf(root, file)
+    if (!rel.endsWith('.md')) throw new Error(`${rel}: req_delete remove documentos .md. Informe o arquivo com extensão.`)
+    if (!existsSync(file)) throw new Error(`${rel}: arquivo não encontrado. Confira o caminho relativo a 01-gather.`)
+    const data = await load(root, true)
+    const cards = data.blocks.filter(b => b.file === file && ['feature', 'cenario', 'caso'].includes(b.type))
+    if (cards.length) {
+      throw new Error(`${rel}:${cards[0].start}: req_delete remove documentos, não cards. O arquivo contém ${cards.length > 1 ? `${cards.length} cards` : `o card \`${cards[0].id}\``}. Use req_archive para aposentar uma feature ou req_merge para absorver um identificador; depois remova o arquivo vazio.`)
+    }
+    const refs = fileReferences(data, file)
+    const critical = refs.filter(ref => ref.critico)
+    if (critical.length) {
+      throw new Error(`${rel}: recusado: o arquivo é referenciado por ${critical.map(ref => `${ref.arquivo}:${ref.linha} (${ref.tipo}${ref.id ? ` \`${ref.id}\`` : ''}, ${ref.motivo})`).join('; ')}. Remova ou corrija essas referências antes de apagar; use req_doc_edit ou req_feature_update.`)
+    }
+    const warnings = refs.filter(ref => !ref.critico).map(ref => `${ref.arquivo}:${ref.linha}: ${ref.tipo}${ref.id ? ` \`${ref.id}\`` : ''} referencia o arquivo por ${ref.motivo}; o link ficará quebrado após a remoção.`)
+    const text = await readFile(file, 'utf8')
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+    const backup = path.join(root, '.req-backup', stamp, rel)
+    const result = {
+      acao: 'removido',
+      arquivo: rel,
+      backup: relOf(root, backup),
+      dry_run: args.dry_run === true,
+      avisos: warnings,
+      diff: computeDiff(splitText(text).lines, []),
+    }
+    if (args.dry_run === true) return ok(result)
+    await mkdir(path.dirname(backup), { recursive: true })
+    await rename(file, backup)
+    return ok(await withValidation(root, result))
+  })
+
+  tool('req_merge', 'Mescla um identificador duplicado no identificador canônico: une conteúdo, atualiza referências, consolida o mapa e remove o card/arquivo de origem. Vale para features, personas, cenários, casos e outros cards do mesmo tipo.', {
+    origem: { type: 'string', required: true, description: 'Identificador que será absorvido.' },
+    destino: { type: 'string', required: true, description: 'Identificador canônico que permanece.' },
+    dry_run: { type: 'boolean', description: 'Devolve os diffs sem gravar.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
+  }, async (args, exec) => {
+    const root = rootOf(args, exec)
+    const origem = clean(args.origem)
+    const destino = clean(args.destino)
+    assertId(origem)
+    assertId(destino)
+    if (origem === destino) throw new Error(`\`${origem}\`: origem e destino são iguais. Informe dois identificadores distintos.`)
+    const data = await load(root, true)
+    const source = data.blocks.find(b => b.id === origem)
+    const target = data.blocks.find(b => b.id === destino)
+    if (!source) throw new Error(`identificador não encontrado: \`${origem}\`. Confira o id a absorver.`)
+    if (!target) throw new Error(`identificador não encontrado: \`${destino}\`. Confira o id canônico.`)
+    if (source.type !== target.type) throw new Error(`${relOf(root, source.file)}:${source.start}: \`${origem}\` é ${source.type} e \`${destino}\` é ${target.type}. Só mescle identificadores do mesmo tipo.`)
+    if (isIntegrationBlock(source) !== isIntegrationBlock(target)) throw new Error(`\`${origem}\` e \`${destino}\` têm papéis diferentes (integração e feature). Mescle apenas cards do mesmo papel.`)
+
+    const srcText = data.texts.get(source.file) ?? await readFile(source.file, 'utf8')
+    const dstText = data.texts.get(target.file) ?? await readFile(target.file, 'utf8')
+    const srcLinesOriginal = splitText(srcText).lines
+    const dstLinesOriginal = splitText(dstText).lines
+    const srcEnd = cardContentEnd(source, srcLinesOriginal)
+    const dstEnd = cardContentEnd(target, dstLinesOriginal)
+    const replaceRefs = (line) => line.split(`\`${origem}\``).join(`\`${destino}\``)
+    const srcCard = srcLinesOriginal.slice(source.start - 1, srcEnd).map(replaceRefs)
+    const dstCard = dstLinesOriginal.slice(target.start - 1, dstEnd).map(replaceRefs)
+    const mergedCard = mergeCardContent(dstCard, srcCard, source, target, destino)
+    const warnings = []
+
+    // referências textuais em todos os arquivos
+    const needle = `\`${origem}\``
+    const overlays = new Map()
+    for (const [file, text] of data.texts) {
+      if (!text.includes(needle)) continue
+      overlays.set(file, splitText(text.split(needle).join(`\`${destino}\``)))
+    }
+    const overlayFor = (file) => {
+      if (!overlays.has(file)) overlays.set(file, splitText(data.texts.get(file) ?? ''))
+      return overlays.get(file)
+    }
+    // links para o arquivo de origem passam a apontar para o destino
+    if (source.file !== target.file) {
+      const sourceAbs = path.resolve(source.file)
+      for (const link of data.links) {
+        if (path.resolve(path.dirname(link.file), link.target.split('#')[0]) !== sourceAbs) continue
+        const ov = overlayFor(link.file)
+        const line = ov.lines[link.line - 1]
+        if (line === undefined) continue
+        const [targetPath, fragment] = link.target.split('#')
+        const rebased = path.relative(path.dirname(link.file), target.file).split(path.sep).join('/')
+        ov.lines[link.line - 1] = line.split(`](${targetPath}`).join(`](${rebased}${fragment ? `#${fragment}` : ''}`)
+      }
+    }
+
+    // reescreve os cards: destino recebe o conteúdo, origem sai
+    const srcOv = overlayFor(source.file)
+    const dstOv = overlayFor(target.file)
+    const srcStart = source.start - 1
+    const dstStart = target.start - 1
+    if (source.file === target.file) {
+      if (srcStart < dstStart) {
+        const next = [...srcOv.lines.slice(0, srcStart), ...srcOv.lines.slice(srcEnd, dstStart), ...mergedCard, ...srcOv.lines.slice(dstEnd)]
+        srcOv.lines = next
+      } else {
+        const next = [...srcOv.lines.slice(0, dstStart), ...mergedCard, ...srcOv.lines.slice(dstEnd, srcStart), ...srcOv.lines.slice(srcEnd)]
+        srcOv.lines = next
+      }
+    } else {
+      srcOv.lines = [...srcOv.lines.slice(0, srcStart), ...srcOv.lines.slice(srcEnd)]
+      dstOv.lines = [...dstOv.lines.slice(0, dstStart), ...mergedCard, ...dstOv.lines.slice(dstEnd)]
+    }
+
+    // consolida o mapa: uma linha para o destino, no arquivo do card canônico
+    const currentRows = []
+    for (const [file, ov] of overlays) {
+      const parsed = parseMap(joinText(ov.lines, ov.eol))
+      for (const row of parsed.rows) {
+        if (row.feature !== destino) continue
+        currentRows.push({ file, row, columns: parsed.columns })
+      }
+    }
+    // Se o mapa da origem estava dentro do próprio card (arquivo nível 1),
+    // ele saiu junto com o card; os valores originais ainda precisam ir para o
+    // mapa consolidado.
+    const originalRows = mapRows(data)
+      .filter(row => row.feature === origem || row.feature === destino)
+      .map(row => ({ file: row.file, row, columns: row.columns ?? MAP_DEFAULT_COLUMNS }))
+    const allRowItems = [...currentRows, ...originalRows]
+    const targetRow = currentRows.find(item => item.file === target.file) ?? originalRows.find(item => item.file === target.file) ?? null
+    const preferred = (name) => {
+      if (targetRow) {
+        const value = mapColumnValue(targetRow.row, targetRow.columns, name)
+        if (clean(value) && clean(value) !== '—') return value
+      }
+      return allRowItems.map(item => mapColumnValue(item.row, item.columns, name))
+        .find(value => clean(value) && clean(value) !== '—') ?? '—'
+    }
+    const depends = [...new Set(allRowItems.flatMap(item => parseIds(mapColumnValue(item.row, item.columns, 'depende'))))]
+      .filter(dep => dep && dep !== origem && dep !== destino && !dep.includes('*'))
+    const mergedRow = {
+      quem: preferred('quem'),
+      fontes: preferred('fontes'),
+      flags: formatIds([...new Set(allRowItems.flatMap(item => parseIds(mapColumnValue(item.row, item.columns, 'flags'))))]),
+      depende: formatIds(depends),
+    }
+    const mapFiles = new Set([...currentRows.map(item => item.file), target.file])
+    for (const file of mapFiles) {
+      const ov = overlayFor(file)
+      const text = joinText(ov.lines, ov.eol)
+      const parsed = parseMap(text)
+      if (!parsed.range) {
+        if (file === target.file && target.type === 'feature') {
+          const cells = MAP_DEFAULT_COLUMNS.map(name => name === 'feature' ? `\`${destino}\`` : (mergedRow[name] ?? '—'))
+          const next = addMapRow(text, joinTableRow(cells))
+          ov.lines = splitText(next).lines
+        }
+        continue
+      }
+      const rows = parsed.rows.filter(row => row.feature === destino)
+      if (file !== target.file) {
+        for (const row of [...rows].sort((a, b) => b.line - a.line)) ov.lines.splice(row.line, 1)
+        continue
+      }
+      if (rows.length) {
+        const keep = rows[0]
+        const cells = splitTableRow(ov.lines[keep.line])
+        for (const name of ['quem', 'fontes', 'flags', 'depende']) {
+          const at = parsed.columns.indexOf(name)
+          if (at >= 0) cells[at] = mergedRow[name]
+        }
+        ov.lines[keep.line] = joinTableRow(cells)
+        for (const row of [...rows.slice(1)].sort((a, b) => b.line - a.line)) ov.lines.splice(row.line, 1)
+      } else {
+        const cells = parsed.columns.map(name => {
+          if (name === 'feature') return `\`${destino}\``
+          if (name === 'flags' || name === 'depende' || name === 'quem' || name === 'fontes') return mergedRow[name] ?? '—'
+          return '—'
+        })
+        const next = insertTableRow(joinText(ov.lines, ov.eol), joinTableRow(cells))
+        ov.lines = splitText(next).lines
+      }
+    }
+    if (allRowItems.some(item => parseIds(mapColumnValue(item.row, item.columns, 'flags')).length || parseIds(mapColumnValue(item.row, item.columns, 'depende')).length)) {
+      warnings.push(`${relOf(root, target.file)}: flags e dependências das linhas de mapa foram unidas em \`${destino}\`; confira se a união preserva o comportamento.`)
+    }
+
+    const diffs = []
+    for (const [file, ov] of overlays) {
+      const before = splitText(data.texts.get(file) ?? '').lines
+      const diff = computeDiff(before, ov.lines)
+      if (diff.totalMudancas) diffs.push({ arquivo: relOf(root, file), diff })
+    }
+    const result = {
+      acao: 'mesclado',
+      origem,
+      destino,
+      tipo: source.type,
+      arquivos: [...overlays.keys()].map(file => relOf(root, file)),
+      avisos: warnings,
+      dry_run: args.dry_run === true,
+      diffs,
+    }
+    if (args.dry_run === true) return ok(result)
+    const written = []
+    try {
+      for (const [file, ov] of overlays) {
+        const next = joinText(ov.lines, ov.eol)
+        const before = data.texts.get(file) ?? ''
+        if (next === before) continue
+        if (next.trim() === '' && file === source.file) {
+          const backup = path.join(root, '.req-backup', `mescla-${Date.now()}`, relOf(root, file))
+          await mkdir(path.dirname(backup), { recursive: true })
+          await rename(file, backup)
+          continue
+        }
+        await writeAtomic(file, next)
+        written.push({ file, text: before })
+      }
+    } catch (error) {
+      for (const { file, text } of written.reverse()) await writeAtomic(file, text).catch(() => {})
+      throw error
+    }
+    return ok(await withValidation(root, result))
   })
 
   tool('req_rename', 'Renomeia um identificador em todos os arquivos e valida colisão.', {
