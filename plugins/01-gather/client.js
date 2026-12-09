@@ -1,6 +1,5 @@
 /**
- * Registro de requisitos — a discreta barra de bloqueios e TODOs do
- * levantamento.
+ * 01-gather — a discreta barra de bloqueios e TODOs do levantamento.
  *
  * Dois contadores ficam no canto inferior direito da página:
  *
@@ -8,7 +7,7 @@
  *   bloco `revisar` do `TODO.md`, perguntas abertas e erros de gramática que a
  *   validação do repositório acusa;
  * - neutro: todos os TODOs — cada item do `TODO.md` mais as linhas `TODO:`,
- *   `FIXME:` e `REVIEW:` em `features/`, `domain/` e `product/`.
+ *   `FIXME:` e `REVIEW:` em `01-gather/features/`, `01-gather/domain/` e `01-gather/product/`.
  *
  * Clicar num contador abre o primeiro item daquele tipo no painel da direita,
  * no arquivo e na linha certos. Os contadores somem quando zeram e não
@@ -22,14 +21,16 @@
  */
 
 window.__ModuleLoader__.load({
-  id: '@teintinu/dhp-requisitos',
+  id: '@teintinu/dhp-01-gather',
   factory(require) {
     const React = require('react')
     const h = React.createElement
     const { useCallback, useEffect, useState, useSyncExternalStore } = React
 
     /** Namespace de locale deste plugin. */
-    const NS = 'requisitos'
+    const NS = 'gather'
+    /** Pasta da fase; quando a sessão já abre nela, o prefixo fica vazio. */
+    const GATHER_DIR = '01-gather'
     /** Lista de pendências do levantamento. */
     const TODO_FILE = 'TODO.md'
     /** Camadas varridas em busca de cards, cenários, casos e marcadores. */
@@ -167,6 +168,49 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Integração é feature `integracao-*` ou card em `features/integracoes/`.
+     * @param {string} file - caminho relativo.
+     * @param {object} block - bloco analisado.
+     * @returns {boolean} verdadeiro para integração.
+     */
+    function isIntegration(file, block) {
+      return block.type === 'feature' && (block.id.startsWith('integracao-') || file.startsWith('features/integracoes/'))
+    }
+
+    /**
+     * Texto de uma seção `##`, sem o título e sem as seções seguintes.
+     * @param {string} body - corpo do card.
+     * @param {string} heading - título completo, com `##`.
+     * @returns {string | null} conteúdo ou nulo.
+     */
+    function sectionText(body, heading) {
+      const lines = body.split('\n')
+      const want = heading.toLowerCase()
+      const start = lines.findIndex(line => line.trim().toLowerCase() === want)
+      if (start < 0) return null
+      let end = lines.length
+      for (let i = start + 1; i < lines.length; i++) {
+        if (/^##\s+/.test(lines[i])) { end = i; break }
+      }
+      return lines.slice(start + 1, end).join('\n')
+    }
+
+    /**
+     * Features relacionadas no card de integração.
+     * @param {string} body - corpo do card.
+     * @returns {string[]} identificadores.
+     */
+    function relatedIds(body) {
+      const text = sectionText(body, '## features relacionadas') ?? ''
+      const ids = []
+      for (const line of text.split('\n')) {
+        const match = /^\s*-\s*`([^`]+)`/.exec(line)
+        if (match) ids.push(match[1])
+      }
+      return ids
+    }
+
+    /**
      * Lê os blocos com identificador de um arquivo, igual a `parseBlocks()` do Host.
      * @param {string} file - caminho relativo.
      * @param {string[]} lines - linhas do arquivo.
@@ -218,9 +262,10 @@ window.__ModuleLoader__.load({
     /**
      * Coleta os itens do `TODO.md`: todos os marcadores e o bloco de revisão.
      * @param {string} text - conteúdo do arquivo.
+     * @param {string} file - caminho do TODO, relativo à sessão.
      * @returns {{all: Array<object>, revisar: Array<object>}} itens.
      */
-    function todoItems(text) {
+    function todoItems(text, file) {
       const lines = text.split('\n')
       const all = []
       const revisar = []
@@ -234,7 +279,7 @@ window.__ModuleLoader__.load({
           continue
         }
         if (!BULLET_RE.test(line)) continue
-        const item = { file: TODO_FILE, line: i + 1 }
+        const item = { file, line: i + 1 }
         all.push({ ...item, kind: 'todo' })
         if (sectionLevel !== null) revisar.push({ ...item, kind: 'revisar' })
       }
@@ -253,10 +298,19 @@ window.__ModuleLoader__.load({
       const errors = []
       const push = (file, line, message) => errors.push({ file, line, kind: 'validacao', message })
       const seen = new Map()
+      const blocksByFile = new Map()
+      const allBlocks = []
+      for (const file of files) {
+        const text = texts.get(file) ?? ''
+        const fileBlocks = parseBlocks(file, text.split('\n'))
+        blocksByFile.set(file, fileBlocks)
+        allBlocks.push(...fileBlocks)
+      }
+      const featureIds = new Set(allBlocks.filter(block => block.type === 'feature').map(block => block.id))
       for (const file of files) {
         const text = texts.get(file) ?? ''
         const lines = text.split('\n')
-        const fileBlocks = parseBlocks(file, lines)
+        const fileBlocks = blocksByFile.get(file) ?? []
         for (const b of fileBlocks) {
           if (seen.has(b.id) && seen.get(b.id) !== file) push(file, b.start, `identificador duplicado \`${b.id}\``)
           else seen.set(b.id, file)
@@ -268,6 +322,28 @@ window.__ModuleLoader__.load({
           if (b.type === 'caso' && b.level === 2) {
             for (const verb of ['dado', 'quando', 'então']) {
               if (!new RegExp(`^${verb}\\b`, 'm').test(b.body)) push(file, b.start, `caso \`${b.id}\` sem ${verb}`)
+            }
+          }
+          if (isIntegration(file, b) && b.level === 1) {
+            for (const section of ['## descrição', '## url', '## pricing', '## licenciamento', '## features relacionadas']) {
+              if (!b.body.includes(section)) push(file, b.start, `integração \`${b.id}\` sem ${section.slice(3)}`)
+            }
+            const related = relatedIds(b.body)
+            if (b.body.includes('## features relacionadas') && related.length === 0) push(file, b.start, `integração \`${b.id}\` sem features relacionadas`)
+            for (const id of related) {
+              if (id === b.id) push(file, b.start, `integração \`${b.id}\` relaciona a si mesma`)
+              else if (!featureIds.has(id)) push(file, b.start, `integração \`${b.id}\` cita \`${id}\` inexistente`)
+            }
+            const url = sectionText(b.body, '## url')
+            if (b.body.includes('## url') && (!url || !/https?:\/\//.test(url))) push(file, b.start, `integração \`${b.id}\` sem link http(s) em url`)
+            const pricing = sectionText(b.body, '## pricing')
+            if (b.body.includes('## pricing') && (!pricing || !pricing.trim())) push(file, b.start, `integração \`${b.id}\` sem pricing`)
+            const licenciamento = sectionText(b.body, '## licenciamento')
+            if (b.body.includes('## licenciamento') && (!licenciamento || !licenciamento.trim())) push(file, b.start, `integração \`${b.id}\` sem licenciamento`)
+            const sdk = sectionText(b.body, '## sdk')
+            if (b.body.includes('## sdk')) {
+              if (!sdk || !sdk.trim()) push(file, b.start, `integração \`${b.id}\` com sdk vazio`)
+              else if (!/linguagens/i.test(sdk)) push(file, b.start, `integração \`${b.id}\` com SDK sem linguagens suportadas`)
             }
           }
         }
@@ -421,15 +497,41 @@ window.__ModuleLoader__.load({
      * @param {AbortSignal} signal - cancelamento.
      * @returns {Promise<{present: boolean, pendencias: Array<object>, todos: Array<object>}>} resultado.
      */
+    /**
+     * Prefixo das camadas na sessão: `01-gather/` quando a fase existe, vazio
+     * quando a sessão já abre dentro dela ou quando o repositório é antigo.
+     * @param {object} wf - serviço `workspaceFiles`.
+     * @param {string} sessionId - sessão.
+     * @param {AbortSignal} signal - cancelamento.
+     * @returns {Promise<string>} prefixo com barra final ou vazio.
+     */
+    async function gatherPrefix(wf, sessionId, signal) {
+      try {
+        await wf.list(sessionId, GATHER_DIR, signal)
+        return `${GATHER_DIR}/`
+      } catch {
+        return ''
+      }
+    }
+
+    /**
+     * Varre o repositório da sessão e produz os dois contadores.
+     * @param {object} ctx - contexto do plugin.
+     * @param {string} sessionId - sessão à vista.
+     * @param {AbortSignal} signal - cancelamento.
+     * @returns {Promise<{present: boolean, pendencias: Array<object>, todos: Array<object>}>} resultado.
+     */
     async function scanRepository(ctx, sessionId, signal) {
       const wf = ctx.remote?.workspaceFiles
       if (wf === undefined) return { present: false, pendencias: [], todos: [] }
+      const prefix = await gatherPrefix(wf, sessionId, signal)
       const files = []
-      for (const root of ROOTS) await collectMarkdown(wf, sessionId, root, files, signal, 0)
+      for (const root of ROOTS) await collectMarkdown(wf, sessionId, `${prefix}${root}`, files, signal, 0)
       files.sort()
+      const todoFile = `${prefix}${TODO_FILE}`
       let todoText = null
       try {
-        todoText = await readAll(wf, sessionId, TODO_FILE, signal)
+        todoText = await readAll(wf, sessionId, todoFile, signal)
       } catch {
         todoText = null
       }
@@ -447,14 +549,16 @@ window.__ModuleLoader__.load({
       })
       const known = new Set(files)
       for (const extra of EXTRA_FILES) {
-        try {
-          await wf.stat(sessionId, extra, signal)
-          known.add(extra)
-        } catch {
-          // arquivo opcional ausente
+        for (const candidate of [`${prefix}${extra}`, extra]) {
+          try {
+            await wf.stat(sessionId, candidate, signal)
+            known.add(candidate)
+          } catch {
+            // arquivo opcional ausente
+          }
         }
       }
-      const todo = todoText === null ? { all: [], revisar: [] } : todoItems(todoText)
+      const todo = todoText === null ? { all: [], revisar: [] } : todoItems(todoText, todoFile)
       const questions = []
       const markers = []
       for (const file of files) {
@@ -575,11 +679,11 @@ window.__ModuleLoader__.load({
 
     /** Instala a folha de estilo; devolve o remover. */
     function installStyles() {
-      const tagId = '@teintinu/dhp-requisitos/client.css'
+      const tagId = '@teintinu/dhp-01-gather/client.css'
       const existing = document.querySelector(`style[data-plugin-css="${tagId}"]`)
       if (existing !== null) return () => {}
       const tag = document.createElement('style')
-      tag.dataset.plugin = '@teintinu/dhp-requisitos'
+      tag.dataset.plugin = '@teintinu/dhp-01-gather'
       tag.dataset.pluginCss = tagId
       tag.textContent = CSS
       document.head.append(tag)
@@ -589,12 +693,12 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots', 'locale', 'sidebarRight', 'remote', 'remote.workspaceFiles'],
       apply(ctx) {
-        ctx.effect(() => ctx.locale.register(NS, { en, pt }), 'requisitos: dictionaries')
-        ctx.effect(installStyles, 'requisitos: styles')
+        ctx.effect(() => ctx.locale.register(NS, { en, pt }), 'gather: dictionaries')
+        ctx.effect(installStyles, 'gather: styles')
         const Badges = createBadges(ctx)
         ctx.slots.inject('shell.overlay', () => ctx.slots.register({
           name: 'shell.overlay',
-          id: 'requisitos',
+          id: 'gather',
           order: 80,
           locale: NS,
         }, Badges))

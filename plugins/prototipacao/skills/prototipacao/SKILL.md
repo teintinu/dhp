@@ -193,6 +193,6 @@ Sem dependência externa; CSS pode ser inline ou classe simples. Um componente p
 
 ## Proibido
 
-- editar `features/`, `domain/`, `product/` do repositório principal
+- editar `01-gather/features/`, `01-gather/domain/` e `01-gather/product/`
 - criar backend real, banco, autenticação ou rede externa
 - prometer que o esboço é a implementação

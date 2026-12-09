@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "Levantamento de requisitos",
-    "description": "Sessão com índice em memória, validação de gramática e ferramentas que editam cards, cenários, casos e mapas sem gastar tokens. Traz revisão geral em lotes, com diagnóstico de cobertura e registro de incoerências, e contadores discretos de pendências e TODOs que abrem o primeiro item no painel da direita."
-  }
-}

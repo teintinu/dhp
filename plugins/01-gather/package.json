@@ -1,9 +1,9 @@
 {
-  "name": "@teintinu/dhp-requisitos",
+  "name": "@teintinu/dhp-01-gather",
   "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Preset de levantamento de requisitos: índice em memória, validação, revisão geral em lotes, ferramentas de edição e contadores de pendências e TODOs.",
+  "description": "Fase 01-gather: levantamento de requisitos com índice em memória, validação, revisão geral em lotes, integrações como feature (pricing, licenciamento e SDK) e contadores de pendências e TODOs.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -40,7 +40,7 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/teintinu/dhp.git",
-    "directory": "plugins/requisitos"
+    "directory": "plugins/01-gather"
   },
-  "homepage": "https://github.com/teintinu/dhp/tree/main/plugins/requisitos"
+  "homepage": "https://github.com/teintinu/dhp/tree/main/plugins/01-gather"
 }

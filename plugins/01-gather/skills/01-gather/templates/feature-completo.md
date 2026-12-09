@@ -24,14 +24,14 @@
 
 | variação | efeito |
 |---|---|
-| <fonte> | <como muda> |
+| <região> | <como muda> |
 | <flag> | <como muda> |
 
 ## bordas
 
 - <sem dado>
 - <dado velho>
-- <duas fontes discordando>
+- <duas integrações discordando>
 - <offline>
 
 ## depende de

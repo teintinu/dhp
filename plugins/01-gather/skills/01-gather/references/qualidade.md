@@ -4,18 +4,22 @@
 
 Um levantamento está pronto para uso quando:
 
-- [ ] toda feature tem card com `história`, `entra`, `sai` e `bordas`
+- [ ] toda feature de comportamento tem card com `história`, `entra`, `sai` e `bordas`
+- [ ] todo card de integração tem `descrição`, `url`, `pricing`, `licenciamento` e `features relacionadas`
+- [ ] todo card de integração com SDK declara as linguagens suportadas
+- [ ] toda feature relacionada existe e é feature
 - [ ] todo identificador citado existe e é único
 - [ ] todo link relativo abre
-- [ ] toda família tem mapa e `Fora de escopo`
+- [ ] toda família tem mapa e `fora de escopo`
 - [ ] todo cenário tem `quem`, `onde`, `o que acontece`, `o que se espera`
 - [ ] todo caso tem `dado`, `quando`, `então`
 - [ ] toda pergunta aberta tem identificador e impacto
 - [ ] nenhum documento descreve mudança, versão ou data
-- [ ] nenhum card decide tecnologia, fornecedor ou prazo
+- [ ] nenhum card decide tecnologia, arquitetura ou prazo
 - [ ] nenhuma persona, lugar ou veículo é citado sem definição
+- [ ] nenhum catálogo de provedores ou coluna `fontes` fora das features
 - [ ] material legado absorvido foi apagado, sem lápide
-- [ ] `scripts/validar.py` termina sem erro
+- [ ] `req_validate` ou `01-gather/scripts/validar.py` termina sem erro
 
 ## Rubrica de revisão
 
@@ -40,8 +44,12 @@ Dê nota de 0 a 2 por item; abaixo de 1,5 corrija antes de seguir:
 | contador de features no README | envelhece e não decide nada | remover; varrer quando precisar |
 | índice manual de tudo | vira segunda fonte | mapa por família + `index.csv` gerado |
 | "RF-01" como identificador | código paralelo ao nome | identificador da feature |
-| flag inventada no card | quebra o vocabulário | registrar em `flags-e-fontes.md` |
-| fornecedor citado como dependência | confunde fonte com feature | `fontes` no mapa |
+| flag inventada no card | quebra o vocabulário | registrar em `flags.md` |
+| provedor como dependência de feature | a capacidade passa a depender de um fornecedor | `features relacionadas` no card de integração |
+| catálogo de provedores separado | vira camada paralela à feature | card `integracao-*` |
+| pricing vazio no card de integração | custo vira surpresa | `## pricing` com unidade, preço e condição |
+| licenciamento ausente | o produto guarda ou redistribui sem permissão | `## licenciamento` com guardar, cachear e redistribuir |
+| SDK sem linguagens | não se sabe em que plataforma a integração roda | `## sdk` com as linguagens suportadas |
 | pergunta aberta solta | ninguém acha, ninguém resolve | identificador + impacto |
 | documento absorvido pela metade | requisito perdido | mapa de destino completo antes de apagar |
 | prosa explicativa longa | não muda decisão | cortar ou virar borda |
@@ -56,8 +64,10 @@ Dê nota de 0 a 2 por item; abaixo de 1,5 corrija antes de seguir:
 6. **Deixar lápide** ("antes era X") em vez de apagar
 7. **Adicionar índice/contador** para "ajudar", criando segunda fonte
 8. **Misturar regra de produto com feature** (licença, privacidade, atribuição)
-9. **Tratar fornecedor como dependência** de feature
-10. **Absorver só o título** do requisito e perder o critério
+9. **Tratar integração como camada separada** ou provedor como dependência de feature
+10. **Inventar preço** em vez de usar a fonte oficial ou escrever `sob consulta`
+11. **Ignorar licenciamento** ou tratar termos do provedor como detalhe de implementação
+12. **Absorver só o título** do requisito e perder o critério
 
 ## Revisão de coerência
 

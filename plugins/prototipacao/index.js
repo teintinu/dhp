@@ -13,6 +13,7 @@ export const inject = ['tools', 'skills', 'workingDirectory']
 
 const VALID_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const ID_HEAD = /^(#{1,2})\s+`([^`]+)`/
+const GATHER_DIR = '01-gather'
 const MODES = {
   role: { folder: 'roles', ext: 'yml', label: 'roles' },
   cenario: { folder: 'scenarios', ext: 'yml', label: 'cenários' },
@@ -25,6 +26,15 @@ const REQ_KEY = { cenario: 'cenarios', teste: 'casos', servico: 'servicos', tela
 
 function ok(value) { return JSON.stringify(value, null, 2) }
 function clean(text) { return String(text ?? '').replace(/\s+/g, ' ').trim() }
+
+/** Raiz da fase 01-gather, com a mesma resolução do plugin de requisitos. */
+function gatherBase(base) {
+  if (path.basename(base) === GATHER_DIR) return base
+  const nested = path.join(base, GATHER_DIR)
+  if (existsSync(nested)) return nested
+  if (['product', 'features', 'domain'].some(dir => existsSync(path.join(base, dir)))) return base
+  return nested
+}
 
 function fenceFilter(lines) {
   const out = []
@@ -138,9 +148,9 @@ function reqList(requirements, mode, scanned) {
   return scanned?.features ?? []
 }
 
-async function statusFor(proto, main, mode) {
+async function statusFor(proto, gather, mode) {
   const requirements = readRequirements(proto)
-  const scanned = await scanRequirements(main)
+  const scanned = await scanRequirements(gather)
   const config = readConfig(proto)
   const list = reqList(requirements, mode, scanned)
   const files = await listData(proto, MODES[mode].folder)
@@ -163,7 +173,8 @@ export function apply(ctx) {
   }
   const roots = (args, exec) => {
     const main = rootOf(args, exec)
-    return { main, proto: path.join(main, 'prototyping') }
+    const gather = gatherBase(main)
+    return { main, gather, proto: path.join(main, 'prototyping') }
   }
   const compileParams = (spec = {}) => {
     const properties = {}, required = []
@@ -184,11 +195,11 @@ export function apply(ctx) {
   tool('proto_status', 'Resumo da prototipação por modo, com pendências e aprovados.', {
     raiz: { type: 'string', description: 'Raiz do repositório principal.' },
   }, async (args, exec) => {
-    const { proto, main } = roots(args, exec)
+    const { proto, gather } = roots(args, exec)
     if (!existsSync(proto)) throw new Error('submodule prototyping/ não encontrado')
     const out = {}
     for (const mode of Object.keys(MODES)) {
-      const s = await statusFor(proto, main, mode)
+      const s = await statusFor(proto, gather, mode)
       out[mode] = { total: s.total, aprovados: s.rows.filter(r => r.estado === 'aprovado').length, prototipados: s.rows.filter(r => r.estado === 'prototipado').length, porFazer: s.rows.filter(r => r.estado === 'por-fazer').length }
     }
     return ok({ proto, modos: out })
@@ -200,8 +211,8 @@ export function apply(ctx) {
     raiz: { type: 'string', description: 'Raiz do repositório principal.' },
   }, async (args, exec) => {
     if (!MODES[args.modo]) throw new Error(`modo inválido: ${args.modo}`)
-    const { proto, main } = roots(args, exec)
-    const s = await statusFor(proto, main, args.modo)
+    const { proto, gather } = roots(args, exec)
+    const s = await statusFor(proto, gather, args.modo)
     const rows = args.estado ? s.rows.filter(r => r.estado === args.estado) : s.rows
     return ok({ modo: args.modo, total: rows.length, itens: rows.slice(0, 200) })
   })
@@ -277,13 +288,13 @@ export function apply(ctx) {
     id: { type: 'string', required: true, description: 'Identificador.' },
     raiz: { type: 'string', description: 'Raiz do repositório principal.' },
   }, async (args, exec) => {
-    const { main } = roots(args, exec)
+    const { gather } = roots(args, exec)
     const files = []
-    for (const sub of ['features', 'domain']) await walk(path.join(main, sub), files)
+    for (const sub of ['features', 'domain']) await walk(path.join(gather, sub), files)
     for (const file of files) {
       const text = await readFile(file, 'utf8')
       for (const b of blocksOf(file, text)) {
-        if (b.id === args.id) return ok({ id: b.id, arquivo: path.relative(main, file), corpo: b.body.slice(0, 8000) })
+        if (b.id === args.id) return ok({ id: b.id, arquivo: path.relative(gather, file), corpo: b.body.slice(0, 8000) })
       }
     }
     throw new Error(`identificador não encontrado no levantamento: ${args.id}`)
@@ -310,8 +321,8 @@ export function apply(ctx) {
   tool('proto_index', 'Regenera requirements.json a partir do levantamento.', {
     raiz: { type: 'string', description: 'Raiz do repositório principal.' },
   }, async (args, exec) => {
-    const { main, proto } = roots(args, exec)
-    const scanned = await scanRequirements(main)
+    const { gather, proto } = roots(args, exec)
+    const scanned = await scanRequirements(gather)
     const current = readRequirements(proto)
     const next = {
       features: scanned.features.map(f => ({ id: f.id, title: '' })),

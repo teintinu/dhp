@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "Requirements gathering",
-    "description": "A session with an in-memory index, grammar validation, and tools that edit cards, scenarios, cases, and family maps without spending tokens. Adds batched whole-repository review with coverage diagnostics and finding registration, plus discreet blocker and TODO counters that open the first item in the right panel."
-  }
-}

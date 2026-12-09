@@ -18,11 +18,11 @@
 
 ## Mapa da família
 
-| feature | quem | fontes | flags | depende |
-|---|---|---|---|---|
-| `primeira-feature` | <persona> | <fonte> | — | — |
-| `segunda-feature` | <persona> | <fonte> | — | `primeira-feature` |
+| feature | quem | flags | depende |
+|---|---|---|---|
+| `primeira-feature` | <persona> | — | — |
+| `segunda-feature` | <persona> | — | `primeira-feature` |
 
-## Fora de escopo
+## fora de escopo
 
 - <o que a família não faz>

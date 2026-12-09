@@ -18,4 +18,4 @@
 
 ## Como contribuir
 
-Leia `AGENTS.md` antes de editar. Toda feature nova precisa de mapa, cenário e caso. Rode `python3 scripts/validar.py` antes de commitar.
+Leia `AGENTS.md` antes de editar. Toda feature de comportamento nova precisa de mapa, cenário e caso; integração precisa de descrição, url, pricing, licenciamento e features relacionadas, mais as linguagens do SDK quando houver. Rode `req_validate` no harness, ou `python3 scripts/validar.py` no repositório com scripts, antes de commitar.

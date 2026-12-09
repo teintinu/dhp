@@ -4,7 +4,7 @@ Preset que transforma o levantamento em esboços navegáveis.
 
 ## O que faz
 
-- lê features, cenários e casos do repositório principal com `req_*`
+- lê features, cenários e casos de `01-gather/` com `req_*`
 - grava roles, cenários, testes, serviços, telas e componentes em `prototyping/src/data/`
 - mantém `prototyping/src/data/requirements.json` como índice do que existe
 - marca **prototipado** quando o arquivo existe e **aprovado** quando você aprova

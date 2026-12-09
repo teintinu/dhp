@@ -24,6 +24,34 @@ Arquivo próprio, começa com `#` e usa seções:
 
 Obrigatórios: `história`, `quem usa`, `entra`, `sai`.
 
+## Card de integração
+
+Arquivo próprio em `features/integracoes/`, começa com `#` e usa seções:
+
+```markdown
+# `integracao-<provedor>`
+
+> frase curta na voz da pessoa
+
+## história
+## descrição
+## url
+## pricing
+## licenciamento
+## sdk
+## features relacionadas
+## variações
+## bordas
+## fora de escopo
+## Perguntas abertas
+```
+
+Obrigatórios: `descrição`, `url`, `pricing`, `licenciamento` e `features relacionadas`. `história`, `variações` e `bordas` completam o comportamento. `sdk` só existe quando a integração oferece SDK.
+
+`## url` contém pelo menos um link `http(s)`. `## pricing` pode ter texto livre e tabela; não fica vazio. Agrupe o pricing com `###`, nunca com `##`, porque `##` abre outra seção. `## licenciamento` responde o que os termos permitem guardar, cachear, redistribuir e atribuir; não fica vazio. `## sdk`, quando existir, declara as linguagens suportadas. `## features relacionadas` tem uma feature por linha, com identificador em crase; toda feature citada existe e é feature.
+
+O arquivo da integração carrega o próprio `## Mapa da família`, com uma linha para o identificador.
+
 ## Card compacto
 
 Dentro do arquivo da família, começa com `##` e usa rótulos em negrito:
@@ -86,15 +114,15 @@ Um item por linha: `-` + identificador em crase + travessão + texto + `impacto:
 
 Resolvida vira `## Perguntas resolvidas` com `- \`id\` — resposta`.
 
-## Fora de escopo
+## fora de escopo
 
 ```markdown
-## Fora de escopo
+## fora de escopo
 
 - item que não será feito nesta família ou release
 ```
 
-## Flags e fontes
+## Flags
 
 ```markdown
 | Flag | Efeito | Onde aparece |
@@ -102,20 +130,20 @@ Resolvida vira `## Perguntas resolvidas` com `- \`id\` — resposta`.
 | `mapas-offline` | permite baixar região | `baixar-mapa` |
 ```
 
-Toda flag citada no card precisa existir em `features/flags-e-fontes.md`.
+Toda flag citada no card precisa existir em `features/flags.md`.
 
 ## Mapa da família
 
 ```markdown
 ## Mapa da família
 
-| feature | quem | fontes | flags | depende |
-|---|---|---|---|---|
-| `planejar-rota` | maria, joao | `osm`, `google-maps` | — | `pesquisar-localizacao` |
+| feature | quem | flags | depende |
+|---|---|---|---|
+| `planejar-rota` | maria, joao | — | `pesquisar-localizacao` |
 ```
 
-- `depende` é feature → feature, não fornecedor
-- `fontes` é quem pode responder, não dependência
+- `depende` é feature → feature
+- relação entre integração e feature não entra em `depende`: vai em `## features relacionadas` do card de integração
 - toda feature do arquivo tem linha no mapa
 
 ## Marcadores inline

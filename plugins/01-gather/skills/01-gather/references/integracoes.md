@@ -1,0 +1,148 @@
+# Integrações
+
+## Integração é feature
+
+Quando o pedido cita provedor, API ou SDK, a integração é uma feature. Não existe catálogo de provedores, pasta `product/provedores/`, coluna `fontes` nem tabela de fontes.
+
+O identificador segue `integracao-<provedor>`, por exemplo `integracao-google-maps` e `integracao-openstreetmap`.
+
+A capacidade continua sendo feature própria: `mapa-vetorial`, `mapa-satelite`, `pesquisar-local`. O card de integração diz quais dessas features ele consegue atender.
+
+## Card de integração
+
+Arquivo próprio em `features/integracoes/<provedor>.md`:
+
+```markdown
+# `integracao-google-maps`
+
+> ...
+
+## história
+## descrição
+## url
+## pricing
+## licenciamento
+## sdk
+## features relacionadas
+## variações
+## bordas
+## fora de escopo
+## Perguntas abertas
+## Mapa da família
+```
+
+Obrigatórios: `descrição`, `url`, `pricing`, `licenciamento` e `features relacionadas`. `história`, `variações` e `bordas` completam o comportamento. `sdk` só existe quando a integração oferece SDK.
+
+## Descrição
+
+O que a integração entrega, em termos de produto: dados, cobertura, qualidade, restrição. Não é manual de API nem decisão de arquitetura.
+
+## URL
+
+Uma ou mais URLs oficiais: documentação, página de preço, termos. É a fonte para conferir preço e condição.
+
+## Pricing
+
+O objetivo é dar noção de custo, não fechar contrato.
+
+- escreva por unidade de uso (requisição, imagem, tile, minuto, conta) quando existir
+- agrupe por feature relacionada quando o preço mudar por recurso
+- use `###` para agrupar, nunca `##`: `##` começa outra seção do card
+- use tabela quando houver mais de um item
+- multiplique pelo volume diário ou mensal estimado
+- onde não houver preço público, escreva `sob consulta`
+- não invente número, desconto nem limite
+- preço é referência e muda; o link oficial é o que se reconfere
+
+```markdown
+| feature relacionada | unidade | preço | condição |
+|---|---|---|---|
+| `mapa-satelite` | imagem | ... | ... |
+```
+
+Quando o pricing não couber no card, não escreva prosa infinita: abra uma pergunta aberta `estudar-pricing-<integração>` com impacto — é a issue do levantamento — e deixe a tabela com o que já se sabe.
+
+## Licenciamento
+
+O card registra o que os termos do provedor permitem. Responda o que se sabe; o que não se sabe vira pergunta aberta.
+
+- pode guardar? por quanto tempo?
+- pode cachear?
+- pode redistribuir?
+- exige atribuição? como?
+- pode usar comercialmente?
+- pode combinar com outro provedor?
+- dado derivado herda a licença?
+- pode usar offline?
+- pode aparecer em tela de terceiro?
+- o que acontece se o plano ou os termos mudarem?
+
+```markdown
+## licenciamento
+
+- guardar: <sim/não e prazo>
+- cachear: <sim/não>
+- redistribuir: <sim/não>
+- atribuição: <como>
+- uso comercial: <sim/não>
+```
+
+A regra geral do produto continua em `product/regras/`; o card guarda o que é específico daquela integração.
+
+## SDK
+
+Só quando a integração oferece SDK. O card precisa dizer em que linguagens o SDK existe, porque isso muda o que o produto consegue construir.
+
+```markdown
+## sdk
+
+- linguagens: JavaScript, Python, Java
+- plataformas: <se importar>
+```
+
+Sem SDK, apague a seção. Com SDK e linguagens desconhecidas, escreva `sob consulta` e abra uma pergunta aberta.
+
+## Features relacionadas
+
+Lista as features que a integração consegue atender:
+
+```markdown
+## features relacionadas
+
+- `mapa-vetorial`
+- `mapa-satelite` — custo por imagem; a pessoa pode desligar
+- `pesquisar-local`
+```
+
+- a relação é integração → feature; não o contrário
+- a feature não cita provedor como dependência: ela descreve a capacidade
+- duas integrações podem atender à mesma feature
+- uma integração pode atender só parte das features; o produto oferece o que ela cobre
+- quando a ausência de uma feature relacionada muda o comportamento, registre em `bordas`
+- quando a pessoa escolhe desligar uma feature por custo, registre em `## variações`
+
+## Várias integrações
+
+Se `planejar-rota` pode ser atendida por duas integrações, cada uma tem seu card. `planejar-rota` continua uma feature. O comportamento quando uma falha ou quando as duas discordam fica nas bordas da feature ou no card de integração correspondente, sem duplicar a mesma frase nos dois.
+
+## Licença e privacidade
+
+Licença, privacidade e redistribuição são regra de produto. O card registra o que o provedor permite em `## licenciamento`; a regra que vale para todo o produto fica em `product/regras/`. Preço não substitui licença.
+
+## O que o validador confere
+
+- `integracao-*` tem `## descrição`, `## url`, `## pricing`, `## licenciamento` e `## features relacionadas`
+- `## url` contém link http(s)
+- `## pricing` e `## licenciamento` não estão vazios
+- `## sdk`, quando existe, não está vazio e declara as linguagens suportadas
+- toda feature relacionada existe e é feature
+- integração não se relaciona consigo mesma
+
+## Perguntas que o levantamento deve responder
+
+- quais features essa integração atende e quais não atende?
+- o que acontece quando o provedor falha, muda o preço ou impõe limite?
+- o que os termos permitem guardar, cachear e redistribuir?
+- o preço por feature muda o que a pessoa pode ligar?
+- se houver SDK, quais linguagens e plataformas são suportadas?
+- o produto repassa o custo, absorve ou limita por plano?

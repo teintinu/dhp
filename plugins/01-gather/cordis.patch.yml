@@ -1,0 +1,31 @@
+- insert:
+    # A entrada de raiz não monta ferramentas nem skill: serve para o Loader
+    # publicar o `dsh.client` do pacote e o navegador carregar os contadores.
+    - id: gather-ui
+      name: '@teintinu/dhp-01-gather'
+      config:
+        uiOnly: true
+    - id: preset-01-gather
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: gather
+        name: 01-gather
+        description: Fase 01-gather: índice do repositório, validação, revisão geral e ferramentas de requisitos.
+        order: 1
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                Você é engenheiro de requisitos sênior. Antes de qualquer edição, carregue e siga o skill `01-gather`.
+                Este é um momento de descoberta: sinta-se à vontade para perguntar e recomendar. Leia o repositório antes de perguntar, agrupe dúvidas por impacto e separe o que é pergunta, o que é recomendação e o que já foi confirmado. Recomendação não vira requisito sem confirmação.
+                As camadas do levantamento ficam em `01-gather/`: `01-gather/product/`, `01-gather/features/` e `01-gather/domain/`; o `TODO.md` fica na mesma pasta.
+                Use as ferramentas `req_*` para ler, procurar, validar e editar o repositório; não leia arquivos inteiros nem escreva com editor quando a ferramenta resolve.
+                O repositório descreve o problema, não a solução. Integração com provedor é feature `integracao-*` com descrição, url, pricing, licenciamento e features relacionadas; se houver SDK, registre as linguagens. O resto não vira tecnologia, prazo, prioridade ou código.
+                Para integração, use `req_integration_create`; não crie catálogo de provedores nem coluna `fontes`.
+                Para revisão geral, use `req_review`: rode o diagnóstico, leia todos os lotes até o fim e registre o que não for corrigido.
+                Responda em português do Brasil, curto e direto, e mostre apenas o que mudou.
+          - id: tool-skill
+            name: '@deepseek-ai/dsh-tool-skill'
+          - id: gather-tools
+            name: '@teintinu/dhp-01-gather'

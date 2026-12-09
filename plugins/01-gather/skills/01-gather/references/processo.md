@@ -8,10 +8,12 @@ Pergunte, nesta ordem, e anote as respostas:
 2. **Pessoa** — "quem sente isso, com que frequência, em que situação?"
 3. **Mundo** — "que lugares, objetos, papéis e regras existem nesse domínio?"
 4. **Limite** — "o que está claramente fora?"
-5. **Fonte** — "o que já existe escrito: PRD, planilha, conversa, protótipo?"
+5. **Material** — "o que já existe escrito: PRD, planilha, conversa, protótipo?"
 6. **Sucesso** — "como você saberá que o requisito está bem descrito?" (não é métrica de produto)
 
 Não pergunte tecnologia. Se o usuário trouxer solução, traduza para problema e confirme.
+
+Perguntar e recomendar é esperado nesta fase. Leia o que já existe antes de perguntar; agrupe as dúvidas por impacto e diga o que a resposta muda. Recomendação vem com contexto e não substitui confirmação.
 
 ## 2. Semear
 
@@ -38,13 +40,28 @@ Roteiro de perguntas para o card:
 
 - o que entra? (informação, dado do mundo, decisão)
 - o que sai? (resultado visível, registro, mudança de estado)
-- o que varia? (fonte, flag, veículo, região)
-- o que dá errado? (sem dado, dado velho, duas fontes discordando, offline)
+- o que varia? (integração, flag, veículo, região)
+- o que dá errado? (sem dado, dado velho, duas integrações discordando, offline)
 - o que não faz? (limite explícito)
 
-Se duas features compartilham todo o comportamento e diferem só na fonte, é uma feature com duas fontes.
+Se duas features compartilham todo o comportamento e diferem só na integração que as atende, a capacidade é uma feature e cada integração é outra feature, ligada a ela em `features relacionadas`.
 
 Se diferem no que entra ou no que sai, são duas features.
+
+### Integrações
+
+Quando o pedido citar provedor, API ou SDK:
+
+1. crie a feature de integração `integracao-<provedor>` em `features/integracoes/`
+2. liste em `## features relacionadas` as features que ela consegue atender
+3. pesquise o preço na fonte oficial e escreva `## pricing` por unidade de uso
+4. registre a URL de documentação, de preço e de termos
+5. leia a licença e escreva `## licenciamento`: guardar, cachear, redistribuir, atribuir, uso comercial
+6. se houver SDK, escreva `## sdk` com as linguagens suportadas
+7. descreva em `## bordas` o que acontece quando o provedor falha, limita ou não cobre a feature
+8. se o pricing não couber no card, abra `estudar-pricing-<integracao>` com impacto
+
+Três ou mais features relacionadas com preço diferente pedem tabela. Não crie catálogo de provedores nem coluna `fontes`: a integração é feature e a relação vive no card dela.
 
 ## 5. Absorver legado
 
@@ -74,7 +91,7 @@ Ciclo curto:
 1. pedir o diagnóstico do repositório e ler todos os lotes, sem pular documento
 2. rodar a validação da gramática
 3. procurar duplicata conceitual (dois cards para o mesmo comportamento)
-4. procurar solução vazada (tecnologia, prazo, fornecedor)
+4. procurar solução vazada (tecnologia, arquitetura, prazo)
 5. procurar órfão (identificador citado e não definido)
 6. corrigir em lote e commitar uma vez
 
@@ -84,7 +101,7 @@ Quando o repositório for editado pelo harness, use a ferramenta `req_review`: `
 
 - dúvida de produto → pergunta aberta com identificador e impacto
 - dúvida de vocabulário → define no `domain/`
-- dúvida de escopo → `## Fora de escopo` com motivo
+- dúvida de escopo → `## fora de escopo` com motivo
 - dúvida que trava tudo → pergunte ao usuário, não invente
 
 ## 8. Volume grande

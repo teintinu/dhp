@@ -21,7 +21,7 @@ Sem npm, sem clone: o índice aponta para commits deste repositório com o `path
 
 | Plugin | O que faz |
 |---|---|
-| [`@teintinu/dhp-requisitos`](plugins/requisitos) | preset **Levantamento de requisitos**: índice em memória, validação de gramática, revisão geral em lotes, ferramentas que editam cards, cenários, casos e mapas, e contadores de pendências e TODOs no canto da página |
+| [`@teintinu/dhp-01-gather`](plugins/01-gather) | fase **01-gather**: levantamento de requisitos em `01-gather/`, com índice em memória, validação de gramática, revisão geral em lotes, ferramentas que editam cards, cenários, casos e mapas, e contadores de pendências e TODOs no canto da página |
 | [`@teintinu/dhp-off-peak`](plugins/off-peak) | aviso da tarifa de pico da API DeepSeek e pausa automática do trabalho do modelo até o horário fora de pico |
 | [`@teintinu/dhp-prototipacao`](plugins/prototipacao) | preset **Prototipação**: gera roles, cenários, testes, serviços, telas e componentes a partir do levantamento, no submodule de prototipação |
 | [`@teintinu/dhp-anexar-comentario`](plugins/anexar-comentario) | cita um trecho do arquivo aberto com um comentário e o anexa à mensagem, com edição e remoção pelo próprio anexo |
@@ -40,7 +40,7 @@ index.json          market index formato 1 (gerado)
 ```bash
 node scripts/gerar-market.mjs       # gera index.json com o commit atual
 node scripts/verificar-market.mjs   # valida o índice
-node --check plugins/requisitos/index.js
+node --check plugins/01-gather/index.js
 ```
 
 O índice é gerado no deploy do Pages e não é versionado; os ícones saem do próprio pacote de cada plugin.

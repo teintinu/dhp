@@ -2,24 +2,29 @@
 
 ## Raiz
 
+A fase 01-gather fica em uma pasta própria, ao lado das fases seguintes:
+
 ```
-AGENTS.md      regras de escrita e gramática
-README.md      o que é o produto, camadas, ordem de leitura
-TODO.md        o que falta no levantamento
-product/       negócio: por quê, escopo, regras, referência
-features/      produto: o que o aplicativo faz
-domain/        mundo: personas, entidades, cenários, casos
-index.csv      opcional: identificador, descricao, arquivo
+projeto/
+  01-gather/
+    AGENTS.md      regras de escrita e gramática
+    README.md      o que é o produto, camadas, ordem de leitura
+    TODO.md        o que falta no levantamento
+    product/       negócio: por quê, escopo, regras, referência
+    features/      produto: o que o aplicativo faz
+    domain/        mundo: personas, entidades, cenários, casos
+    index.csv      opcional: identificador, descricao, arquivo
 ```
+
+Os caminhos abaixo são relativos a `01-gather/`. O plugin procura `01-gather/` dentro da sessão; se a sessão já abre nela, usa a própria pasta.
 
 ## `product/`
 
 | Arquivo | Responde |
 |---|---|
 | `product.md` | o que é, para quem, o que não é, pilares |
-| `regras/` | regras de negócio que valem em qualquer feature |
-| `provedores/` | referência de fontes externas, custo, licença |
-| `precos.md` | modelo comercial, quando existir |
+| `regras/` | regras de negócio, licença e privacidade |
+| `precos.md` | modelo comercial do produto, não preço de integração |
 
 Regra: `product/` não repete comportamento de feature. Ele explica a intenção e o limite.
 
@@ -29,6 +34,8 @@ Uma pasta por família. Dentro dela, um ou mais arquivos.
 
 ```
 features/
+  integracoes/
+    integracao-google-maps.md   ← card completo, provedor e custo
   localizar/
     pesquisar-localizacao.md   ← card completo
     demais-buscas.md           ← cards compactos
@@ -38,10 +45,11 @@ features/
 
 - **card completo** (`#`) quando a feature precisa de tabela, muitas variações ou bordas longas
 - **card compacto** (`##`) dentro do arquivo da família no resto
-- cada família tem `## Mapa da família` com `feature | quem | fontes | flags | depende`
-- `## Fora de escopo` por família impede invenção por analogia
+- **integração** é sempre card completo em `features/integracoes/`, porque carrega descrição, url, pricing, licenciamento e features relacionadas; se houver SDK, também as linguagens
+- cada família tem `## Mapa da família` com `feature | quem | flags | depende`
+- `## fora de escopo` por família impede invenção por analogia
 
-Quando dividir: arquivo acima de ~300 linhas ou ~15 cards, ou assunto claramente distinto. Não crie um arquivo por card por padrão.
+Quando dividir: arquivo acima de ~300 linhas ou ~15 cards, ou assunto claramente distinto. Não crie um arquivo por card por padrão; a exceção é a integração, que ocupa arquivo próprio.
 
 ## `domain/`
 
@@ -83,7 +91,7 @@ Constituição. Seções recomendadas:
 Lista de pendências do levantamento, em três blocos:
 
 - absorver (material legado que resta)
-- escrever (features sem cenário, cenário sem caso)
+- escrever (features sem cenário, cenário sem caso, integração sem pricing ou licenciamento)
 - revisar (perguntas abertas, decisões pendentes)
 
 Não use `TODO.md` para plano de projeto, prazo ou prioridade.

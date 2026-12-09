@@ -7,11 +7,13 @@ Requisito descreve **o que precisa ser verdade para a pessoa**, não como o sist
 | Solução disfarçada | Problema bem formulado |
 |---|---|
 | "usar PostgreSQL" | "o histórico precisa sobreviver à troca de aparelho" |
-| "tela de login com Google" | "entrar sem criar senha nova" |
+| "botão azul no canto" | "achar a ação principal sem procurar" |
 | "cache de 5 minutos" | "o preço mostrado não pode estar velho" |
 | "microserviço de rotas" | "a rota precisa responder mesmo sem rede" |
 
 Teste: se a frase muda quando a tecnologia muda, ela não é requisito.
+
+A integração é feature separada: `planejar-rota` não cita provedor; `integracao-google-maps` cita, com descrição, url, pricing, licenciamento e features relacionadas; se houver SDK, linguagens suportadas. O que não muda com o provedor é a capacidade; o que muda é a integração.
 
 ## 2. Presente
 
@@ -41,7 +43,7 @@ O levantamento existe para revelar complexidade real: exceções, conflitos, dad
 Perguntas que revelam complexidade:
 
 - o que acontece quando o dado não existe?
-- quem decide quando duas fontes discordam?
+- quem decide quando duas integrações discordam?
 - o que a pessoa vê quando falha?
 - qual o pior caso aceitável?
 - o que muda se a pessoa estiver offline?

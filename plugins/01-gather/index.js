@@ -1,7 +1,7 @@
 /**
- * @teintinu/dhp-requisitos
- * Índice em memória + ferramentas de leitura e edição para um repositório de
- * levantamento de requisitos. Nada derivado é gravado: só os arquivos-fonte.
+ * @teintinu/dhp-01-gather
+ * Índice em memória + ferramentas de leitura e edição para a fase 01-gather
+ * do levantamento de requisitos. Nada derivado é gravado: só os arquivos-fonte.
  */
 import { readFileSync } from 'node:fs'
 import { readFile, writeFile, readdir, mkdir, rename, stat } from 'node:fs/promises'
@@ -9,11 +9,13 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 
-export const name = 'dhp-requisitos'
+export const name = 'dhp-01-gather'
 export const inject = ['tools', 'skills', 'workingDirectory']
 
+const GATHER_DIR = '01-gather'
 const ID_HEAD = /^(#{1,2})\s+`([^`]+)`/
 const VALID_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+const INTEGRATION_PREFIX = 'integracao-'
 const LINK_RE = /\]\(([^)\s]+)\)/g
 const QUESTION_RE = /^- `([a-z0-9][a-z0-9-]*)`\s*—\s*(.+?)\s*impacto:\s*(alto|médio|baixo)\.?\s*$/
 const TTL = 400
@@ -33,6 +35,18 @@ function fenceFilter(lines) {
 
 function relative(root, file) { return path.relative(root, file) }
 
+/**
+ * Raiz da fase 01-gather. Aceita o projeto com `01-gather/` dentro, a própria
+ * pasta `01-gather` ou, ainda, um repositório antigo com as camadas na raiz.
+ */
+function gatherBase(base) {
+  if (path.basename(base) === GATHER_DIR) return base
+  const nested = path.join(base, GATHER_DIR)
+  if (existsSync(nested)) return nested
+  if (['product', 'features', 'domain'].some(dir => existsSync(path.join(base, dir)))) return base
+  return nested
+}
+
 async function walk(dir, out) {
   let entries
   try { entries = await readdir(dir, { withFileTypes: true }) } catch { return }
@@ -49,6 +63,36 @@ function typeOf(file) {
   if (file.includes(`${path.sep}domain${path.sep}test-cases${path.sep}`)) return 'caso'
   if (file.includes(`${path.sep}features${path.sep}`)) return 'feature'
   return 'outro'
+}
+
+function isIntegrationBlock(block) {
+  if (block.type !== 'feature') return false
+  const rel = block.file.split(path.sep).join('/')
+  return block.id.startsWith(INTEGRATION_PREFIX) || rel.includes('/features/integracoes/')
+}
+
+/** Texto de uma seção `##`, sem o título e sem as seções seguintes. */
+function sectionText(body, heading) {
+  const lines = body.split('\n')
+  const want = heading.toLowerCase()
+  const start = lines.findIndex(line => line.trim().toLowerCase() === want)
+  if (start < 0) return null
+  let end = lines.length
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^##\s+/.test(lines[i])) { end = i; break }
+  }
+  return lines.slice(start + 1, end).join('\n')
+}
+
+/** Features relacionadas no card de integração, uma por linha iniciada por item e crase. */
+function relatedIds(body) {
+  const text = sectionText(body, '## features relacionadas') ?? ''
+  const ids = []
+  for (const line of text.split('\n')) {
+    const m = /^\s*-\s*`([^`]+)`/.exec(line)
+    if (m) ids.push(m[1])
+  }
+  return ids
 }
 
 function parseBlocks(file, lines) {
@@ -117,7 +161,7 @@ async function build(root) {
       maps.push({ file, ids: [...section.matchAll(/^\|\s*`([a-z0-9][a-z0-9-]*)`\s*\|/gm)].map(m => m[1]) })
     }
   }
-  const flagsFile = path.join(root, 'features', 'flags-e-fontes.md')
+  const flagsFile = path.join(root, 'features', 'flags.md')
   const flags = new Set()
   if (existsSync(flagsFile)) {
     for (const line of readFileSync(flagsFile, 'utf8').split('\n')) {
@@ -151,9 +195,39 @@ function validate(data) {
       if (!b.body.includes('**sai.**')) warnings.push(`${relative(data.root, b.file)}:${b.start}: card \`${b.id}\` sem **sai.**`)
     }
     if (b.type === 'feature' && b.level === 1) {
-      for (const section of ['## história', '## quem usa', '## entra', '## sai']) {
-        if (!b.body.includes(section)) warnings.push(`${relative(data.root, b.file)}:${b.start}: card \`${b.id}\` sem ${section.slice(3)}`)
+      if (isIntegrationBlock(b)) {
+        for (const section of ['## descrição', '## url', '## pricing', '## licenciamento', '## features relacionadas']) {
+          if (!b.body.includes(section)) errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` sem ${section.slice(3)}`)
+        }
+        if (!b.body.includes('## história')) warnings.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` sem história`)
+        const related = relatedIds(b.body)
+        if (b.body.includes('## features relacionadas') && related.length === 0) errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` sem features relacionadas`)
+        for (const id of related) {
+          if (id === b.id) errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` relaciona a si mesma`)
+          else if (!data.blocks.some(x => x.id === id && x.type === 'feature')) errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` cita \`${id}\` inexistente`)
+        }
+        const url = sectionText(b.body, '## url')
+        if (b.body.includes('## url') && (!url || !/https?:\/\//.test(url))) errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` sem link http(s) em url`)
+        const pricing = sectionText(b.body, '## pricing')
+        if (b.body.includes('## pricing') && (!pricing || !clean(pricing))) errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` sem pricing`)
+        const licenciamento = sectionText(b.body, '## licenciamento')
+        if (b.body.includes('## licenciamento') && (!licenciamento || !clean(licenciamento))) errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` sem licenciamento`)
+        const sdk = sectionText(b.body, '## sdk')
+        if (b.body.includes('## sdk')) {
+          if (!sdk || !clean(sdk)) errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` com sdk vazio`)
+          else if (!/linguagens/i.test(sdk)) errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` com SDK sem linguagens suportadas`)
+        }
+      } else {
+        for (const section of ['## história', '## quem usa', '## entra', '## sai']) {
+          if (!b.body.includes(section)) warnings.push(`${relative(data.root, b.file)}:${b.start}: card \`${b.id}\` sem ${section.slice(3)}`)
+        }
       }
+    }
+    if (b.type === 'feature' && isIntegrationBlock(b) && b.level === 2) {
+      errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` precisa de card completo em arquivo próprio`)
+    }
+    if (b.type === 'feature' && b.file.split(path.sep).join('/').includes('/features/integracoes/') && !b.id.startsWith(INTEGRATION_PREFIX)) {
+      warnings.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` fora do padrão \`${INTEGRATION_PREFIX}<provedor>\``)
     }
     if (b.type === 'cenario' && b.level === 2) {
       for (const label of ['**quem.**', '**onde.**', '**o que acontece.**', '**o que se espera.**']) {
@@ -183,7 +257,8 @@ function assertId(id) {
 }
 
 function safeInside(root, target) {
-  const full = path.resolve(root, target)
+  const rel = String(target ?? '').replace(new RegExp(`^${GATHER_DIR}/`), '')
+  const full = path.resolve(root, rel)
   if (full !== root && !full.startsWith(root + path.sep)) throw new Error(`caminho fora do repositório: ${target}`)
   return full
 }
@@ -219,6 +294,28 @@ function cardText(a) {
   return lines.join('\n')
 }
 
+/** Linhas de item para features relacionadas, aceitando ids soltos ou markdown já pronto. */
+function relatedLines(value) {
+  const raw = String(value ?? '').trim()
+  if (raw === '') return ''
+  if (raw.includes('`')) {
+    if (!raw.includes('\n') && raw.includes(',')) {
+      return raw.split(',').map(part => part.trim()).filter(Boolean)
+        .map(part => (part.startsWith('- ') ? part : `- ${part}`)).join('\n')
+    }
+    return raw.split('\n').map(line => line.trim()).filter(Boolean)
+      .map(line => (line.startsWith('- ') ? line : `- ${line}`)).join('\n')
+  }
+  return raw.split(/[,\n;]+/).map(part => part.trim()).filter(Boolean)
+    .map(part => `- \`${part.replace(/`/g, '').toLowerCase()}\``).join('\n')
+}
+
+/** URL por linha, completando esquema quando o texto veio sem ele. */
+function urlLines(value) {
+  return String(value ?? '').split(/[\s,]+/).map(part => part.trim()).filter(Boolean)
+    .map(url => (/^https?:\/\//i.test(url) ? url : `https://${url}`))
+}
+
 function insertBefore(text, marker, block) {
   const i = text.indexOf(marker)
   if (i >= 0) return text.slice(0, i) + block + '\n' + text.slice(i)
@@ -227,8 +324,9 @@ function insertBefore(text, marker, block) {
 
 function addMapRow(text, row) {
   if (!text.includes('## Mapa da família')) {
-    const map = `## Mapa da família\n\n| feature | quem | fontes | flags | depende |\n|---|---|---|---|---|\n${row}\n`
-    return insertBefore(text, '## Fora de escopo', map)
+    const map = `## Mapa da família\n\n| feature | quem | flags | depende |\n|---|---|---|---|\n${row}\n`
+    const marker = text.includes('## fora de escopo') ? '## fora de escopo' : '## Fora de escopo'
+    return insertBefore(text, marker, map)
   }
   const i = text.indexOf('## Mapa da família')
   const after = text.slice(i)
@@ -267,7 +365,7 @@ function findBlock(data, id) {
  * ---------------------------------------------------------------------- */
 
 /** Termos que denunciam solução onde o repositório deve descrever problema. */
-const SOLUTION_TERMS_RE = /\b(API|SQL|HTTP|JSON|React|Vue|Angular|Postgres(?:QL)?|MySQL|MongoDB|AWS|GCP|Azure|Firebase|Docker|Kubernetes|microservi[cç]os?|endpoints?|backend|frontend|framework|banco de dados)\b/i
+const SOLUTION_TERMS_RE = /\b(SQL|HTTP|JSON|React|Vue|Angular|Postgres(?:QL)?|MySQL|MongoDB|AWS|GCP|Azure|Firebase|Docker|Kubernetes|microservi[cç]os?|endpoints?|backend|frontend|framework|SDK|banco de dados)\b/i
 /** Marcas de changelog ou lápide, que a gramática proíbe. */
 const CHANGELOG_RE = /\b(antes era|antigamente|mudou de|nesta versão|versão anterior|changelog|atualizado em)\b/i
 /** Tamanho máximo de uma unidade de leitura, para o lote nunca estourar. */
@@ -298,19 +396,28 @@ function mapRows(data) {
   for (const [file, text] of data.texts) {
     const lines = text.split('\n')
     let inside = false
+    let header = []
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]
-      if (/^##\s+Mapa da fam/i.test(line)) { inside = true; continue }
+      if (/^##\s+Mapa da fam/i.test(line)) { inside = true; header = []; continue }
       if (inside && /^##\s+/.test(line)) { inside = false; continue }
-      if (!inside || !/^\|\s*`/.test(line)) continue
+      if (!inside || !/^\|\s*`?/.test(line)) continue
       const cells = line.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map(c => c.trim())
       if (cells.length < 2) continue
-      const feature = backtickIds(cells[0])[0]
+      if (header.length === 0 && /^feature$/i.test(cells[0].replace(/`/g, ''))) {
+        header = cells.map(c => c.replace(/`/g, '').toLowerCase())
+        continue
+      }
+      const column = (name, fallback) => {
+        const at = header.findIndex(c => c === name)
+        return at >= 0 ? at : fallback
+      }
+      const feature = backtickIds(cells[column('feature', 0)])[0]
       if (!feature) continue
       rows.push({
         file, line: i + 1, feature,
-        flags: cells.length >= 4 ? backtickIds(cells[3]) : [],
-        depende: cells.length >= 5 ? backtickIds(cells[4]) : [],
+        flags: backtickIds(cells[column('flags', 2)] ?? ''),
+        depende: backtickIds(cells[column('depende', 3)] ?? ''),
       })
     }
   }
@@ -331,6 +438,15 @@ function mapEdges(rows) {
     }
   }
   return edges
+}
+
+/** Oferta de cada integração: integração → features relacionadas. */
+function integrationOffers(data) {
+  const offers = new Map()
+  for (const block of data.blocks.filter(isIntegrationBlock)) {
+    offers.set(block.id, relatedIds(block.body))
+  }
+  return offers
 }
 
 /** Ciclos simples no grafo de dependências, sem repetir o mesmo conjunto. */
@@ -374,6 +490,7 @@ function dependencyCycles(edges, ids) {
 function coverageReport(data, edges, rows) {
   const ids = new Set(data.blocks.map(b => b.id))
   const features = data.blocks.filter(b => b.type === 'feature')
+  const behaviors = features.filter(b => !isIntegrationBlock(b))
   const scenarios = data.blocks.filter(b => b.type === 'cenario')
   const cases = data.blocks.filter(b => b.type === 'caso')
   const loc = (b) => `${relative(data.root, b.file)}:${b.start}`
@@ -399,8 +516,8 @@ function coverageReport(data, edges, rows) {
   const withCase = new Set(caseFeature.values())
   const scenarioWithCase = new Set(caseScenario.values())
 
-  const featuresSemCenario = features.filter(f => !withScenario.has(f.id)).map(label)
-  const featuresSemCaso = features.filter(f => !withCase.has(f.id)).map(label)
+  const featuresSemCenario = behaviors.filter(f => !withScenario.has(f.id)).map(label)
+  const featuresSemCaso = behaviors.filter(f => !withCase.has(f.id)).map(label)
   const cenariosSemCaso = scenarios.filter(s => !scenarioWithCase.has(s.id)).map(label)
   const cenariosSemFeatures = scenarios.filter(s => (scenarioFeatures.get(s.id) ?? []).length === 0).map(label)
   const cenariosSemDeriva = scenarios.filter(s => !scenarioDeriva.get(s.id)).map(label)
@@ -421,7 +538,7 @@ function coverageReport(data, edges, rows) {
     .filter(dir => path.basename(dir).toLowerCase() !== 'readme.md')
   const dirHasFora = (dir) => data.files
     .filter(file => path.dirname(file) === dir)
-    .some(file => (data.texts.get(file) ?? '').includes('## Fora de escopo'))
+    .some(file => /^##\s+fora de escopo/im.test(data.texts.get(file) ?? ''))
   const familiasSemMapa = familyDirs
     .filter(dir => !data.maps.some(m => path.dirname(m.file) === dir))
     .map(dir => `${relative(data.root, dir)}/`)
@@ -541,14 +658,24 @@ function suspectReport(data) {
 
   const linguagemDeSolucao = []
   const lapides = []
+  const integrationRanges = new Map()
+  for (const b of data.blocks.filter(isIntegrationBlock)) {
+    const ranges = integrationRanges.get(b.file) ?? []
+    ranges.push([b.start - 1, b.end])
+    integrationRanges.set(b.file, ranges)
+  }
   for (const [file, text] of data.texts) {
     const rel = relative(data.root, file)
     if (!rel.startsWith('features/') && !rel.startsWith('product/')) continue
-    if (rel.startsWith('product/provedores/') || rel.endsWith('flags-e-fontes.md')) continue
+    if (rel.endsWith('flags.md')) continue
+    const ranges = integrationRanges.get(file) ?? []
     const lines = text.split('\n')
     for (const [i, line] of fenceFilter(lines)) {
-      const term = SOLUTION_TERMS_RE.exec(line)
-      if (term) linguagemDeSolucao.push(`"${term[0]}" — ${rel}:${i + 1}: ${clean(line).slice(0, 120)}`)
+      const inIntegration = ranges.some(([from, to]) => i >= from && i < to)
+      if (!inIntegration) {
+        const term = SOLUTION_TERMS_RE.exec(line)
+        if (term) linguagemDeSolucao.push(`"${term[0]}" — ${rel}:${i + 1}: ${clean(line).slice(0, 120)}`)
+      }
       if (CHANGELOG_RE.test(line)) lapides.push(`${rel}:${i + 1}: ${clean(line).slice(0, 120)}`)
     }
   }
@@ -661,6 +788,7 @@ const REVIEW_PROTOCOL = [
   'Leia o diagnóstico e todos os lotes antes de concluir; o cursor só termina em fim.',
   'Não edite entre lotes: uma edição desloca o cursor; se editar, recomece em cursor 0.',
   'Procure conceito repetido, solução vazada, comportamento sem borda, persona ou lugar citado sem definição e caso que não prova o card.',
+  'Confira cada integração: descrição, url, pricing, licenciamento, features relacionadas, falha do provedor e, se houver SDK, linguagens.',
   'Compare product/, domain/ e features/: contradição entre as três camadas é achado, não detalhe.',
   'Corrija o que é claro na hora, com as ferramentas de edição.',
   'O que depende de decisão vira pergunta aberta com identificador e impacto.',
@@ -697,10 +825,10 @@ export function apply(ctx, config) {
   // preset, que monta este mesmo pacote no escopo da sessão.
   if (config?.uiOnly === true) return
   const rootOf = (args, exec) => {
-    if (args.raiz) return path.resolve(String(args.raiz))
+    if (args.raiz) return gatherBase(path.resolve(String(args.raiz)))
     const session = exec?.agent?.session
-    if (session) { try { return ctx.workingDirectory.get(session) } catch {} }
-    return process.cwd()
+    if (session) { try { return gatherBase(ctx.workingDirectory.get(session)) } catch {} }
+    return gatherBase(process.cwd())
   }
   const compileParams = (spec = {}) => {
     const properties = {}
@@ -727,8 +855,8 @@ export function apply(ctx, config) {
     const v = validate(data)
     const by = (t) => data.blocks.filter(b => b.type === t).length
     return ok({
-      raiz: root, arquivos: data.files.length, features: by('feature'), cenarios: by('cenario'),
-      casos: by('caso'), perguntas: data.questions.length, mapas: data.maps.length,
+      raiz: root, arquivos: data.files.length, features: by('feature'), integracoes: data.blocks.filter(isIntegrationBlock).length,
+      cenarios: by('cenario'), casos: by('caso'), perguntas: data.questions.length, mapas: data.maps.length,
       erros: v.errors.length, avisos: v.warnings.length,
       primeirosErros: v.errors.slice(0, 8), primeirosAvisos: v.warnings.slice(0, 8),
     })
@@ -738,7 +866,7 @@ export function apply(ctx, config) {
     texto: { type: 'string', description: 'Texto ou identificador procurado.' },
     tipo: { type: 'string', description: 'feature, cenario, caso ou outro.' },
     limite: { type: 'number', description: 'Máximo de resultados (padrão 15).' },
-    raiz: { type: 'string', description: 'Raiz do repositório.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const data = await load(rootOf(args, exec))
     const q = clean(args.texto).toLowerCase()
@@ -752,7 +880,7 @@ export function apply(ctx, config) {
 
   tool('req_get', 'Lê um bloco pelo identificador, com arquivo e linhas.', {
     id: { type: 'string', required: true, description: 'Identificador.' },
-    raiz: { type: 'string', description: 'Raiz do repositório.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const data = await load(rootOf(args, exec))
     const b = findBlock(data, args.id)
@@ -761,7 +889,7 @@ export function apply(ctx, config) {
 
   tool('req_references', 'Lista quem cita um identificador: mapa, cenário, caso, texto.', {
     id: { type: 'string', required: true, description: 'Identificador.' },
-    raiz: { type: 'string', description: 'Raiz do repositório.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const data = await load(rootOf(args, exec))
     const needle = `\`${args.id}\``
@@ -785,7 +913,7 @@ export function apply(ctx, config) {
   })
 
   tool('req_validate', 'Roda a validação da gramática e devolve erros e avisos.', {
-    raiz: { type: 'string', description: 'Raiz do repositório.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const data = await load(rootOf(args, exec))
     const v = validate(data)
@@ -797,19 +925,19 @@ export function apply(ctx, config) {
     cursor: { type: 'number', description: 'Unidade inicial do lote; use o valor devolvido em PRÓXIMO.' },
     limite: { type: 'number', description: 'Caracteres por lote (padrão 14000; entre 2000 e 60000).' },
     detalhe: { type: 'string', description: 'curto (padrão) ou completo, no diagnóstico.' },
-    arquivo: { type: 'string', description: 'Arquivo relativo à raiz, para a ação arquivo.' },
+    arquivo: { type: 'string', description: 'Arquivo relativo a 01-gather, para a ação arquivo.' },
     linha: { type: 'number', description: 'Primeira linha da ação arquivo (padrão 1).' },
     limiteLinhas: { type: 'number', description: 'Linhas na ação arquivo (padrão 400, máximo 800).' },
     achados: { type: 'string', description: 'Na ação registrar: um achado por linha, de preferência com arquivo:linha.' },
     impacto: { type: 'string', description: 'alto, médio ou baixo, na ação registrar.' },
-    raiz: { type: 'string', description: 'Raiz do repositório.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
     const acao = accentless(args.acao || 'diagnostico')
 
     if (acao === 'arquivo') {
       const data = await load(root)
-      const rel = clean(args.arquivo).replace(/^\.\//, '')
+      const rel = clean(args.arquivo).replace(/^\.\//, '').replace(new RegExp(`^${GATHER_DIR}/`), '')
       let text = [...data.texts.entries()].find(([file]) => relative(root, file) === rel)?.[1]
       if (text === undefined) {
         const full = safeInside(root, rel)
@@ -914,6 +1042,7 @@ export function apply(ctx, config) {
       contagens: {
         arquivos: data.files.length,
         features: data.blocks.filter(b => b.type === 'feature').length,
+        integracoes: data.blocks.filter(isIntegrationBlock).length,
         cenarios: data.blocks.filter(b => b.type === 'cenario').length,
         casos: data.blocks.filter(b => b.type === 'caso').length,
         perguntas: data.questions.length,
@@ -945,12 +1074,13 @@ export function apply(ctx, config) {
 
   tool('req_graph', 'Mostra dependências de entrada e saída de um identificador, ou os órfãos.', {
     id: { type: 'string', description: 'Identificador; omitido devolve visão geral.' },
-    raiz: { type: 'string', description: 'Raiz do repositório.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const data = await load(rootOf(args, exec))
     const edges = mapEdges(mapRows(data))
+    const offers = integrationOffers(data)
     if (!args.id) {
-      const referenced = new Set(edges.flat())
+      const referenced = new Set([...edges.flat(), ...offers.keys(), ...[...offers.values()].flat()])
       const ids = new Set(data.blocks.map(b => b.id))
       return ok({ arestas: edges.length, orfaos: [...ids].filter(i => !referenced.has(i)).slice(0, 30) })
     }
@@ -958,6 +1088,8 @@ export function apply(ctx, config) {
       id: args.id,
       depende: edges.filter(e => e[0] === args.id).map(e => e[1]),
       dependentes: edges.filter(e => e[1] === args.id).map(e => e[0]),
+      oferece: offers.get(args.id) ?? [],
+      oferecidaPor: [...offers.entries()].filter(([, ids]) => ids.includes(args.id)).map(([id]) => id),
     })
   })
 
@@ -969,38 +1101,96 @@ export function apply(ctx, config) {
     sai: { type: 'string', required: true, description: 'O que sai.' },
     bordas: { type: 'string', description: 'O que dá errado.' },
     quem: { type: 'string', description: 'Personas para o mapa.' },
-    fontes: { type: 'string', description: 'Fontes para o mapa.' },
     flags: { type: 'string', description: 'Flags para o mapa.' },
     depende: { type: 'string', description: 'Features das quais depende.' },
-    raiz: { type: 'string', description: 'Raiz do repositório.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
     assertId(args.id)
+    if (args.id.startsWith(INTEGRATION_PREFIX) || args.familia === 'integracoes') throw new Error('integração usa req_integration_create')
     const data = await load(root, true)
     if (data.blocks.some(b => b.id === args.id)) throw new Error(`identificador já existe: ${args.id}`)
     const file = await familyFile(root, args.familia)
     let text = await readFile(file, 'utf8')
     text = insertBefore(text, '## Mapa da família', cardText(args))
-    const row = `| \`${args.id}\` | ${clean(args.quem) || '—'} | ${clean(args.fontes) || '—'} | ${clean(args.flags) || '—'} | ${clean(args.depende) || '—'} |`
+    const row = `| \`${args.id}\` | ${clean(args.quem) || '—'} | ${clean(args.flags) || '—'} | ${clean(args.depende) || '—'} |`
     text = addMapRow(text, row)
     await writeAtomic(file, text)
     invalidate(root)
     return ok({ criado: args.id, arquivo: relative(root, file), mapa: row })
   })
 
-  tool('req_feature_update', 'Atualiza um campo de um card existente.', {
+  tool('req_integration_create', 'Cria card completo de integração (descrição, url, pricing, licenciamento e features relacionadas) em features/integracoes/.', {
+    id: { type: 'string', required: true, description: 'Identificador integracao-<provedor>.' },
+    historia: { type: 'string', required: true, description: 'Uma frase na voz da pessoa.' },
+    descricao: { type: 'string', required: true, description: 'O que a integração entrega e o que não entrega.' },
+    url: { type: 'string', required: true, description: 'Documentação, preço ou termos; uma ou mais URLs.' },
+    pricing: { type: 'string', required: true, description: 'Custo por unidade, com tabela quando houver mais de um item.' },
+    licenciamento: { type: 'string', required: true, description: 'O que os termos permitem: guardar, cachear, redistribuir, atribuição, uso comercial.' },
+    relacionadas: { type: 'string', required: true, description: 'Features que a integração atende, uma por linha ou separadas por vírgula.' },
+    linguagens: { type: 'string', description: 'Se houver SDK: linguagens suportadas. Omitir quando não houver SDK.' },
+    variacoes: { type: 'string', description: 'Feature desligada ou região; tabela ou texto.' },
+    bordas: { type: 'string', description: 'Falha do provedor, limite, preço que muda, feature não coberta.' },
+    fora: { type: 'string', description: 'O que a integração não faz.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
+  }, async (args, exec) => {
+    const root = rootOf(args, exec)
+    assertId(args.id)
+    if (!args.id.startsWith(INTEGRATION_PREFIX)) throw new Error(`integração deve começar com ${INTEGRATION_PREFIX}`)
+    if (!/^https?:\/\//i.test(String(args.url).trim())) throw new Error('url deve começar com http(s)')
+    const data = await load(root, true)
+    if (data.blocks.some(b => b.id === args.id)) throw new Error(`identificador já existe: ${args.id}`)
+    const related = relatedLines(args.relacionadas)
+    if (related === '') throw new Error('informe ao menos uma feature relacionada')
+    const dir = path.join(root, 'features', 'integracoes')
+    await mkdir(dir, { recursive: true })
+    const file = path.join(dir, `${args.id}.md`)
+    if (existsSync(file)) throw new Error(`arquivo já existe: ${relative(root, file)}`)
+    const lines = [
+      `# \`${args.id}\``, '',
+      `> ${clean(args.historia)}`, '',
+      '## história', '', clean(args.historia), '',
+      '## descrição', '', clean(args.descricao), '',
+      '## url', '', ...urlLines(args.url).map(url => `- ${url}`), '',
+      '## pricing', '', String(args.pricing).trim(), '',
+      '## licenciamento', '', String(args.licenciamento).trim(), '',
+      ...(args.linguagens ? ['## sdk', '', `- linguagens: ${clean(args.linguagens)}`, ''] : []),
+      '## features relacionadas', '', related, '',
+      ...(args.variacoes ? ['## variações', '', String(args.variacoes).trim(), ''] : []),
+      ...(args.bordas ? ['## bordas', '', clean(args.bordas), ''] : []),
+      ...(args.fora ? ['## fora de escopo', '', clean(args.fora), ''] : []),
+      '## Mapa da família', '',
+      '| feature | quem | flags | depende |', '|---|---|---|---|',
+      `| \`${args.id}\` | — | — | — |`, '',
+    ]
+    await writeAtomic(file, lines.join('\n'))
+    invalidate(root)
+    return ok({ criado: args.id, arquivo: relative(root, file), relacionadas: relatedIds(lines.join('\n')) })
+  })
+
+  tool('req_feature_update', 'Atualiza um campo de um card existente, inclusive integração.', {
     id: { type: 'string', required: true, description: 'Identificador.' },
-    campo: { type: 'string', required: true, description: 'historia, entra, sai ou bordas.' },
-    valor: { type: 'string', required: true, description: 'Novo texto.' },
-    raiz: { type: 'string', description: 'Raiz do repositório.' },
+    campo: { type: 'string', required: true, description: 'historia, entra, sai, bordas, descricao, url, pricing, licenciamento, sdk, linguagens, relacionadas ou variacoes.' },
+    valor: { type: 'string', required: true, description: 'Novo texto; seções aceitam markdown.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
     const data = await load(root, true)
     const b = findBlock(data, args.id)
     let text = await readFile(b.file, 'utf8')
     const lines = text.split('\n')
-    const labels = { historia: 'história', entra: 'entra', sai: 'sai', bordas: 'bordas' }
+    const labels = {
+      historia: 'história', entra: 'entra', sai: 'sai', bordas: 'bordas',
+      descricao: 'descrição', url: 'url', pricing: 'pricing', licenciamento: 'licenciamento', sdk: 'sdk', linguagens: 'sdk', relacionadas: 'features relacionadas', variacoes: 'variações',
+    }
     const label = labels[args.campo] || args.campo
+    const sectionValue = args.campo === 'relacionadas'
+      ? relatedLines(args.valor)
+      : args.campo === 'url'
+        ? urlLines(args.valor).map(url => `- ${url}`).join('\n')
+        : args.campo === 'linguagens'
+          ? `- linguagens: ${clean(args.valor)}`
+          : String(args.valor ?? '').trim()
     const blockLines = b.body.split('\n')
     let changed = false
     for (let i = 0; i < blockLines.length; i++) {
@@ -1012,7 +1202,7 @@ export function apply(ctx, config) {
       if (section >= 0) {
         let end = section + 1
         while (end < blockLines.length && !blockLines[end].startsWith('## ')) end++
-        blockLines.splice(section + 1, end - section - 1, '', clean(args.valor))
+        blockLines.splice(section + 1, end - section - 1, '', ...sectionValue.split('\n'), '')
         changed = true
       }
     }
@@ -1032,7 +1222,7 @@ export function apply(ctx, config) {
     espera: { type: 'string', required: true, description: 'O que se espera.' },
     errado: { type: 'string', description: 'Se der errado.' },
     features: { type: 'string', description: 'Features citadas.' },
-    raiz: { type: 'string', description: 'Raiz do repositório.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
     assertId(args.id)
@@ -1065,7 +1255,7 @@ export function apply(ctx, config) {
     quando: { type: 'string', required: true, description: 'Ação ou evento.' },
     entao: { type: 'string', required: true, description: 'Resultado observável.' },
     tema: { type: 'string', description: 'Arquivo em domain/test-cases (padrão geral).' },
-    raiz: { type: 'string', description: 'Raiz do repositório.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
     assertId(args.id)
@@ -1087,7 +1277,7 @@ export function apply(ctx, config) {
     id: { type: 'string', required: true, description: 'Caso.' },
     cenario: { type: 'string', description: 'Cenário.' },
     feature: { type: 'string', description: 'Feature.' },
-    raiz: { type: 'string', description: 'Raiz do repositório.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
     const data = await load(root, true)
@@ -1112,7 +1302,7 @@ export function apply(ctx, config) {
     id: { type: 'string', required: true, description: 'Identificador da pergunta.' },
     texto: { type: 'string', required: true, description: 'Texto.' },
     impacto: { type: 'string', required: true, description: 'alto, médio ou baixo.' },
-    raiz: { type: 'string', description: 'Raiz do repositório.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
     assertId(args.id)
@@ -1142,7 +1332,7 @@ export function apply(ctx, config) {
     arquivo: { type: 'string', required: true, description: 'Arquivo relativo.' },
     id: { type: 'string', required: true, description: 'Identificador.' },
     resposta: { type: 'string', required: true, description: 'Resposta.' },
-    raiz: { type: 'string', description: 'Raiz do repositório.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
     const file = safeInside(root, args.arquivo)
@@ -1161,7 +1351,7 @@ export function apply(ctx, config) {
   tool('req_rename', 'Renomeia um identificador em todos os arquivos e valida colisão.', {
     id: { type: 'string', required: true, description: 'Identificador atual.' },
     novo: { type: 'string', required: true, description: 'Novo identificador.' },
-    raiz: { type: 'string', description: 'Raiz do repositório.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
     assertId(args.novo)
@@ -1184,7 +1374,7 @@ export function apply(ctx, config) {
   })
 
   tool('req_diff', 'Mostra o que mudou no workspace em relação ao HEAD, sem alterar nada.', {
-    raiz: { type: 'string', description: 'Raiz do repositório.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
     try {
@@ -1197,7 +1387,7 @@ export function apply(ctx, config) {
   tool('req_compare', 'Compara duas revisões antigas e lista arquivos e identificadores afetados.', {
     de: { type: 'string', required: true, description: 'Revisão inicial.' },
     para: { type: 'string', required: true, description: 'Revisão final.' },
-    raiz: { type: 'string', description: 'Raiz do repositório.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
     try {
@@ -1209,7 +1399,7 @@ export function apply(ctx, config) {
   tool('req_suggest_name', 'Sugere nomes de identificador a partir da história ou de um texto.', {
     id: { type: 'string', description: 'Identificador existente para analisar.' },
     texto: { type: 'string', description: 'Texto livre.' },
-    raiz: { type: 'string', description: 'Raiz do repositório.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const data = await load(rootOf(args, exec))
     let base = args.texto
@@ -1229,7 +1419,7 @@ export function apply(ctx, config) {
 
   tool('req_find_duplicates', 'Aponta cards com comportamento parecido, por similaridade de texto.', {
     limite: { type: 'number', description: 'Máximo de pares (padrão 10).' },
-    raiz: { type: 'string', description: 'Raiz do repositório.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const data = await load(rootOf(args, exec))
     const features = data.blocks.filter(b => b.type === 'feature')
@@ -1246,7 +1436,7 @@ export function apply(ctx, config) {
 
   tool('req_absorb_plan', 'Lê um documento legado e propõe destino para cada requisito.', {
     fonte: { type: 'string', required: true, description: 'Arquivo relativo ao repositório.' },
-    raiz: { type: 'string', description: 'Raiz do repositório.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
     const data = await load(root)
@@ -1274,15 +1464,15 @@ export function apply(ctx, config) {
 
   // skill do bundle, visível só nesta sessão
   try {
-    const skillFile = new URL('./skills/levantamento-de-requisitos/SKILL.md', import.meta.url)
+    const skillFile = new URL('./skills/01-gather/SKILL.md', import.meta.url)
     let body = readFileSync(skillFile, 'utf8')
     body = body.replace(/^---[\s\S]*?---\s*/, '')
     ctx.skills.register({
-      name: 'levantamento-de-requisitos',
-      description: 'Método completo para levantar, revisar e manter requisitos de produto em product/, features/ e domain/.',
+      name: '01-gather',
+      description: 'Fase 01-gather do levantamento de requisitos: product/, features/ e domain/ em 01-gather/, com integrações como feature.',
       content: body,
     })
   } catch (error) {
-    ctx.logger?.warn?.(`dhp-requisitos: skill não registrado: ${error.message}`)
+    ctx.logger?.warn?.(`dhp-01-gather: skill não registrado: ${error.message}`)
   }
 }

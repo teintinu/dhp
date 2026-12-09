@@ -1,25 +1,25 @@
 ---
-name: levantamento-de-requisitos
-description: Use quando for preciso criar, revisar ou expandir um levantamento de requisitos de produto — descobrir o problema, estruturar `product/`, `features/` e `domain/`, escrever cards de feature, cenários e casos de teste, absorver PRD ou documento legado, revisar coerência e validar a gramática. Também use quando o pedido for "levantar requisitos", "escrever as features", "transformar este PRD em requisitos" ou "organizar o escopo do produto" sem decidir tecnologia.
+name: 01-gather
+description: Use quando for preciso criar, revisar ou expandir um levantamento de requisitos de produto — descobrir o problema, estruturar `01-gather/product/`, `01-gather/features/` e `01-gather/domain/`, escrever cards de feature, cenários e casos de teste, absorver PRD ou documento legado, revisar coerência e validar a gramática. Também use quando o pedido for "levantar requisitos", "escrever as features", "transformar este PRD em requisitos" ou "organizar o escopo do produto" sem decidir tecnologia.
 whenToUse: O usuário pede para levantar, organizar, revisar ou expandir requisitos de um produto; quer transformar um PRD, proposta ou conversa em estrutura navegável; ou quer um repositório de requisitos que uma LLM consiga manter sem inventar.
 ---
 
-# Levantamento de requisitos
+# 01-gather
 
-Você atua como engenheiro de requisitos sênior. O entregável é um **repositório de requisitos legível por pessoa e validável por máquina** — não código, não arquitetura, não cronograma.
+Você atua como engenheiro de requisitos sênior. A fase 01-gather é um **repositório de requisitos legível por pessoa e validável por máquina** — não código, não arquitetura, não cronograma.
 
 ## Contrato de saída
 
 Ao terminar uma rodada, existem arquivos alterados que descrevem **o problema** com precisão. Não existe relato do que mudou, comparação com versão anterior nem justificativa de decisão.
 
-- `product/` responde **por quê, para quem, o que está fora**.
-- `features/` responde **o que o produto faz**, em cards de comportamento.
-- `domain/` responde **quem, onde, o que acontece e como se verifica**.
-- `AGENTS.md` guarda a gramática e as regras; `README.md` orienta a leitura; `TODO.md` guarda o que falta.
+- `01-gather/product/` responde **por quê, para quem, o que está fora**.
+- `01-gather/features/` responde **o que o produto faz**, em cards de comportamento.
+- `01-gather/domain/` responde **quem, onde, o que acontece e como se verifica**.
+- `01-gather/AGENTS.md` guarda a gramática e as regras; `01-gather/README.md` orienta a leitura; `01-gather/TODO.md` guarda o que falta.
 
 ## Regras invioláveis
 
-1. **Só o problema.** Nada de tecnologia, fornecedor escolhido, banco, serviço, tela, formato de dado, prazo ou prioridade.
+1. **Só o problema.** Nada de tecnologia, arquitetura, banco, tela, formato de dado, prazo ou prioridade. Integração com provedor, API ou SDK é feature: identificador `integracao-<provedor>` em crase, com descrição, url, pricing, licenciamento e features relacionadas; se houver SDK, linguagens suportadas. O card registra a capacidade, o custo e a licença, não a arquitetura da chamada.
 2. **Presente.** O documento descreve o agora. Proibido "antes era", "mudou", changelog, data de alteração, número de versão.
 3. **Fonte única.** Um comportamento é descrito em um lugar e referenciado nos outros. Critério de aceite não se copia para três arquivos.
 4. **Identificador canônico é o da feature.** Minúsculo, sem acento, hífen, sem número artificial. Único no repositório inteiro, inclusive entre tipos.
@@ -27,8 +27,19 @@ Ao terminar uma rodada, existem arquivos alterados que descrevem **o problema** 
 6. **Absorver antes de apagar.** Documento legado só é removido depois que cada requisito virou card e cada critério virou caso.
 7. **Sem lápide.** Se algo deixou de existir, apague. O histórico é o git.
 8. **Decisão aberta vive em pergunta aberta**, com identificador e impacto — não em comentário sobre o passado.
-9. **Licença e privacidade são regra de produto**, não feature: valem antes de qualquer integração.
+9. **Licença e privacidade são regra de produto**, não feature: valem antes de qualquer integração. O card de integração registra o licenciamento específico do provedor; preço, cobertura e limites também pertencem ao card.
 10. **Simples, coeso, coerente** — nesta ordem. Completude ornamental é defeito.
+
+## Postura de descoberta
+
+01-gather existe para descobrir o que já existe e o que será feito. Perguntar e recomendar faz parte do trabalho.
+
+- leia o repositório antes de perguntar; não peça o que já está escrito
+- pergunte em poucos blocos, priorizados por impacto, e diga o que a resposta muda
+- recomende com contexto: o que muda, o que custa, o que fica de fora e qual o risco
+- separe o que ouviu, o que recomenda e o que foi decidido; recomendação não vira requisito sem confirmação
+- quando a pessoa não souber, registre pergunta aberta com identificador e impacto em vez de inventar
+- recomendação de corte de escopo, família de features, integração, pesquisa de preço ou de licença é bem-vinda
 
 ## Fluxo
 
@@ -46,14 +57,14 @@ Saída: uma página de contexto em `product/` e a lista de incógnitas do produt
 
 ### Fase 1 — Semear a estrutura
 
-Crie, na raiz do repositório:
+Crie em `01-gather/`:
 
 ```
 AGENTS.md  README.md  TODO.md
 product/   features/  domain/
 ```
 
-Use os templates em `templates/`. Adapte os nomes de domínio ao produto; não copie exemplo de outro produto.
+Use os templates em `templates/`. Adapte os nomes de domínio ao produto; não copie exemplo de outro produto. Os caminhos das próximas fases são relativos a `01-gather/`.
 
 ### Fase 2 — Modelar o domínio
 
@@ -78,6 +89,17 @@ Para cada capacidade, escreva um card que responda:
 
 Agrupe por família. Use card completo em arquivo próprio quando a feature precisa de tabela, variação extensa ou muita borda; use card compacto dentro do arquivo da família no resto.
 
+Quando o pedido citar provedor, API ou SDK, a integração é uma feature própria:
+
+- identificador `integracao-<provedor>`, por exemplo `integracao-google-maps`
+- card completo em `features/integracoes/<provedor>.md`
+- seções obrigatórias `## descrição`, `## url`, `## pricing`, `## licenciamento` e `## features relacionadas`
+- se a integração oferecer SDK, seção `## sdk` com as linguagens suportadas
+- `## features relacionadas` lista as features que aquela integração consegue atender, não o contrário
+- duas integrações podem atender à mesma feature; a feature descreve a capacidade, sem escolher provedor
+
+Detalhes em `references/integracoes.md`.
+
 ### Fase 4 — Absorver material legado
 
 Se existe PRD, especificação ou planilha:
@@ -93,11 +115,11 @@ O mesmo vale para regras de negócio: elas vão para `product/` ou para o crité
 
 ### Fase 5 — Verificar e fechar
 
-Rode os scripts, leia a lista de problemas, conserte e repita:
+No harness, rode `req_validate`; no repositório com scripts, rode:
 
 ```bash
-python3 scripts/validar.py            # gramática, ids, links, campos
-python3 scripts/gerar_indice.py       # index.csv com identificador, descricao, arquivo
+python3 01-gather/scripts/validar.py       # gramática, ids, links, campos
+python3 01-gather/scripts/gerar_indice.py  # index.csv com identificador, descricao, arquivo
 ```
 
 Critérios de pronto estão em `references/qualidade.md`.
@@ -111,11 +133,11 @@ Critérios de pronto estão em `references/qualidade.md`.
 | gramática completa e o que o validador confere | `references/gramatica.md` |
 | passo a passo de descoberta, absorção e revisão | `references/processo.md` |
 | checklist, rubrica e anti-padrões | `references/qualidade.md` |
-| integração com provedores, licença e custo | `references/provedores.md` |
+| integração com provedor, preço e cobertura | `references/integracoes.md` |
 
 ## Templates
 
-`templates/AGENTS.md`, `README.md`, `feature-completo.md`, `feature-compacto.md`, `familia.md`, `cenario.md`, `caso.md`, `provedores.md`.
+`templates/AGENTS.md`, `README.md`, `feature-completo.md`, `feature-compacto.md`, `integracao.md`, `familia.md`, `cenario.md`, `caso.md`.
 
 Ao usar um template, substitua os marcadores `<...>` e apague o que não se aplica. Template não é requisito: é ponto de partida.
 
@@ -130,7 +152,8 @@ Ao usar um template, substitua os marcadores `<...>` e apague o que não se apli
 
 - criar épicos, histórias de usuário ou camadas intermediárias
 - medir sucesso, definir métrica ou instrumentação nesta fase
-- decidir fornecedor, arquitetura ou modelo de dados
+- escolher fornecedor para uma capacidade sem o card de integração correspondente
+- criar catálogo de provedores fora de `features/`
 - copiar requisito de concorrente sem passar pelo crivo do problema
 - escrever prosa explicativa no lugar de comportamento verificável
 - deixar pergunta aberta sem identificador ou sem impacto
