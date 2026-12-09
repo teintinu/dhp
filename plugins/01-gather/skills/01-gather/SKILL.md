@@ -16,6 +16,7 @@ Ao terminar uma rodada, existem arquivos alterados que descrevem **o problema** 
 - `01-gather/features/` responde **o que o produto faz**, em cards de comportamento.
 - `01-gather/domain/` responde **quem, onde, o que acontece e como se verifica**.
 - `01-gather/AGENTS.md` guarda a gramática e as regras; `01-gather/README.md` orienta a leitura; `01-gather/TODO.md` guarda o que falta.
+- `01-gather/bands/` guarda a marca: logomarca, `paleta.md` e regras de uso.
 
 ## Regras invioláveis
 
@@ -61,8 +62,10 @@ Crie em `01-gather/`:
 
 ```
 AGENTS.md  README.md  TODO.md
-product/   features/  domain/
+bands/     product/  features/  domain/
 ```
+
+`bands/` guarda a marca: logomarca, `paleta.md` e regras de uso. Não é camada de requisito; fica fora do mapa, do validador e dos cenários. Se a marca ainda não existe, registre a ausência e a pergunta aberta; não invente logo.
 
 Use os templates em `templates/`. Adapte os nomes de domínio ao produto; não copie exemplo de outro produto. Os caminhos das próximas fases são relativos a `01-gather/`.
 
@@ -137,7 +140,7 @@ Critérios de pronto estão em `references/qualidade.md`.
 
 ## Templates
 
-`templates/AGENTS.md`, `README.md`, `feature-completo.md`, `feature-compacto.md`, `integracao.md`, `familia.md`, `cenario.md`, `caso.md`.
+`templates/AGENTS.md`, `README.md`, `feature-completo.md`, `feature-compacto.md`, `integracao.md`, `familia.md`, `cenario.md`, `caso.md`, `bands/README.md`, `bands/paleta.md`.
 
 Ao usar um template, substitua os marcadores `<...>` e apague o que não se aplica. Template não é requisito: é ponto de partida.
 

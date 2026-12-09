@@ -9,7 +9,8 @@ Pergunte, nesta ordem, e anote as respostas:
 3. **Mundo** — "que lugares, objetos, papéis e regras existem nesse domínio?"
 4. **Limite** — "o que está claramente fora?"
 5. **Material** — "o que já existe escrito: PRD, planilha, conversa, protótipo?"
-6. **Sucesso** — "como você saberá que o requisito está bem descrito?" (não é métrica de produto)
+6. **Marca** — "já existe logomarca e paleta de cores? o que pode e o que não pode?"
+7. **Sucesso** — "como você saberá que o requisito está bem descrito?" (não é métrica de produto)
 
 Não pergunte tecnologia. Se o usuário trouxer solução, traduza para problema e confirme.
 

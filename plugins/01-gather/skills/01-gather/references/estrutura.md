@@ -13,10 +13,28 @@ projeto/
     product/       negócio: por quê, escopo, regras, referência
     features/      produto: o que o aplicativo faz
     domain/        mundo: personas, entidades, cenários, casos
+    bands/         marca: logomarca, paleta e regras de uso
     index.csv      opcional: identificador, descricao, arquivo
 ```
 
 Os caminhos abaixo são relativos a `01-gather/`. O plugin procura `01-gather/` dentro da sessão; se a sessão já abre nela, usa a própria pasta.
+
+## `bands/`
+
+Guarda a marca, não o requisito. Fica fora do mapa da família, do validador e dos cenários.
+
+```
+bands/
+  README.md      o que a marca representa, arquivos e restrições
+  logo.svg       logomarca principal
+  logo-mono.svg  versão de uma cor, quando existir
+  paleta.md      cores da marca
+```
+
+- `paleta.md` tem token, valor, uso e contraste
+- imagem tem nome estável e versão legível; não substitua o arquivo sem registrar a decisão
+- o que a marca proíbe também fica aqui
+- se a marca ainda não existe, a pasta registra a ausência e a pergunta aberta; não invente logo
 
 ## `product/`
 

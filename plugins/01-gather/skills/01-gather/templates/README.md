@@ -15,6 +15,7 @@
 1. `product/product.md` — o que é, para quem, o que não é.
 2. `features/README.md` — convenções e famílias.
 3. `domain/personas/README.md` — quem sente o problema.
+4. `bands/README.md` — marca, logomarca e paleta.
 
 ## Como contribuir
 

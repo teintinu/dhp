@@ -9,6 +9,7 @@ Fase 01-gather: preset de sessão para manter o levantamento de requisitos em `0
 - **índice em memória**: nenhum arquivo derivado é gravado; o commit contém apenas a mudança de requisito
 - **ferramentas `req_*`**: ler, procurar, validar, criar e renomear sem despejar arquivos no contexto
 - **revisão geral `req_review`**: diagnóstico mecânico de todas as camadas, leitura em lotes e registro de incoerências no `01-gather/TODO.md`
+- **marca em `bands/`**: logomarca, `paleta.md` e regras de uso ficam fora do mapa e do validador
 - **integração como feature**: `req_integration_create` cria o card `integracao-*` com descrição, url, pricing, licenciamento e features relacionadas; se houver SDK, registra as linguagens. Não existe catálogo de provedores
 - **postura de descoberta**: perguntas e recomendações contextualizadas são bem-vindas; o que não for confirmado vira pergunta aberta
 - **contadores no canto**: um badge vermelho com as pendências que impedem seguir para o planejamento e um badge neutro com todos os TODOs; clicar abre o primeiro item no painel da direita

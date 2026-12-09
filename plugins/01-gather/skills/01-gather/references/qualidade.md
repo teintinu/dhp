@@ -11,6 +11,7 @@ Um levantamento está pronto para uso quando:
 - [ ] todo identificador citado existe e é único
 - [ ] todo link relativo abre
 - [ ] toda família tem mapa e `fora de escopo`
+- [ ] logomarca e paleta ficam em `bands/`, fora do mapa e do validador
 - [ ] todo cenário tem `quem`, `onde`, `o que acontece`, `o que se espera`
 - [ ] todo caso tem `dado`, `quando`, `então`
 - [ ] toda pergunta aberta tem identificador e impacto
@@ -50,6 +51,7 @@ Dê nota de 0 a 2 por item; abaixo de 1,5 corrija antes de seguir:
 | pricing vazio no card de integração | custo vira surpresa | `## pricing` com unidade, preço e condição |
 | licenciamento ausente | o produto guarda ou redistribui sem permissão | `## licenciamento` com guardar, cachear e redistribuir |
 | SDK sem linguagens | não se sabe em que plataforma a integração roda | `## sdk` com as linguagens suportadas |
+| marca dentro de feature ou de product | mistura identidade com comportamento | `bands/`, com `paleta.md` |
 | pergunta aberta solta | ninguém acha, ninguém resolve | identificador + impacto |
 | documento absorvido pela metade | requisito perdido | mapa de destino completo antes de apagar |
 | prosa explicativa longa | não muda decisão | cortar ou virar borda |

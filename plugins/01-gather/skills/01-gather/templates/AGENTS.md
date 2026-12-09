@@ -9,6 +9,7 @@ Regras para quem escreve neste repositório. O objetivo é documento **legível 
 - Só o problema: sem tecnologia, arquitetura, prazo, prioridade, banco, serviço ou código.
 - Integração com provedor, API ou SDK é feature: `integracao-<provedor>` com descrição, url, pricing, licenciamento e features relacionadas; se houver SDK, linguagens suportadas.
 - Perguntar e recomendar é bem-vindo; recomendação não vira requisito sem confirmação.
+- Marca fica em `bands/`: logomarca, `paleta.md` e regras de uso. Não é camada de requisito.
 
 ## 1. Presente
 
@@ -52,6 +53,7 @@ Ver `references/gramatica.md` do skill ou as seções abaixo.
 
 **Feature.** id livre · história em uma frase · entra e sai · bordas · fora de escopo · mapa · cenário.
 **Integração.** `integracao-*` · descrição · url · pricing · licenciamento · features relacionadas · SDK com linguagens · bordas.
+**Marca.** `bands/README.md` · logomarca · `bands/paleta.md` · uso e restrições.
 **Cenário.** campos obrigatórios · features existentes · deriva de.
 **Caso.** dado, quando, então · cenário e feature.
 
@@ -61,7 +63,7 @@ Português do Brasil, frase curta, voz ativa, comportamento e não implementaç�
 
 ## 9. O que não fazer
 
-Sem épico, história de usuário, métrica, arquitetura, fornecedor escolhido fora de card de integração, índice manual, contador, lápide.
+Sem épico, história de usuário, métrica, arquitetura, fornecedor escolhido fora de card de integração, marca fora de `bands/`, índice manual, contador, lápide.
 
 ## 10. Git
 
