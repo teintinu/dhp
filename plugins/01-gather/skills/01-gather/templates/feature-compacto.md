@@ -1,4 +1,6 @@
 ## `identificador-da-feature`
+> <por que esta feature existe, em uma linha>
+> Importância: 1 Prioridade: 1
 
 **história.** <pessoa> quer <resultado>, mas <obstáculo>.
 

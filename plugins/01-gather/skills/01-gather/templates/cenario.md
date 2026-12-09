@@ -1,4 +1,6 @@
 ## `persona-verbo-objeto`
+> <por que este cenário existe, em uma linha>
+> Importância: 1 Prioridade: 1
 
 **quem.** `persona`
 **onde.** <lugar concreto>

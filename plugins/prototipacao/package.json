@@ -1,6 +1,6 @@
 {
   "name": "@teintinu/dhp-prototipacao",
-  "version": "0.2.0",
+  "version": "0.2.2",
   "private": true,
   "type": "module",
   "description": "Preset de prototipação: lê o levantamento e grava roles, cenários, testes, serviços, telas e componentes no submodule de prototipação.",

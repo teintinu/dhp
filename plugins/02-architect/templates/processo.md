@@ -2,6 +2,11 @@
 
 > <o que o processo entrega, em uma frase>
 
+```
+Importância: 1
+Prioridade : 1
+```
+
 **inicia com.** <ação na UI, evento, agendamento ou outra origem>
 **instâncias.** única | uma por `ref-para-<entidade>`
 **duração.** memória | minutos | horas | dias | meses
@@ -22,3 +27,7 @@
 |---|---|---|---|
 | `<passo-1>` | <o que faz, com que condições e o que decide> | `<statement>`, `<query>`, `<evento>` | `status` |
 | `<passo-2>` | <o que faz> | — | — |
+
+## referências
+
+- `<identificador>` — por que este artefato depende dele

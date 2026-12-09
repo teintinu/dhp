@@ -5,7 +5,7 @@
 ## 0. Contexto
 
 - O levantamento está em `01-gather/` e é a fonte do problema. Aqui se organiza como o problema se resolve: módulos, processos, comandos, eventos, consultas, entidades, tipos, papéis, ui, config e widgets.
-- Todo prompt é instrução de edição desta pasta. O resultado é arquivo alterado; não é relato do que mudou.
+- Toda instrução da pessoa é ordem de edição desta pasta. O resultado é arquivo alterado; não é relato do que mudou.
 - Use o preset **02-architect** e as ferramentas `arch_*`. `01-gather/` não é editado nesta fase.
 - `README.md` guarda o índice versionado: nenhum módulo existe fora dele.
 
@@ -24,6 +24,9 @@
 - toda entidade tem `id-do-<entidade>` do tipo `<Entidade>Id`
 - toda referência usa `ref-para-<entidade>` do tipo `<Entidade>Id`
 - todo atributo local carrega o nome da entidade
+- todo artefato e o `TODO.md` têm o bloco `Importância`/`Prioridade`; `README.md` e `AGENTS.md` não
+- todo artefato termina com `## referências`, listando os identificadores que usa e o porquê
+- a prioridade do artefato é a maior entre as features citadas em `**features.**`; `arch_write` aplica e `arch_meta herdar` recalcula
 - todo processo tem gatilho, instâncias, duração, progresso, variáveis e passos
 - identificador é único dentro do tipo, minúsculo, sem acento, com hífen
 - nada é citado sem existir; referência quebrada é erro de validação
@@ -34,5 +37,5 @@
 
 - `arch_validate` sem erro
 - `arch_status` com a cobertura de features conhecida
-- `arch_prompts` vazio: todo `!!`, `@@` e `##` executável foi cumprido
+- nenhuma marca de revisão pendente: todo `!!`, `@@` e `##` foi cumprido
 - o que não estiver claro vira `arch_todo`, não invenção

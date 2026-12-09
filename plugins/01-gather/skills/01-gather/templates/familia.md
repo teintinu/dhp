@@ -2,10 +2,9 @@
 
 > "<frase que resume a família>"
 
-**prioridade.** 1
-**importância.** 1
-
 ## `primeira-feature`
+> <por que esta feature existe, em uma linha>
+> Importância: 1 Prioridade: 1
 
 **história.** ...
 **entra.** ...
@@ -13,6 +12,8 @@
 **bordas.** ...
 
 ## `segunda-feature`
+> <por que esta feature existe, em uma linha>
+> Importância: 1 Prioridade: 1
 
 **história.** ...
 **entra.** ...

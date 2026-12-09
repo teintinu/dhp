@@ -2,9 +2,6 @@
 
 > <uma frase: o problema que o produto resolve, sem citar solução>
 
-**prioridade.** 1
-**importância.** 1
-
 ## Camadas
 
 | Pasta | Responde | Comece por |

@@ -1,9 +1,7 @@
 # `identificador-da-feature`
 
-> frase curta que diz o que esta feature resolve
-
-**prioridade.** 1
-**importância.** 1
+> por que esta feature existe, em uma linha
+> Importância: 1 Prioridade: 1
 
 ## história
 

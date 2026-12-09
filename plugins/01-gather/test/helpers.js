@@ -4,7 +4,7 @@ import path from 'node:path'
 import { apply } from '../index.js'
 
 /** Monta um 01-gather temporário e devolve as ferramentas registradas pelo plugin. */
-export async function fixture(files) {
+export async function fixture(files, options = {}) {
   const base = await mkdtemp(path.join(os.tmpdir(), 'dhp-gather-'))
   const root = path.join(base, '01-gather')
   for (const [rel, content] of Object.entries(files)) {
@@ -19,7 +19,7 @@ export async function fixture(files) {
     workingDirectory: { get: () => base },
     logger: { warn: () => {} },
   }
-  apply(ctx, {})
+  apply(ctx, options.config ?? {})
   return {
     base,
     root,
@@ -32,6 +32,9 @@ export async function fixture(files) {
     },
     read(rel) {
       return readFile(path.join(root, rel), 'utf8')
+    },
+    write(rel, content) {
+      return writeFile(path.join(root, rel), content, 'utf8')
     },
     exists(rel) {
       return readFile(path.join(root, rel), 'utf8').then(() => true, () => false)

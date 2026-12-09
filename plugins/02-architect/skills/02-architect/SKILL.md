@@ -27,6 +27,7 @@ Ao terminar uma rodada, existem arquivos alterados em `02-architect/` que descre
 - `02-architect/<módulo>/ui/` — o que a pessoa vê, pode fazer e pode editar.
 - `02-architect/<módulo>/config/` — parâmetros configuráveis.
 - `02-architect/<módulo>/widgets/` — tipos de componente visual e por que existem.
+- todo artefato e o `TODO.md` têm o bloco `Importância`/`Prioridade`; `README.md` e `AGENTS.md` não têm.
 
 Todo arquivo tem `# título` e, como segunda linha não vazia, um resumo `> o que este arquivo é`. Sem isso, quem lê não entende o arquivo.
 
@@ -43,7 +44,9 @@ Todo arquivo tem `# título` e, como segunda linha não vazia, um resumo `> o qu
 9. **Identificador único dentro do tipo.** Minúsculo, sem acento, hífen, sem número artificial. Tipos diferentes podem compartilhar nome.
 10. **Nada é citado sem ser definido.** Entidade, tipo, papel, evento, comando, query, processo, widget e config citados precisam existir. Referência quebrada é erro de validação.
 11. **Dependência externa é fronteira, não arquitetura.** API ou SDK aparece só no índice, com o que fornece e quem usa.
-12. **Simples, coeso, coerente** — nesta ordem. Completude ornamental é defeito.
+12. **Prioridade herdada.** Todo artefato e o `TODO.md` têm o bloco `Importância`/`Prioridade`; `README.md` e `AGENTS.md` não. O valor de um artefato é o **maior** entre as features citadas em `**features.**` — maior importância e maior prioridade, aplicadas separadamente. `arch_write`, `arch_write_lote` e `arch_patch` já aplicam; `arch_meta herdar` recalcula todos.
+13. **Referências ao final.** Todo artefato termina com `## referências`, listando os identificadores que usa e o porquê. A prioridade é recalculada quando o levantamento muda: `arch_meta herdar`; prioridade desatualizada gera aviso.
+14. **Simples, coeso, coerente** — nesta ordem. Completude ornamental é defeito.
 
 ## O modelo em uma página
 
@@ -69,9 +72,9 @@ Não pergunte o que já está escrito. Use `arch_requirements` para ler um bloco
 
 Antes de escrever, responda: quais features pesam? que famílias existem? que entidades e papéis o domínio já nomeia? que pergunta aberta ainda muda a arquitetura?
 
-### Fase 1 — Semear e cumprir prompts
+### Fase 1 — Semear e cumprir marcas
 
-Se `02-architect/` não existir, rode `arch_scaffold`. Em seguida rode `arch_prompts`: todo `!!`, `@@` ou `##` sem espaço é um pedido deixado por alguém. Execute o pedido e conclua com `arch_prompts` ação `concluir`.
+Se `02-architect/` não existir, rode `arch_scaffold`. Em seguida rode `arch_marca`: todo `!!`, `@@` ou `##` sem espaço é uma marca deixada por alguém. Execute a marca e conclua com `arch_marca` ação `concluir`.
 
 ### Fase 2 — Definir módulos
 
@@ -100,7 +103,21 @@ Papel diz quem pode o quê; a ui usa papel para decidir o que mostrar e habilita
 
 ### Fase 7 — Validar e fechar
 
-Rode `arch_validate`. Corrija o que for claro com `arch_patch` ou `arch_write`. O que depender de decisão vira `arch_todo`, com impacto. Rode `arch_status`: feature do levantamento que nenhum artefato cita é arquitetura faltando.
+Rode `arch_validate`. Corrija o que for claro com `arch_patch` ou `arch_write`. Se o levantamento mudou, rode `arch_meta herdar` para atualizar as prioridades. O que depender de decisão vira `arch_todo`, com impacto. Rode `arch_status`: feature do levantamento que nenhum artefato cita é arquitetura faltando.
+
+
+## Revisão em lote
+
+Quando a pessoa disser **"revisar tudo"** (ou equivalente):
+
+1. rode `arch_revisao` com `acao: iniciar`. Ele acrescenta uma linha em branco no fim de **cada** arquivo de `02-architect/` e devolve a lista; o repositório inteiro aparece no `git status`.
+2. revise **um arquivo por vez**, na ordem de `git status --short`: leia, aponte perguntas e recomendações, confira as ligações com os outros artefatos (`arch_references`, `arch_graph`) e diga se a mudança melhora ou piora os conceitos existentes.
+3. edite só o que for claro; o que depender de decisão vira `arch_todo`. Mexa apenas em `02-architect/`.
+4. quando a pessoa disser **"concluir revisão"**, rode `arch_revisao` com `acao: concluir`. Ele restaura os arquivos cuja única mudança era a linha em branco e devolve `alterados` e `semAlteracao`.
+
+`acao: estado` mostra o andamento antes de concluir. O `git status` é a lista de trabalho; o `concluir` é o recibo.
+
+Revisão de identificadores e prioridades é feita no preset **01-gather** (`req_identificadores`): aqui as prioridades são herdadas com `arch_meta herdar`.
 
 ## Ferramentas
 
@@ -108,12 +125,15 @@ Rode `arch_validate`. Corrija o que for claro com `arch_patch` ou `arch_write`. 
 |---|---|
 | `arch_status`, `arch_find`, `arch_get`, `arch_list` | `arch_scaffold`, `arch_modules` |
 | `arch_validate`, `arch_graph`, `arch_references` | `arch_write`, `arch_write_lote` |
-| `arch_requirements`, `arch_review`, `arch_prompts` | `arch_patch`, `arch_todo` |
+| `arch_requirements`, `arch_review`, `arch_marca`, `arch_refs` | `arch_patch`, `arch_todo`, `arch_revisao`, `arch_meta` |
 
 - toda escrita aceita `dry_run`, devolve diff de linhas e anexa a validação
 - `arch_write_lote` grava vários arquivos e valida uma vez; use para criar um conjunto coeso
 - `arch_patch` corrige campo, acrescenta em seção ou troca trecho exato, sem reescrever o arquivo
-- `arch_prompts` lista e conclui os pedidos `!!`, `@@` e `##` deixados nos arquivos
+- `arch_marca` lista e conclui as marcas `!!`, `@@` e `##` deixadas nos arquivos
+- `arch_revisao` conduz a revisão em lote: `iniciar` marca todos os arquivos com uma linha em branco, `estado` mostra o andamento e `concluir` descarta as marcas sem alteração real
+- `arch_meta` lê, define, normaliza e herda a prioridade dos artefatos a partir das features citadas
+- `arch_refs` lista o que um artefato cita e gera a seção `## referências` nos que ainda não têm
 - `arch_review` faz diagnóstico, leitura em lotes e registra achados no `TODO.md`
 
 ## Rotas de leitura
@@ -144,5 +164,5 @@ Ao usar um template, substitua `<...>` e apague o que não se aplica. Template �
 - nomear campo sem a entidade (`nome`, `preco`) ou id como texto
 - desenhar tela, layout, pixel ou fluxo de navegação detalhado
 - escolher fornecedor, biblioteca ou banco
-- deixar referência quebrada, feature do levantamento sem arquitetura ou prompt sem concluir
+- deixar referência quebrada, feature do levantamento sem arquitetura ou marca de revisão sem cumprir
 - inventar regra que o levantamento não sustenta: registre a pergunta

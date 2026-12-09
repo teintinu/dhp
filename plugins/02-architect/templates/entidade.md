@@ -2,6 +2,11 @@
 
 > <o objeto do mundo que a entidade guarda>
 
+```
+Importância: 1
+Prioridade : 1
+```
+
 **tabela.** `<schema>.<tabela>`
 **features.** `<feature>`
 
@@ -17,3 +22,7 @@
 ## índices
 
 - `idx-<id>-por-<campo>` — (`<campo-do-<id>>`)
+
+## referências
+
+- `<identificador>` — por que este artefato depende dele

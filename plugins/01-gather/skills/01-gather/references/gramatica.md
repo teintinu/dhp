@@ -6,31 +6,49 @@ O validador confere títulos, campos e marcadores. Use exatamente estas formas.
 
 Todo arquivo de `01-gather/`, inclusive README, AGENTS, TODO e `bands/`, começa assim:
 
-```markdown
+````markdown
 # `identificador` ou # título
 
 > o que este arquivo é, em uma frase
-
-**prioridade.** 1
-**importância.** 1
-```
+````
 
 - o resumo `>` é a segunda linha não vazia e diz o que o arquivo faz
-- `prioridade` e `importância` são números maiores ou iguais a zero; o padrão é 1
+- arquivo **não tem prioridade própria**: a prioridade vive nos identificadores
+- `Importância` e `Prioridade` são números maiores ou iguais a zero; o padrão é 1
 - `produto = prioridade × importância` ordena o trabalho; 0 significa sem prioridade
-- falta de qualquer um dos três gera aviso e o comando `req_meta` corrige
+
+## Prioridade por identificador
+
+Cada bloco com identificador (`# \`id\`` ou `## \`id\``) tem descrição e prioridade logo abaixo do título:
+
+````md
+## `caso-lider-ve-todos`
+> O líder do comboio pode ver todos os veículos, participantes e a localização de cada veículo.
+> Importância: 1 Prioridade: 1
+
+dado que ...
+````
+
+- a primeira linha `>` é a descrição; a segunda é `Importância` e `Prioridade`
+- a descrição conta resumidamente **por que o identificador existe** (o problema que resolve ou o uso que habilita), de forma ampla; não cita persona nem cenário
+- persona: o uso do produto (`usa o navegador de GPS para viagens longas`) ou o papel (`Exemplo de usuário guia de turismo.`)
+- o identificador é a unidade de prioridade; arquivos sem identificador não têm prioridade
+- `req_meta` lista e define por `id`; `normalizar` preenche o padrão 1 e deriva a descrição quando consegue
+- falta de descrição ou de prioridade no card é aviso
 
 ## Card completo
 
 Arquivo próprio, começa com `#` e usa seções:
 
-```markdown
+````markdown
 # `pesquisar-localizacao`
 
 > frase curta que diz o que a feature resolve
 
-**prioridade.** 1
-**importância.** 1
+```
+Importância: 1
+Prioridade : 1
+```
 
 ## história
 ## quem usa
@@ -41,7 +59,7 @@ Arquivo próprio, começa com `#` e usa seções:
 ## depende de
 ## fora de escopo
 ## Perguntas abertas
-```
+````
 
 Obrigatórios: `história`, `quem usa`, `entra`, `sai`.
 
@@ -49,13 +67,15 @@ Obrigatórios: `história`, `quem usa`, `entra`, `sai`.
 
 Arquivo próprio em `features/integracoes/`, começa com `#` e usa seções:
 
-```markdown
+````markdown
 # `integracao-<provedor>`
 
 > o que a integração entrega e o que não entrega
 
-**prioridade.** 1
-**importância.** 1
+```
+Importância: 1
+Prioridade : 1
+```
 
 ## descrição
 ## história
@@ -68,7 +88,7 @@ Arquivo próprio em `features/integracoes/`, começa com `#` e usa seções:
 ## bordas
 ## fora de escopo
 ## Perguntas abertas
-```
+````
 
 Obrigatórios: `descrição`, `url`, `pricing`, `licenciamento` e `features relacionadas`. `história`, `variações` e `bordas` completam o comportamento. `sdk` só existe quando a integração oferece SDK.
 

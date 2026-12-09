@@ -18,11 +18,11 @@ Responda:
 - que processo de negócio atravessa várias features?
 - que pergunta aberta do levantamento muda a arquitetura?
 
-## Fase 1 — Semear e cumprir prompts
+## Fase 1 — Semear e cumprir marcas
 
 Se `02-architect/` não existe, rode `arch_scaffold`. Ele cria README (com o índice), AGENTS e TODO. Se já existe, leia `AGENTS.md` local antes de editar.
 
-Rode `arch_prompts` e execute cada pedido `!!`, `@@` ou `##` deixado nos arquivos; conclua com `arch_prompts` ação `concluir`. Uma rodada só fecha com a lista vazia.
+Rode `arch_marca` e execute cada marca `!!`, `@@` ou `##` deixado nos arquivos; conclua com `arch_marca` ação `concluir`. Uma rodada só fecha com a lista vazia.
 
 ## Fase 2 — Módulos
 
@@ -101,11 +101,22 @@ Para cada processo:
 
 A ui não inventa operação: toda ação aponta para processo, comando ou consulta existente.
 
+## Revisão em lote (quando pedirem)
+
+Quando a pessoa disser "revisar tudo":
+
+1. rode `arch_revisao` com `acao: iniciar`; todo arquivo de `02-architect/` ganha uma linha em branco no fim e aparece no `git status`
+2. revise um arquivo por vez: perguntas, recomendações, ligações com outros artefatos (`arch_references`, `arch_graph`) e o efeito da mudança (melhora ou piora o conceito)
+3. edite o que for claro; o resto vira `arch_todo`
+4. quando a pessoa disser "concluir revisão", rode `arch_revisao` com `acao: concluir`; as marcas sem alteração real são restauradas e a ferramenta lista `alterados` e `semAlteracao`
+
+Mexa apenas em `02-architect/`.
+
 ## Fase 7 — Fechar
 
 1. `arch_validate` sem erro
-2. `arch_status` confere cobertura de features e prompts
-3. `arch_prompts` vazio: todo pedido foi cumprido
+2. `arch_status` confere cobertura de features e marcas
+3. `arch_marca` vazio: todo pedido foi cumprido
 4. `arch_review` diagnóstico: cobertura, módulos vazios, referências, ciclos
 5. o que não estiver claro vira `arch_todo` com impacto
 6. responda curto: o que foi criado ou alterado

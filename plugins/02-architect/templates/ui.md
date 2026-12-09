@@ -2,6 +2,11 @@
 
 > <o que a pessoa vê e faz aqui>
 
+```
+Importância: 1
+Prioridade : 1
+```
+
 **papéis.** `<papel>`
 **widgets.** `<widget>`, `<widget>`
 **features.** `<feature>`
@@ -25,3 +30,7 @@
 | campo | widget | regra |
 |---|---|---|
 | `<campo>` | `<widget>` | <quando pode editar> |
+
+## referências
+
+- `<identificador>` — por que este artefato depende dele

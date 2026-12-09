@@ -21,20 +21,17 @@ Os caminhos abaixo são relativos a `01-gather/`. O plugin procura `01-gather/` 
 
 ## Topo de todo arquivo
 
-Todo arquivo, inclusive `README.md`, `AGENTS.md`, `TODO.md` e `bands/`, começa com título, resumo `>` e os dois atributos:
+Todo arquivo, inclusive `README.md`, `AGENTS.md`, `TODO.md` e `bands/`, começa com título e resumo `>`:
 
-```md
+````md
 # `identificador` ou # título
 
 > o que este arquivo é, em uma frase
+````
 
-**prioridade.** 1
-**importância.** 1
-```
+A prioridade vive no **identificador**, não no arquivo. Cada bloco `# \`id\`` ou `## \`id\`` tem, logo abaixo do título, a descrição e a linha `> Importância: N Prioridade: M`. `produto = prioridade × importância` ordena o trabalho em todas as fases; 0 significa sem prioridade. O padrão é 1 e `req_meta` escreve o que falta.
 
-`produto = prioridade × importância` ordena o trabalho em todas as fases; 0 significa sem prioridade. O padrão é 1 e `req_meta` escreve o que falta, além de permitir trocar o resumo.
-
-Linhas começando com `!!`, `@@` ou `##` sem espaço são pedidos executáveis: `req_prompts` lista e conclui.
+Linhas começando com `!!`, `@@` ou `##` sem espaço são marcas de revisão: `req_marca` lista e conclui.
 
 ## `bands/`
 

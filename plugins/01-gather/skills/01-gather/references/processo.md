@@ -20,7 +20,7 @@ Perguntar e recomendar é esperado nesta fase. Leia o que já existe antes de pe
 
 Crie os arquivos a partir dos templates. Comece pelo `AGENTS.md`, porque ele governa o resto. Depois `README.md`, `product/`, `domain/` e só então `features/`.
 
-Todo arquivo nasce com título, resumo `>` e os atributos `**prioridade.**` e `**importância.**`; os templates já trazem. Antes de semear, rode `req_prompts`: pedidos `!!`, `@@` e `##` deixados no repositório são trabalho desta rodada e precisam ser cumpridos e concluídos. Depois `req_meta normalizar` escreve o padrão 1 onde falta.
+Todo arquivo nasce com título e resumo `>`; todo identificador nasce com descrição e `Importância`/`Prioridade`; os templates já trazem. Antes de semear, rode `req_marca`: marcas `!!`, `@@` e `##` deixados no repositório são trabalho desta rodada e precisam ser cumpridos e concluídos. Depois `req_meta normalizar` escreve o padrão 1 onde falta.
 
 Commit: `estrutura: separa negócio, produto e domínio`.
 
@@ -99,6 +99,17 @@ Ciclo curto:
 6. corrigir em lote e commitar uma vez
 
 Quando o repositório for editado pelo harness, use a ferramenta `req_review`: `diagnostico` para a varredura mecânica, `lote` até o cursor terminar e `registrar` para o que não for corrigido na hora.
+
+### Revisão em lote
+
+Quando a pessoa disser "revisar tudo":
+
+1. rode `req_revisao` com `acao: iniciar`; todo arquivo de `01-gather/` ganha uma linha em branco no fim e aparece no `git status`
+2. revise um arquivo por vez: perguntas, recomendações, ligações com outros arquivos e o efeito da mudança (melhora ou piora o conceito)
+3. edite o que for claro; o resto vira pergunta aberta ou `TODO.md`
+4. quando a pessoa disser "concluir revisão", rode `req_revisao` com `acao: concluir`; as marcas sem alteração real são restauradas e a ferramenta lista `alterados` e `semAlteracao`
+
+`acao: estado` mostra o andamento antes de concluir. Mexa apenas em `01-gather/`.
 
 ## 7. Lidar com ambiguidade
 

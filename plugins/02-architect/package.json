@@ -1,6 +1,6 @@
 {
   "name": "@teintinu/dhp-02-architect",
-  "version": "0.2.0",
+  "version": "0.6.2",
   "private": true,
   "type": "module",
   "description": "Fase 02-architect: lê o levantamento em 01-gather/ e mantém os módulos e artefatos conceituais da solução em 02-architect/, com índice de módulos, validação e ferramentas de escrita.",

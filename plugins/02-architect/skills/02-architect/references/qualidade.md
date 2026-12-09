@@ -5,6 +5,7 @@
 Uma rodada está pronta quando:
 
 - `arch_validate` não tem erro
+- revisão em lote concluída: `arch_revisao` ação `concluir` sem arquivo esquecido
 - os avisos restantes foram lidos e aceitos de propósito
 - `README.md` bate com as pastas: nenhum módulo fora do índice
 - todo arquivo tem resumo `>` como segunda linha não vazia
@@ -13,7 +14,9 @@ Uma rodada está pronta quando:
 - todo processo tem progresso e variáveis tipadas coerentes com os passos
 - toda escrita tem comando; toda leitura tem consulta
 - todo campo tem tipo e validação; todo atributo carrega a entidade
-- `arch_prompts` está vazio
+- todo artefato e o `TODO.md` têm o bloco `Importância`/`Prioridade`, herdado do maior valor das features citadas
+- todo artefato termina com `## referências`, com identificadores e o porquê
+- nenhuma marca de revisão pendente
 - o que ficou em aberto está em `arch_todo`, com impacto
 
 ## Rubrica
@@ -74,9 +77,9 @@ Campo `preco` do tipo `decimal`, `distancia` do tipo `inteiro`, `duracao` em min
 
 Toda linha de tabela de dados tem validação concreta. `—` não vale.
 
-### Prompt esquecido
+### Marca de revisão esquecida
 
-`!!`, `@@` ou `##` no arquivo e a rodada terminou. Execute e conclua com `arch_prompts`.
+`!!`, `@@` ou `##` no arquivo e a rodada terminou. Execute e conclua com `arch_marca`.
 
 ### Índice por precaução
 

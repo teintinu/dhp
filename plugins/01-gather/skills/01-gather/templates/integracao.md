@@ -1,9 +1,7 @@
 # `integracao-<provedor>`
 
 > <o que a integração entrega e o que não entrega>
-
-**prioridade.** 1
-**importância.** 1
+> Importância: 1 Prioridade: 1
 
 ## descrição
 

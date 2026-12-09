@@ -20,8 +20,9 @@ Um levantamento está pronto para uso quando:
 - [ ] nenhuma persona, lugar ou veículo é citado sem definição
 - [ ] nenhum catálogo de provedores ou coluna `fontes` fora das features
 - [ ] material legado absorvido foi apagado, sem lápide
-- [ ] todo arquivo tem resumo `>` e prioridade/importância com padrão 1
+- [ ] todo arquivo tem resumo `>`; todo identificador tem descrição e `Importância`/`Prioridade` com padrão 1
 - [ ] nenhum pedido `!!`, `@@` ou `##` ficou sem cumprir
+- [ ] revisão em lote concluída: `req_revisao` ação `concluir` sem arquivo esquecido
 - [ ] `req_validate` ou `01-gather/scripts/validar.py` termina sem erro
 
 ## Rubrica de revisão

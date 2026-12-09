@@ -15,11 +15,14 @@
                 Se `prototyping/` não existir ou estiver vazio, crie o app com `proto_scaffold` antes de gravar artefatos.
                 Trabalhe sempre no repositório principal, mas só escreva em `prototyping/`; nunca altere `01-gather/features/`, `01-gather/domain/` ou `01-gather/product/`.
                 Protótipo é esboço: dados fake, sem autenticação, sem banco real, sem produção.
+                Revisão de identificadores e prioridades é feita no preset 01-gather (`req_identificadores`); aqui não se mexe em prioridade.
                 Para cada artefato, consulte o identificador no levantamento antes de gerar. Marque aprovação só quando a pessoa pedir, com `proto_approve`.
                 Responda em português do Brasil, curto, e diga o caminho gravado.
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
           - id: req-tools
             name: '@teintinu/dhp-01-gather'
+            config:
+              identifiers: false
           - id: proto-tools
             name: '@teintinu/dhp-prototipacao'

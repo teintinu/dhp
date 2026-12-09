@@ -2,6 +2,11 @@
 
 > <o que o comando registra ou muda, em uma frase>
 
+```
+Importância: 1
+Prioridade : 1
+```
+
 **papéis.** `<papel>`
 **recebe.** `ref-para-<entidade>`, `<campo>`
 **devolve.** `<o que devolve>`
@@ -20,3 +25,7 @@
 ## efeito
 
 <O que muda no mundo, validações e invariantes. O que não acontece.>
+
+## referências
+
+- `<identificador>` — por que este artefato depende dele

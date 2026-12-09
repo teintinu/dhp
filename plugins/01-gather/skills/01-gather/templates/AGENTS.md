@@ -2,16 +2,13 @@
 
 > regras do repositório de requisitos: o que entra, o que não entra e como validar.
 
-**prioridade.** 1
-**importância.** 1
-
 Regras para quem escreve neste repositório. O objetivo é documento **legível por pessoa e validável por máquina**.
 
 ## 0. Contexto
 
 - Quem escreve: <uma pessoa, com apoio de LLM>.
 - O que é: levantamento de requisitos, não implementação.
-- Só o problema: sem tecnologia, arquitetura, prazo, banco, serviço ou código. A prioridade aqui é atributo de leitura do arquivo, não prioridade de produto.
+- Só o problema: sem tecnologia, arquitetura, prazo, banco, serviço ou código. A prioridade é atributo de leitura de cada identificador, não prioridade de produto.
 - Integração com provedor, API ou SDK é feature: `integracao-<provedor>` com descrição, url, pricing, licenciamento e features relacionadas; se houver SDK, linguagens suportadas.
 - Perguntar e recomendar é bem-vindo; recomendação não vira requisito sem confirmação.
 - Marca fica em `bands/`: logomarca, `paleta.md` e regras de uso. Não é camada de requisito.
@@ -61,6 +58,7 @@ Ver `references/gramatica.md` do skill ou as seções abaixo.
 **Marca.** `bands/README.md` · logomarca · `bands/paleta.md` · uso e restrições.
 **Cenário.** campos obrigatórios · features existentes · deriva de.
 **Caso.** dado, quando, então · cenário e feature.
+**Descrição.** por que o identificador existe, ampla, sem persona nem cenário; persona usa papel ou uso do produto.
 
 ## 8. Estilo
 

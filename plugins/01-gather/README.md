@@ -14,8 +14,10 @@ Fase 01-gather: preset de sessão para manter o levantamento de requisitos em `0
 - **marca em `bands/`**: logomarca, `paleta.md` e regras de uso ficam fora do mapa e do validador
 - **integração como feature**: `req_integration_create` cria o card `integracao-*` com descrição, url, pricing, licenciamento e features relacionadas; se houver SDK, registra as linguagens. Não existe catálogo de provedores
 - **postura de descoberta**: perguntas e recomendações contextualizadas são bem-vindas; o que não for confirmado vira pergunta aberta
-- **rosto e prioridade em todo arquivo**: resumo `>` como segunda linha e os atributos `prioridade` e `importância`, padrão 1; o produto dos dois ordena o trabalho
-- **prompts executáveis**: linhas `!!`, `@@` ou `##` (sem espaço) são pedidos que a sessão executa e remove com `req_prompts`
+- **prioridade em cada identificador**: cada bloco com identificador tem descrição e `Importância`/`Prioridade` próprias; arquivo não tem prioridade própria; o produto dos dois ordena o trabalho
+- **marcas de revisão**: linhas `!!`, `@@` ou `##` (sem espaço) são marcas de revisão que a sessão executa e remove com `req_marca`
+- **revisão de identificadores**: "revisar identificadores" (ou "revisar prioridades") gera `01-gather/tmp-revisao.txt` com problemas e recomendações no topo e todos os identificadores em importância, prioridade, tipo e descrição, problemas primeiro; "aplicar" grava e apaga o arquivo
+- **revisão em lote**: "revisar tudo" marca cada arquivo com uma linha em branco, para revisar um a um pelo `git status`; "concluir revisão" descarta as marcas sem alteração real e lista o que mudou
 - **contadores no canto**: um badge vermelho com as pendências que impedem seguir para o planejamento e um badge neutro com todos os TODOs; clicar abre o primeiro item no painel da direita
 
 ## Contadores
@@ -58,7 +60,7 @@ Integração com provedor é feature, não camada. O card fica em `01-gather/fea
 | Leitura | Escrita |
 |---|---|
 | `req_status`, `req_find`, `req_get`, `req_references` | `req_feature_create`, `req_feature_update` |
-| `req_meta`, `req_prompts` | `req_meta`, `req_prompts` |
+| `req_meta`, `req_marca` | `req_meta`, `req_marca`, `req_revisao`, `req_identificadores` |
 | `req_validate`, `req_graph` | `req_integration_create` |
 | `req_diff`, `req_compare` | `req_scenario_create`, `req_case_create`, `req_case_link` |
 | `req_find_duplicates`, `req_suggest_name` | `req_question_add`, `req_question_resolve` |
@@ -84,8 +86,10 @@ As ferramentas de escrita aceitam `dry_run: true`, devolvem o diff de linhas e, 
 
 ## Regras
 
-- todo arquivo tem resumo `>` e prioridade/importância (padrão 1); `req_meta` normaliza
-- marcador `!!`, `@@` ou `##` é pedido, não texto: cumpra e conclua com `req_prompts`
+- todo arquivo tem resumo `>` e o bloco de revisão `Importância`/`Prioridade` (padrão 1); `req_meta` normaliza
+- marca `!!`, `@@` ou `##` é pedido, não texto: cumpra e conclua com `req_marca`
+- revisão de identificadores é exclusiva do 01-gather e termina com `req_identificadores` ação `aplicar`
+- revisão em lote só mexe em `01-gather/` e termina com `req_revisao` ação `concluir`
 - o repositório descreve problema, não solução; integração com provedor é feature `integracao-*`
 - identificador da feature é canônico
 - nada de commit, push ou arquivo de índice

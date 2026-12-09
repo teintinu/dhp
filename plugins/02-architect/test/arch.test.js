@@ -446,20 +446,20 @@ test('arch_graph foca um módulo com dependentes e artefatos', async () => {
   }
 })
 
-test('arch_prompts lista e conclui prompts !! e @@ sem tocar em título', async () => {
+test('arch_marca lista e conclui marcas !! e @@ sem tocar em título', async () => {
   const repo = await fixture({
     ...baseFiles(),
     '02-architect/pedidos/ui/tela-pedidos.md': `${UI_ORIGINAL()}\n!! trocar a lista por mapa\n@@ conferir papel do operador\n## titulo continua título\n`,
   })
   try {
-    const listed = await repo.call('arch_prompts')
+    const listed = await repo.call('arch_marca')
     assert.equal(listed.total, 2)
-    assert.equal(listed.itens[0].prompt, 'trocar a lista por mapa')
+    assert.equal(listed.itens[0].marca, 'trocar a lista por mapa')
 
-    const done = await repo.call('arch_prompts', { acao: 'concluir', arquivo: 'pedidos/ui/tela-pedidos.md', linha: listed.itens[0].linha })
-    assert.equal(done.concluido, 'trocar a lista por mapa')
+    const done = await repo.call('arch_marca', { acao: 'concluir', arquivo: 'pedidos/ui/tela-pedidos.md', linha: listed.itens[0].linha })
+    assert.equal(done.cumprida, 'trocar a lista por mapa')
 
-    const remaining = await repo.call('arch_prompts')
+    const remaining = await repo.call('arch_marca')
     assert.equal(remaining.total, 1)
     const text = await repo.read('02-architect/pedidos/ui/tela-pedidos.md')
     assert.match(text, /## titulo continua título/)
@@ -490,3 +490,166 @@ function UI_ORIGINAL() {
     '',
   ].join('\n')
 }
+
+
+test('arch_revisao marca, descarta marcas sem alteração e lista os alterados', async () => {
+  const repo = await fixture(baseFiles())
+  try {
+    const started = await repo.call('arch_revisao', { acao: 'iniciar' })
+    assert.equal(started.iniciada, true)
+    assert.equal(started.total, 11)
+
+    const file = 'pedidos/ui/tela-pedidos.md'
+    const marked = await repo.read(`02-architect/${file}`)
+    assert.ok(marked.endsWith('\n\n'))
+    await repo.write(`02-architect/${file}`, marked.replace('acompanha o pedido do cliente', 'acompanha o pedido do cliente com progresso'))
+
+    const estado = await repo.call('arch_revisao', { acao: 'estado' })
+    assert.deepEqual(estado.alterados, [file])
+
+    const concluded = await repo.call('arch_revisao', { acao: 'concluir' })
+    assert.equal(concluded.concluida, true)
+    assert.deepEqual(concluded.alterados, [file])
+    assert.ok(concluded.semAlteracao.includes('README.md'))
+    assert.ok(concluded.marcasRemovidas.includes(file))
+
+    const after = await repo.read(`02-architect/${file}`)
+    assert.match(after, /com progresso/)
+    assert.equal(after.endsWith('\n\n'), false)
+  } finally {
+    await repo.cleanup()
+  }
+})
+
+test('arch_requirements lê o bloco de prioridade do levantamento', async () => {
+  const repo = await fixture({
+    ...baseFiles(),
+    '01-gather/features/x/x.md': '# x\n\n> x\n\n```\nImportância: 2\nPrioridade : 3\n```\n\n## `comprar`\n\n**história.** h\n',
+  })
+  try {
+    const list = await repo.call('arch_requirements', { lista: true })
+    const item = list.itens.find((entry) => entry.id === 'comprar')
+    assert.equal(item.prioridade, 3)
+    assert.equal(item.importancia, 2)
+    assert.equal(item.peso, 6)
+  } finally {
+    await repo.cleanup()
+  }
+})
+
+const GATHER_A = '# a\n\n> a\n\n```\nImportância: 1\nPrioridade : 2\n```\n\n## `feature-a`\n\n**história.** h\n'
+const GATHER_B = '# b\n\n> b\n\n```\nImportância: 3\nPrioridade : 1\n```\n\n## `feature-b`\n\n**história.** h\n'
+
+test('arch_write herda a maior importância e a maior prioridade das features citadas', async () => {
+  const repo = await fixture({
+    ...baseFiles(),
+    '01-gather/features/a/a.md': GATHER_A,
+    '01-gather/features/b/b.md': GATHER_B,
+  })
+  try {
+    const conteudo = '# `teste`\n\n> entidade de teste\n\n**tabela.** pedidos.teste\n**features.** `feature-a`, `feature-b`\n\n## campos\n\n| campo | tipo | obrigatório | o que guarda | validação |\n|---|---|---|---|---|\n| `id-do-teste` | `TesteId` | sim | id | imutável |\n'
+    const result = await repo.call('arch_write', { tipo: 'entities', modulo: 'pedidos', id: 'teste', conteudo })
+    assert.equal(result.erros, 0)
+    const text = await repo.read('02-architect/pedidos/entities/teste.md')
+    assert.match(text, /Importância: 3\nPrioridade : 2/)
+  } finally {
+    await repo.cleanup()
+  }
+})
+
+test('arch_meta herdar aplica o maior valor e normalizar cobre TODO sem tocar README', async () => {
+  const repo = await fixture({
+    ...baseFiles(),
+    '01-gather/features/a/a.md': GATHER_A,
+    '02-architect/TODO.md': '# TODO\n\n> pendências\n\n## revisar\n',
+    '02-architect/pedidos/entities/sem-bloco.md': '# `sem-bloco`\n\n> entidade sem bloco\n\n**tabela.** pedidos.sem_bloco\n**features.** `feature-a`\n\n## campos\n\n| campo | tipo | obrigatório | o que guarda | validação |\n|---|---|---|---|---|\n| `id-do-sem-bloco` | `SemBlocoId` | sim | id | imutável |\n',
+  })
+  try {
+    const normalized = await repo.call('arch_meta', { acao: 'normalizar' })
+    assert.ok(normalized.normalizados > 0)
+    const todo = await repo.read('02-architect/TODO.md')
+    assert.match(todo, /Importância: 1\nPrioridade : 1/)
+
+    const text = await repo.read('02-architect/pedidos/entities/sem-bloco.md')
+    assert.match(text, /Importância: 1\nPrioridade : 2/)
+
+    await repo.call('arch_meta', { acao: 'herdar' })
+    const after = await repo.read('02-architect/pedidos/entities/sem-bloco.md')
+    assert.match(after, /Importância: 1\nPrioridade : 2/)
+    const readme = await repo.read('02-architect/README.md')
+    assert.equal(readme.includes('Importância:'), false)
+
+    await assert.rejects(() => repo.call('arch_meta', { acao: 'definir', arquivo: 'README.md', prioridade: 2 }))
+  } finally {
+    await repo.cleanup()
+  }
+})
+
+test('artefato sem bloco de prioridade é erro; README e AGENTS não precisam', async () => {
+  const repo = await fixture({
+    ...baseFiles(),
+    '02-architect/AGENTS.md': '# AGENTS.md\n\n> regras\n',
+    '02-architect/pedidos/ui/sem-bloco.md': '# `sem-bloco`\n\n> tela sem bloco\n\n**papéis.** `cliente`\n\n## ações\n\n| ação | tipo | alvo | papel |\n|---|---|---|---|\n| ver | query | `listar-pedidos` | `cliente` |\n\n## mostra\n\n| bloco | de onde vem | como aparece |\n|---|---|---|\n| pedidos | `listar-pedidos` | lista |\n',
+  })
+  try {
+    const result = await repo.call('arch_validate')
+    assert.ok(result.erros.some((message) => message.includes('falta o bloco')))
+    assert.equal(result.avisos.some((message) => message.includes('README.md: falta o bloco')), false)
+    assert.equal(result.avisos.some((message) => message.includes('AGENTS.md: falta o bloco')), false)
+  } finally {
+    await repo.cleanup()
+  }
+})
+
+test('arch_requirements lê a prioridade do card, não só do arquivo', async () => {
+  const repo = await fixture({
+    ...baseFiles(),
+    '01-gather/features/x/x.md': '# x\n\n> x\n\n```\nImportância: 1\nPrioridade : 1\n```\n\n## `feature-x`\n> descrição do card\n> Importância: 5 Prioridade: 2\n\n**história.** h\n',
+  })
+  try {
+    const list = await repo.call('arch_requirements', { lista: true })
+    const item = list.itens.find((entry) => entry.id === 'feature-x')
+    assert.equal(item.prioridade, 2)
+    assert.equal(item.importancia, 5)
+    assert.equal(item.peso, 10)
+  } finally {
+    await repo.cleanup()
+  }
+})
+
+test('prioridade desatualizada gera aviso e arch_meta herdar sincroniza', async () => {
+  const repo = await fixture({
+    ...baseFiles(),
+    '01-gather/features/x/x.md': '# x\n\n> x\n\n```\nImportância: 1\nPrioridade : 1\n```\n\n## `feature-x`\n> descrição\n> Importância: 5 Prioridade: 2\n\n**história.** h\n',
+    '02-architect/pedidos/entities/desatualizada.md': '# `desatualizada`\n\n> entidade\n\n```\nImportância: 1\nPrioridade : 1\n```\n\n**tabela.** pedidos.desatualizada\n**features.** `feature-x`\n\n## campos\n\n| campo | tipo | obrigatório | o que guarda | validação |\n|---|---|---|---|---|\n| `id-da-desatualizada` | `DesatualizadaId` | sim | id | imutável |\n',
+  })
+  try {
+    const before = await repo.call('arch_validate')
+    assert.ok(before.avisos.some((message) => message.includes('desatualizada')))
+
+    await repo.call('arch_meta', { acao: 'herdar' })
+    const text = await repo.read('02-architect/pedidos/entities/desatualizada.md')
+    assert.match(text, /Importância: 5\nPrioridade : 2/)
+
+    const after = await repo.call('arch_validate')
+    assert.equal(after.avisos.some((message) => message.includes('desatualizada em relação')), false)
+  } finally {
+    await repo.cleanup()
+  }
+})
+
+test('arch_refs lista referências de saída e gera a seção ao final', async () => {
+  const repo = await fixture(baseFiles())
+  try {
+    const list = await repo.call('arch_refs', { acao: 'listar', id: 'processar-pedido', tipo: 'processes' })
+    assert.ok(list.total >= 2)
+    assert.ok(list.referencias.some((ref) => ref.id === 'abrir-pedido'))
+
+    const generated = await repo.call('arch_refs', { acao: 'gerar' })
+    assert.ok(generated.gerados > 0)
+    const text = await repo.read('02-architect/pedidos/processes/processar-pedido.md')
+    assert.match(text, /## referências\n\n- `abrir-pedido` —/)
+  } finally {
+    await repo.cleanup()
+  }
+})

@@ -30,6 +30,9 @@ export async function fixture(files = {}) {
     read(rel) {
       return readFile(path.join(base, rel), 'utf8')
     },
+    write(rel, content) {
+      return writeFile(path.join(base, rel), content, 'utf8')
+    },
     async exists(rel) {
       try { await readFile(path.join(base, rel)); return true } catch { return false }
     },
@@ -255,9 +258,18 @@ export const UI = [
   '',
 ].join('\n')
 
+function withMeta(text) {
+  if (text.includes('Importância:')) return text
+  const lines = text.split('\n')
+  const index = lines.findIndex((line) => line.startsWith('> '))
+  if (index < 0) return text
+  lines.splice(index + 1, 0, '', '```', 'Importância: 1\nPrioridade : 1', '```')
+  return lines.join('\n')
+}
+
 /** Projeto válido mínimo, sem 01-gather. */
 export function baseFiles() {
-  return {
+  const files = {
     '02-architect/README.md': README,
     '02-architect/pedidos/types/status-do-pedido.md': TIPO_STATUS,
     '02-architect/contas/entities/cliente.md': ENTIDADE_CLIENTE,
@@ -270,4 +282,9 @@ export function baseFiles() {
     '02-architect/pedidos/processes/processar-pedido.md': PROCESSO,
     '02-architect/pedidos/ui/tela-pedidos.md': UI,
   }
+  const out = {}
+  for (const [key, value] of Object.entries(files)) {
+    out[key] = key.endsWith('README.md') ? value : withMeta(value)
+  }
+  return out
 }

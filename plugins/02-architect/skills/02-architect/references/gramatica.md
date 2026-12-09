@@ -4,20 +4,28 @@ Todo artefato é um arquivo markdown em `02-architect/<módulo>/<pasta>/<id>.md`
 
 ## Forma comum
 
-```md
+Todo artefato começa com título, resumo `>` e o bloco `Importância`/`Prioridade`; depois vêm campos e seções.
+
+````md
 # `<id>`
 
 > <o que é, em uma frase>
+
+```
+Importância: 1
+Prioridade : 1
+```
 
 **campo.** valor
 
 ## seção
 
 conteúdo
-```
+````
 
 - a primeira linha é `# \`<id>\`` e o id é igual ao nome do arquivo
 - a segunda linha não vazia é o resumo `> ...`: obrigatório em todo arquivo de documentação
+- o bloco de prioridade vem em seguida, em três crases
 - campos são linhas `**rótulo.** valor` antes da primeira seção
 - seções são `## rótulo`
 - tabelas usam `|` e o cabeçalho exato descrito abaixo
@@ -25,6 +33,37 @@ conteúdo
 - `**módulo.**` é opcional; quando existe, precisa ser igual à pasta
 
 O validador confere campos e seções obrigatórios, cabeçalho e mínimo de linhas das tabelas, identificador, unicidade por tipo, módulo, tipos de dado e referências.
+
+## Prioridade e importância
+
+Todo artefato tem o bloco, inclusive o `TODO.md`. Só `README.md` e `AGENTS.md` não têm.
+
+````md
+```
+Importância: 3
+Prioridade : 2
+```
+````
+
+- `produto = importância × prioridade`; 0 significa sem prioridade
+- o valor de um artefato é o **maior** entre as features citadas em `**features.**`: a maior importância e a maior prioridade, aplicadas separadamente
+- `arch_write`, `arch_write_lote` e `arch_patch` já aplicam esse maior valor ao gravar
+- `arch_meta` ação `herdar` recalcula todos e `normalizar` escreve o padrão 1 onde falta
+- `arch_meta` ação `definir` muda um arquivo; `README.md` e `AGENTS.md` são recusados
+
+## `## referências` em todo artefato
+
+Ao final do arquivo, liste os identificadores que ele usa e o porquê:
+
+````md
+## referências
+
+- `pedido` — o comando grava nesta entidade
+- `pedido-aberto` — o evento que o comando dispara
+````
+
+- todo identificador citado precisa existir como artefato ou feature
+- é a leitura rápida de dependências do arquivo; ausência gera aviso
 
 ## `README.md` — índice de módulos
 
@@ -197,9 +236,9 @@ Seções obrigatórias: `dados`, `por que existe`.
 
 Lista de identificadores de `01-gather/` que o artefato atende. Identificador desconhecido é aviso; feature do levantamento sem artefato aparece na cobertura de `arch_status`.
 
-## Prompts executáveis `!!`, `@@`, `##`
+## Marcas de revisão `!!`, `@@`, `##`
 
-Uma linha que começa com `!!`, `@@` ou `##` sem espaço é um pedido deixado no arquivo, não documentação. `##` com espaço é título e não conta.
+Uma linha que começa com `!!`, `@@` ou `##` sem espaço é uma marca de revisão deixada no arquivo, não documentação. `##` com espaço é título e não conta.
 
 ```md
 !! trocar a lista por mapa
@@ -207,4 +246,4 @@ Uma linha que começa com `!!`, `@@` ou `##` sem espaço é um pedido deixado no
 ##revisar este preço
 ```
 
-`arch_prompts` lista esses pedidos; depois de cumprir, `acao: concluir` remove a linha. Uma rodada só termina com a lista vazia.
+`arch_marca` lista essas marcas; depois de cumprir, `acao: concluir` remove a linha. Uma rodada só termina com a lista vazia.

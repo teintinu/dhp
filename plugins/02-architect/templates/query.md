@@ -2,6 +2,11 @@
 
 > <o que a consulta devolve e para quem>
 
+```
+Importância: 1
+Prioridade : 1
+```
+
 **papéis.** `<papel>`
 **lê de.** `<entidade>`
 **recebe.** `ref-para-<entidade>` | —
@@ -13,3 +18,7 @@
 | filtro | tipo | o que faz | validação |
 |---|---|---|---|
 | `ref-para-<entidade>` | `<Entidade>Id` | restringe ao registro | precisa existir |
+
+## referências
+
+- `<identificador>` — por que este artefato depende dele

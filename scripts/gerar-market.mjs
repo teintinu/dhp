@@ -60,8 +60,8 @@ for (const dir of readdirSync(pluginsDir).sort()) {
     'dhp-02-architect': {
       title: { pt: '02-architect', en: '02-architect' },
       description: {
-        pt: 'Fase 02-architect: lê o levantamento em 01-gather/ e mantém os módulos e artefatos conceituais da solução em 02-architect/ — processos, comandos, eventos, queries, entidades, tipos, papéis, ui, config e widgets em markdown. Traz índice de módulos no README com dependências internas e externas, campos tipados e validados, validação de gramática, tipos e referências, grafo de dependências, cobertura de features e prompts executáveis.',
-        en: 'Phase 02-architect: reads the requirements gathered under 01-gather/ and maintains the solution\'s modules and conceptual artifacts under 02-architect/ — processes, statements, events, queries, entities, types, roles, ui, config, and widgets in markdown. Adds a module index in README with internal and external dependencies, typed and validated fields, grammar, type and reference validation, a dependency graph, feature coverage, and executable prompts.',
+        pt: 'Fase 02-architect: lê o levantamento em 01-gather/ e mantém os módulos e artefatos conceituais da solução em 02-architect/ — processos, comandos, eventos, queries, entidades, tipos, papéis, ui, config e widgets em markdown. Traz índice de módulos no README com dependências internas e externas, campos tipados e validados, validação de gramática, tipos e referências, grafo de dependências, cobertura de features, marcas de revisão e revisão em lote.',
+        en: 'Phase 02-architect: reads the requirements gathered under 01-gather/ and maintains the solution\'s modules and conceptual artifacts under 02-architect/ — processes, statements, events, queries, entities, types, roles, ui, config, and widgets in markdown. Adds a module index in README with internal and external dependencies, typed and validated fields, grammar, type and reference validation, a dependency graph, feature coverage, review marks, and batched review.',
       },
       category: 'requisitos', labels: ['requisitos', 'arquitetura', 'modulos'], icon: 'icons/02-architect.svg',
     },

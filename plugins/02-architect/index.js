@@ -8,7 +8,9 @@
  * versionado, porque é a porta de entrada da fase.
  */
 import { readFileSync } from 'node:fs'
-import { readFile, writeFile, readdir, mkdir, rename, rm } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { tmpdir } from 'node:os'
+import { readFile, writeFile, readdir, mkdir, rename, rm, unlink } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 
@@ -153,7 +155,16 @@ const ok = (value) => JSON.stringify(value, null, 2)
 const clean = (text) => String(text ?? '').replace(/\s+/g, ' ').trim()
 const accentless = (text) => clean(text).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const isDash = (value) => DASHES.has(clean(value))
-const tokensOf = (text) => [...String(text ?? '').matchAll(/`([^`]+)`/g)].map((m) => m[1].trim()).filter((t) => !DASHES.has(t))
+function tokensOf(text) {
+  const out = []
+  let fence = false
+  for (const line of String(text ?? '').split('\n')) {
+    if (/^\s*```/.test(line)) { fence = !fence; continue }
+    if (fence) continue
+    for (const match of line.matchAll(/`([^`]+)`/g)) out.push(match[1].trim())
+  }
+  return out.filter((token) => !DASHES.has(token))
+}
 
 function relative(root, file) {
   return path.relative(root, file) || file
@@ -196,6 +207,101 @@ const HEAD_RE = /^##\s+(.+?)\s*$/
  * Lê um artefato: título `# \`id\``, resumo `> ...`, campos `**campo.** valor`
  * e seções `## ...`.
  */
+function topInsertIndex(lines) {
+  let i = 0
+  while (i < lines.length && !lines[i].trim()) i++
+  let j = i + 1
+  while (j < lines.length && !lines[j].trim()) j++
+  return /^>\s?/.test(lines[j] ?? '') ? j + 1 : i + 1
+}
+
+/** Bloco de revisão: ``` / Importância: N / Prioridade : N / ``` */
+function findMetaBlock(lines) {
+  for (let i = 0; i < lines.length; i++) {
+    if (/^##\s/.test(lines[i])) break
+    if (!/^\s*```\s*$/.test(lines[i])) continue
+    let end = i + 1
+    while (end < lines.length && !/^\s*```\s*$/.test(lines[end])) end++
+    if (end >= lines.length) break
+    let importancia = null
+    let prioridade = null
+    let contentLine = null
+    let antigo = false
+    for (let k = i + 1; k < end; k++) {
+      const imp = /import[aâ]ncia\s*:\s*([\d.,]+)/i.exec(lines[k])
+      const pri = /prioridade\s*:\s*([\d.,]+)/i.exec(lines[k])
+      if (imp) { importancia = toNumber(imp[1]); if (contentLine === null) contentLine = k }
+      if (pri) { prioridade = toNumber(pri[1]); if (contentLine === null) contentLine = k }
+      if (imp && pri) antigo = true
+    }
+    if (importancia !== null && prioridade !== null) {
+      return { start: i, end, contentLine, prioridade, importancia, layout: antigo ? 'antigo' : 'novo' }
+    }
+    i = end
+  }
+  return null
+}
+
+function toNumber(raw) {
+  const value = Number(String(raw).replace(',', '.'))
+  return Number.isFinite(value) ? value : null
+}
+
+function writeMetaBlock(text, prioridade, importancia) {
+  const lines = linesOf(text)
+  const block = findMetaBlock(lines)
+  let insert
+  if (block) {
+    lines.splice(block.start, block.end - block.start + 1)
+    insert = block.start
+  } else {
+    insert = topInsertIndex(lines)
+  }
+  const rendered = ['```', `Importância: ${importancia}`, `Prioridade : ${prioridade}`, '```', '']
+  const before = insert > 0 && lines[insert - 1]?.trim() ? [''] : []
+  lines.splice(insert, 0, ...before, ...rendered)
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\s+$/, '') + '\n'
+}
+
+function gatherFeatureMap(data) {
+  return new Map(data.gather.features.map((feature) => [feature.id, feature]))
+}
+
+/** Identificadores que o artefato cita (artefatos e features), sem ele mesmo. */
+function outgoingIds(data, art) {
+  const ids = new Set()
+  for (const token of tokensOf(art.text)) {
+    if (token === art.id) continue
+    if (data.byId.has(token) || data.gather.ids.has(token)) ids.add(token)
+  }
+  return [...ids].sort()
+}
+
+/** Maior importância e maior prioridade entre as features citadas; null quando não há feature conhecida. */
+function inheritedMeta(data, art) {
+  const known = tokensOf(fieldOf(art, 'features'))
+    .map((id) => data.gather.features.find((feature) => feature.id === id))
+    .filter(Boolean)
+  if (!known.length) return null
+  return {
+    prioridade: Math.max(...known.map((feature) => feature.prioridade)),
+    importancia: Math.max(...known.map((feature) => feature.importancia)),
+  }
+}
+
+/** Aplica o maior valor das features citadas em **features.**; sem features conhecidas, garante o bloco padrão. */
+function applyMeta(text, featureMap) {
+  const draft = parseArtifact('<inline>', text, '', '')
+  const known = tokensOf(fieldOf(draft, 'features')).map((id) => featureMap.get(id)).filter(Boolean)
+  if (!known.length) {
+    if (draft.meta?.layout === 'novo') return text
+    return writeMetaBlock(text, draft.meta?.prioridade ?? 1, draft.meta?.importancia ?? 1)
+  }
+  const prioridade = Math.max(...known.map((feature) => feature.prioridade))
+  const importancia = Math.max(...known.map((feature) => feature.importancia))
+  return writeMetaBlock(text, prioridade, importancia)
+}
+
 function parseArtifact(file, text, modulo, tipo) {
   const lines = linesOf(text)
   let index = 0
@@ -210,6 +316,7 @@ function parseArtifact(file, text, modulo, tipo) {
     titleLine: index,
     summary: '',
     summaryOk: false,
+    meta: null,
     fields: [],
     sections: [],
     lines,
@@ -217,6 +324,7 @@ function parseArtifact(file, text, modulo, tipo) {
   }
   let cursor = index + 1
   while (cursor < lines.length && !lines[cursor].trim()) cursor++
+  art.meta = findMetaBlock(lines)
   if (cursor < lines.length && /^>\s?/.test(lines[cursor])) {
     art.summary = clean(lines[cursor].replace(/^>\s?/, ''))
     art.summaryOk = Boolean(art.summary)
@@ -344,8 +452,8 @@ function entityType(id) {
   return `${pascal(id)}Id`
 }
 
-/** Marcador de prompt executável: `!!texto`, `@@ texto` ou `##texto` sem espaço (para não confundir com título). */
-function promptMarker(line) {
+/** Marca de revisão: `!!texto`, `@@ texto` ou `##texto` sem espaço (para não confundir com título). */
+function marcaMarker(line) {
   const trimmed = String(line).trimStart()
   const marker = trimmed.slice(0, 2)
   if (!PROMPT_MARKERS.has(marker)) return null
@@ -402,6 +510,26 @@ function gatherBlocks(file, text) {
   return blocks
 }
 
+/** Descrição e prioridade declaradas nas linhas `>` logo abaixo do identificador. */
+function gatherCardMeta(body) {
+  const lines = linesOf(body)
+  let description = null
+  let prioridade = null
+  let importancia = null
+  let i = 1
+  while (i < lines.length && (!lines[i].trim() || /^\s*>/.test(lines[i]))) {
+    if (!lines[i].trim()) { i++; continue }
+    const text = lines[i].trim().replace(/^>\s?/, '')
+    const imp = /import[aâ]ncia\s*:\s*([\d.,]+)/i.exec(text)
+    const pri = /prioridade\s*:\s*([\d.,]+)/i.exec(text)
+    if (imp) importancia = Number(imp[1].replace(',', '.'))
+    if (pri) prioridade = Number(pri[1].replace(',', '.'))
+    if (!imp && !pri && description === null) description = clean(text)
+    i++
+  }
+  return { description, prioridade, importancia }
+}
+
 async function scanGather(gather) {
   const ids = new Set()
   const features = []
@@ -414,23 +542,62 @@ async function scanGather(gather) {
       if (ids.has(block.id)) continue
       ids.add(block.id)
       if (file.includes(`${path.sep}features${path.sep}`)) {
-        features.push({ id: block.id, arquivo: relative(gather, file), linha: block.line, ...meta })
+        const card = gatherCardMeta(block.body)
+        const prioridade = card.prioridade ?? meta.prioridade
+        const importancia = card.importancia ?? meta.importancia
+        features.push({
+          id: block.id,
+          arquivo: relative(gather, file),
+          linha: block.line,
+          prioridade,
+          importancia,
+          peso: prioridade * importancia,
+        })
       }
     }
   }
   return { ids, features }
 }
 
-/** Prioridade e importância declaradas no topo de um arquivo de 01-gather/. */
+/** Prioridade e importância do topo de um arquivo de 01-gather/: bloco ``` Importância/Prioridade ``` ou formato antigo. */
 function gatherMeta(text) {
+  const lines = linesOf(text)
+  let fence = false
+  let block = null
+  let current = { prioridade: null, importancia: null }
+  for (const line of lines) {
+    if (/^\s*```\s*$/.test(line)) {
+      if (fence) {
+        if (current.prioridade !== null && current.importancia !== null) { block = current; break }
+        current = { prioridade: null, importancia: null }
+      }
+      fence = !fence
+      continue
+    }
+    if (!fence) continue
+    const imp = /import[aâ]ncia\s*:\s*([\d.,]+)/i.exec(line)
+    const pri = /prioridade\s*:\s*([\d.,]+)/i.exec(line)
+    if (imp) {
+      const value = Number(imp[1].replace(',', '.'))
+      if (Number.isFinite(value)) current.importancia = value
+    }
+    if (pri) {
+      const value = Number(pri[1].replace(',', '.'))
+      if (Number.isFinite(value)) current.prioridade = value
+    }
+  }
+  if (block) {
+    return { prioridade: block.prioridade, importancia: block.importancia, peso: block.prioridade * block.importancia }
+  }
+
   let prioridade = 1
   let importancia = 1
-  for (const line of linesOf(text)) {
-    const match = /^\*\*(prioridade|importância|importancia)\.\*\*\s*(.+)$/i.exec(line.trim())
-    if (!match) continue
-    const value = Number(String(match[2]).replace(',', '.'))
+  for (const line of lines) {
+    const legacy = /^\*\*(prioridade|importância|importancia)\.\*\*\s*(.+)$/i.exec(line.trim())
+    if (!legacy) continue
+    const value = Number(legacy[2].replace(',', '.'))
     if (!Number.isFinite(value)) continue
-    if (accentless(match[1]) === 'prioridade') prioridade = value
+    if (accentless(legacy[1]) === 'prioridade') prioridade = value
     else importancia = value
   }
   return { prioridade, importancia, peso: prioridade * importancia }
@@ -470,7 +637,7 @@ async function load(main) {
     unknownDirs: [],
     todo: '',
     baseTexts: new Map(),
-    prompts: [],
+    marcas: [],
     gather: { dir: gatherBase(main), ids: new Set(), features: [] },
   }
 
@@ -515,15 +682,15 @@ async function load(main) {
       data.baseTexts.set(file, await readFile(file, 'utf8'))
     }
   }
-  for (const art of data.artifacts) collectPrompts(data.prompts, art.file, art.text)
-  for (const [file, text] of data.baseTexts) collectPrompts(data.prompts, file, text)
+  for (const art of data.artifacts) collectMarcas(data.marcas, art.file, art.text)
+  for (const [file, text] of data.baseTexts) collectMarcas(data.marcas, file, text)
   if (existsSync(data.gather.dir)) Object.assign(data.gather, await scanGather(data.gather.dir))
   return data
 }
 
-function collectPrompts(out, file, text) {
+function collectMarcas(out, file, text) {
   linesOf(text).forEach((line, index) => {
-    const found = promptMarker(line)
+    const found = marcaMarker(line)
     if (found) out.push({ file, line: index + 1, marker: found.marker, text: found.text })
   })
 }
@@ -580,8 +747,14 @@ function validate(data) {
     const lines = linesOf(text)
     const first = lines.findIndex((line) => line.trim())
     const next = lines.slice(first + 1).find((line) => line.trim())
+    const name = path.basename(file)
     if (!/^>\s?/.test(String(next ?? '').trim())) {
       warn(`${relative(data.arch, file)}: o resumo "> ..." precisa ser a segunda linha não vazia do arquivo`)
+    }
+    if (name !== INDEX_FILE && name !== 'AGENTS.md') {
+      const block = findMetaBlock(lines)
+      if (!block) warn(`${relative(data.arch, file)}: falta o bloco com Importância e Prioridade; use arch_meta`)
+      else if (block.layout === 'antigo') warn(`${relative(data.arch, file)}: bloco de prioridade no formato antigo; use arch_meta para converter`)
     }
   }
 
@@ -639,6 +812,26 @@ function validate(data) {
     if (!ID_RE.test(art.id)) error(`${where}: identificador inválido (minúsculas, números e hífen)`)
     if (path.basename(art.file, '.md') !== art.id) error(`${where}: nome do arquivo difere do identificador`)
     if (!art.summaryOk) error(`${where}: falta o resumo "> ..." depois do título`)
+    if (!art.meta) error(`${where}: falta o bloco com Importância e Prioridade; use arch_meta`)
+    else {
+      if (art.meta.layout === 'antigo') warn(`${where}: bloco de prioridade no formato antigo; use arch_meta para converter`)
+      if (!(art.meta.prioridade >= 0)) error(`${where}: Prioridade precisa ser número maior ou igual a zero`)
+      if (!(art.meta.importancia >= 0)) error(`${where}: Importância precisa ser número maior ou igual a zero`)
+      const inherited = inheritedMeta(data, art)
+      if (inherited && (inherited.prioridade !== art.meta.prioridade || inherited.importancia !== art.meta.importancia)) {
+        warn(`${where}: prioridade desatualizada em relação ao levantamento; rode arch_meta herdar`)
+      }
+    }
+    const referencias = sectionOf(art, 'referências')?.text ?? ''
+    if (!clean(referencias)) {
+      if (outgoingIds(data, art).length) warn(`${where}: falta a seção ## referências com identificadores e o porquê`)
+    } else {
+      for (const token of tokensOf(referencias)) {
+        if (!data.byId.has(token) && !data.gather.ids.has(token)) {
+          warn(`${where} ## referências: \`${token}\` não existe`)
+        }
+      }
+    }
     const declared = fieldOf(art, 'módulo')
     if (declared && clean(declared) !== art.modulo) error(`${where}: **módulo.** diz \`${clean(declared)}\`, mas a pasta é \`${art.modulo}\``)
     for (const label of spec.required) {
@@ -990,6 +1183,48 @@ async function writeAtomic(file, content) {
   await writeFile(temporary, content, 'utf8')
   await rename(temporary, file)
 }
+
+// ---------------------------------------------------------------------------
+// Revisão em lote: marca todo arquivo com uma linha em branco e descarta no fim
+// as marcas que não viraram alteração real.
+// ---------------------------------------------------------------------------
+
+const REVIEW_DIR = path.join(tmpdir(), 'dhp-revisao')
+
+function hashOf(text) {
+  return createHash('sha256').update(text).digest('hex')
+}
+
+function trailingNewlines(text) {
+  const match = /\n*$/.exec(text)
+  return match ? match[0].length : 0
+}
+
+function markText(text) {
+  return text.endsWith('\n') ? `${text}\n` : `${text}\n\n`
+}
+
+function reviewFile(scope) {
+  return path.join(REVIEW_DIR, `${createHash('sha256').update(scope).digest('hex').slice(0, 16)}.json`)
+}
+
+async function loadReview(scope) {
+  try {
+    const state = JSON.parse(await readFile(reviewFile(scope), 'utf8'))
+    return state?.root === scope ? state : null
+  } catch {
+    return null
+  }
+}
+
+async function saveReview(scope, state) {
+  await mkdir(REVIEW_DIR, { recursive: true })
+  await writeFile(reviewFile(scope), JSON.stringify(state, null, 2), 'utf8')
+}
+
+async function clearReview(scope) {
+  try { await unlink(reviewFile(scope)) } catch {}
+}
 // ---------------------------------------------------------------------------
 // Ferramentas
 // ---------------------------------------------------------------------------
@@ -1057,7 +1292,7 @@ export function apply(ctx) {
       primeirosAvisos: result.warnings.slice(0, 8),
       requisitos: { features: cov.total, cobertas: cov.cobertas, descobertas: cov.descobertas.length },
       revisar: todoItems(data.todo).filter((item) => !item.done && item.section === 'revisar').length,
-      prompts: data.prompts.length,
+      marcas: data.marcas.length,
     })
   })
 
@@ -1269,7 +1504,8 @@ export function apply(ctx) {
     }
     const file = path.join(data.arch, args.modulo, args.tipo, `${args.id}.md`)
     const before = existsSync(file) ? await readFile(file, 'utf8') : ''
-    const content = String(args.conteudo).replace(/\s+$/, '') + '\n'
+    const featureMap = gatherFeatureMap(data)
+    const content = applyMeta(String(args.conteudo).replace(/\s+$/, '') + '\n', featureMap)
     const diff = diffLines(before, content)
     const result = { acao: before ? 'atualizado' : 'criado', arquivo: relative(data.arch, file), diff }
     if (args.dry_run) return ok({ ...result, seco: true, ...validationSummary(validate(await withContent(data, file, content))) })
@@ -1296,6 +1532,7 @@ export function apply(ctx) {
     raiz: { type: 'string', description: 'Raiz do projeto.' },
   }, async (args, exec) => {
     let data = await load(rootOf(args, exec))
+    const featureMap = gatherFeatureMap(data)
     const results = []
     for (const item of args.itens ?? []) {
       try {
@@ -1304,7 +1541,7 @@ export function apply(ctx) {
         if (!data.modules.some((mod) => mod.id === item.modulo)) throw new Error(`módulo \`${item.modulo}\` fora de ${INDEX_FILE}`)
         const file = path.join(data.arch, item.modulo, item.tipo, `${item.id}.md`)
         const exists = existsSync(file)
-        await writeAtomic(file, String(item.conteudo).replace(/\s+$/, '') + '\n')
+        await writeAtomic(file, applyMeta(String(item.conteudo).replace(/\s+$/, '') + '\n', featureMap))
         results.push({ id: item.id, tipo: item.tipo, acao: exists ? 'atualizado' : 'criado' })
       } catch (error) {
         results.push({ id: item.id, tipo: item.tipo, erro: error.message })
@@ -1371,6 +1608,7 @@ export function apply(ctx) {
       } else throw new Error('informe trecho ou seção')
     } else throw new Error(`ação inválida: ${args.acao}`)
 
+    after = applyMeta(after, gatherFeatureMap(data))
     const diff = diffLines(before, after)
     if (args.dry_run) {
       return ok({ id: art.id, arquivo: relative(data.arch, art.file), diff, seco: true, ...validationSummary(validate(await withContent(data, art.file, after))) })
@@ -1442,6 +1680,47 @@ export function apply(ctx) {
     }
     if (data.todo.includes(needle)) refs.push({ tipo: 'todo', arquivo: 'TODO.md' })
     return ok({ id: args.id, total: refs.length, referencias: refs.slice(0, 80) })
+  })
+
+  tool('arch_refs', 'Referências de saída: lista o que um artefato cita e gera a seção ## referências ao final dos artefatos que ainda não têm.', {
+    acao: { type: 'string', description: 'listar (padrão) ou gerar.' },
+    id: { type: 'string', description: 'Na ação listar: identificador do artefato.' },
+    tipo: { type: 'string', description: 'Na ação listar: desempata o tipo.' },
+    raiz: { type: 'string', description: 'Raiz do projeto.' },
+  }, async (args, exec) => {
+    const data = await load(rootOf(args, exec))
+    const action = accentless(args.acao || 'listar')
+
+    if (action === 'listar') {
+      const art = find(data, args.id, args.tipo)
+      const ids = outgoingIds(data, art)
+      return ok({
+        id: art.id,
+        total: ids.length,
+        referencias: ids.map((id) => {
+          const hit = data.artifacts.filter((item) => item.id === id)
+          return { id, tipo: hit.length ? hit[0].tipo : data.gather.ids.has(id) ? 'feature' : 'desconhecido' }
+        }),
+      })
+    }
+
+    if (action === 'gerar') {
+      const changed = []
+      for (const art of data.artifacts) {
+        if (clean(sectionOf(art, 'referências')?.text ?? '')) continue
+        const ids = outgoingIds(data, art)
+        if (!ids.length) continue
+        const lines = ids.map((id) => {
+          const isFeature = data.gather.ids.has(id) && !data.byId.has(id)
+          return `- \`${id}\` — ${isFeature ? 'feature do levantamento atendida' : 'referência usada por este artefato'}`
+        })
+        await writeAtomic(art.file, appendToSection(art.text, 'referências', lines.join('\n')))
+        changed.push(relative(data.arch, art.file))
+      }
+      return ok({ gerados: changed.length, arquivos: changed })
+    }
+
+    throw new Error(`ação inválida: ${args.acao}`)
   })
 
   tool('arch_requirements', 'Lê o levantamento em 01-gather/ sem varrer arquivos: um bloco pelo identificador ou a lista de features com cobertura.', {
@@ -1521,7 +1800,7 @@ export function apply(ctx) {
         cobertura: { features: cov.total, cobertas: cov.cobertas, descobertas: cov.descobertas.slice(0, 40).map((feature) => feature.id) },
         ciclos: graph.cycles,
         revisar: todoItems(data.todo).filter((item) => !item.done && item.section === 'revisar').length,
-        prompts: data.prompts.length,
+        marcas: data.marcas.length,
         proximo: 'lote',
       })
     }
@@ -1570,11 +1849,11 @@ export function apply(ctx) {
     throw new Error(`ação inválida: ${args.acao}`)
   })
 
-  tool('arch_prompts', 'Lista prompts executáveis deixados nos arquivos (`!!texto`, `@@texto` ou `##texto`) e remove o marcador depois de cumprido.', {
+  tool('arch_marca', 'Lista as marcas de revisão (`!!texto`, `@@texto` ou `##texto`) e remove a marca depois de cumprida.', {
     acao: { type: 'string', description: 'listar (padrão) ou concluir.' },
     arquivo: { type: 'string', description: 'Na ação concluir: arquivo relativo a 02-architect.' },
     linha: { type: 'number', description: 'Na ação concluir: linha do marcador.' },
-    texto: { type: 'string', description: 'Na ação concluir: trecho único do prompt, quando não houver arquivo e linha.' },
+    texto: { type: 'string', description: 'Na ação concluir: trecho único da marca, quando não houver arquivo e linha.' },
     limite: { type: 'number', description: 'Máximo de itens na listagem (padrão 50).' },
     raiz: { type: 'string', description: 'Raiz do projeto.' },
   }, async (args, exec) => {
@@ -1583,14 +1862,14 @@ export function apply(ctx) {
     if (action === 'listar') {
       const limit = Math.min(Number(args.limite) || 50, 200)
       return ok({
-        total: data.prompts.length,
-        itens: data.prompts.slice(0, limit).map((item) => ({
+        total: data.marcas.length,
+        itens: data.marcas.slice(0, limit).map((item) => ({
           arquivo: relative(data.arch, item.file),
           linha: item.line,
           marcador: item.marker,
-          prompt: item.text,
+          marca: item.text,
         })),
-        omitidos: Math.max(0, data.prompts.length - limit),
+        omitidos: Math.max(0, data.marcas.length - limit),
       })
     }
     if (action === 'concluir') {
@@ -1598,22 +1877,170 @@ export function apply(ctx) {
       if (args.arquivo) {
         const file = path.join(data.arch, clean(args.arquivo).replace(/^\.?\//, ''))
         const line = Number(args.linha) || 0
-        target = data.prompts.find((item) => item.file === file && (!line || item.line === line))
+        target = data.marcas.find((item) => item.file === file && (!line || item.line === line))
       } else if (clean(args.texto)) {
         const needle = accentless(args.texto)
-        const hits = data.prompts.filter((item) => accentless(item.text).includes(needle))
-        if (hits.length > 1) throw new Error(`texto aparece em ${hits.length} prompts; informe arquivo e linha`)
+        const hits = data.marcas.filter((item) => accentless(item.text).includes(needle))
+        if (hits.length > 1) throw new Error(`texto aparece em ${hits.length} marcas; informe arquivo e linha`)
         target = hits[0]
       }
-      if (!target) throw new Error('prompt não encontrado')
+      if (!target) throw new Error('marca não encontrada')
       const lines = linesOf(await readFile(target.file, 'utf8'))
       const index = target.line - 1
-      if (!promptMarker(lines[index] ?? '')) throw new Error('a linha não é mais um prompt')
+      if (!marcaMarker(lines[index] ?? '')) throw new Error('a linha não é mais uma marca')
       lines.splice(index, 1)
       const text = lines.join('\n').replace(/\n{3,}/g, '\n\n')
       await writeAtomic(target.file, text.endsWith('\n') ? text : `${text}\n`)
-      return ok({ concluido: target.text, arquivo: relative(data.arch, target.file), linha: target.line })
+      return ok({ cumprida: target.text, arquivo: relative(data.arch, target.file), linha: target.line })
     }
+    throw new Error(`ação inválida: ${args.acao}`)
+  })
+
+  tool('arch_revisao', 'Revisão em lote: marca cada arquivo de 02-architect/ com uma linha em branco no fim para aparecer no git status e, ao concluir, restaura as marcas sem alteração real e lista o que mudou. Use quando a pessoa disser "revisar tudo".', {
+    acao: { type: 'string', description: 'iniciar (padrão), estado ou concluir.' },
+    raiz: { type: 'string', description: 'Raiz do projeto.' },
+  }, async (args, exec) => {
+    const data = await load(rootOf(args, exec))
+    const scope = data.arch
+    const action = accentless(args.acao || 'iniciar')
+    const state = await loadReview(scope)
+
+    if (action === 'iniciar') {
+      if (state) {
+        return ok({
+          jaIniciada: true,
+          total: state.files.length,
+          arquivos: state.files.slice(0, 60).map((entry) => entry.path),
+          omitidos: Math.max(0, state.files.length - 60),
+        })
+      }
+      const files = []
+      await walk(scope, files)
+      const entries = []
+      for (const file of files) {
+        const before = await readFile(file, 'utf8')
+        const marked = markText(before)
+        await writeAtomic(file, marked)
+        entries.push({
+          path: relative(scope, file),
+          hash: hashOf(before),
+          added: marked.length - before.length,
+          trailing: trailingNewlines(before),
+        })
+      }
+      await saveReview(scope, { root: scope, at: Date.now(), files: entries })
+      return ok({
+        iniciada: true,
+        total: entries.length,
+        arquivos: entries.slice(0, 60).map((entry) => entry.path),
+        omitidos: Math.max(0, entries.length - 60),
+        proximo: 'git status --short',
+      })
+    }
+
+    if (!state) throw new Error('nenhuma revisão em andamento; rode a ação iniciar')
+
+    if (action === 'estado' || action === 'concluir') {
+      const alterados = []
+      const semAlteracao = []
+      const ausentes = []
+      const marcasRemovidas = []
+      for (const entry of state.files) {
+        const file = path.join(scope, entry.path)
+        if (!existsSync(file)) { ausentes.push(entry.path); continue }
+        const current = await readFile(file, 'utf8')
+        if (hashOf(current) === entry.hash) { semAlteracao.push(entry.path); continue }
+        const restored = current.slice(0, Math.max(0, current.length - entry.added))
+        if (hashOf(restored) === entry.hash) {
+          if (action === 'concluir') {
+            await writeAtomic(file, restored)
+            marcasRemovidas.push(entry.path)
+          }
+          semAlteracao.push(entry.path)
+          continue
+        }
+        alterados.push(entry.path)
+        if (action === 'concluir' && trailingNewlines(current) === entry.trailing + entry.added) {
+          await writeAtomic(file, restored)
+          marcasRemovidas.push(entry.path)
+        }
+      }
+      if (action === 'concluir') await clearReview(scope)
+      return ok({
+        ...(action === 'concluir' ? { concluida: true } : { emAndamento: true }),
+        total: state.files.length,
+        alterados,
+        semAlteracao,
+        ausentes,
+        ...(action === 'concluir' ? { marcasRemovidas } : {}),
+      })
+    }
+
+    throw new Error(`ação inválida: ${args.acao}`)
+  })
+
+  tool('arch_meta', 'Lê e escreve importância/prioridade dos arquivos de 02-architect/ (exceto README.md e AGENTS.md) e herda o maior valor das features citadas em **features.**.', {
+    acao: { type: 'string', description: 'listar (padrão), normalizar, herdar ou definir.' },
+    arquivo: { type: 'string', description: 'Na ação definir: arquivo relativo a 02-architect.' },
+    prioridade: { type: 'number', description: 'Na ação definir: prioridade; 0 significa sem prioridade.' },
+    importancia: { type: 'number', description: 'Na ação definir: importância; multiplica a prioridade.' },
+    raiz: { type: 'string', description: 'Raiz do projeto.' },
+  }, async (args, exec) => {
+    const data = await load(rootOf(args, exec))
+    const action = accentless(args.acao || 'listar')
+    const featureMap = gatherFeatureMap(data)
+    const baseFiles = [...data.baseTexts.entries()].filter(([file]) => {
+      const name = path.basename(file)
+      return name !== INDEX_FILE && name !== 'AGENTS.md'
+    })
+
+    if (action === 'listar') {
+      const rows = data.artifacts.map((art) => ({
+        arquivo: relative(data.arch, art.file),
+        tipo: art.tipo,
+        prioridade: art.meta?.prioridade ?? null,
+        importancia: art.meta?.importancia ?? null,
+      }))
+      for (const [file, text] of baseFiles) {
+        const meta = findMetaBlock(linesOf(text))
+        rows.push({ arquivo: relative(data.arch, file), tipo: 'base', prioridade: meta?.prioridade ?? null, importancia: meta?.importancia ?? null })
+      }
+      return ok({ total: rows.length, itens: rows })
+    }
+
+    if (action === 'normalizar' || action === 'herdar') {
+      const changed = []
+      for (const art of data.artifacts) {
+        const next = action === 'herdar' || !art.meta || art.meta.layout === 'antigo'
+          ? applyMeta(art.text, featureMap)
+          : art.text
+        if (next !== art.text) {
+          await writeAtomic(art.file, next)
+          changed.push(relative(data.arch, art.file))
+        }
+      }
+      for (const [file, text] of baseFiles) {
+        if (findMetaBlock(linesOf(text))?.layout === 'novo') continue
+        await writeAtomic(file, writeMetaBlock(text, 1, 1))
+        changed.push(relative(data.arch, file))
+      }
+      return ok({ [action === 'herdar' ? 'herdados' : 'normalizados']: changed.length, arquivos: changed })
+    }
+
+    if (action === 'definir') {
+      const rel = clean(args.arquivo).replace(/^\.?\//, '')
+      if (rel === INDEX_FILE || rel === 'AGENTS.md') throw new Error('README.md e AGENTS.md não levam bloco de prioridade')
+      const file = path.join(data.arch, rel)
+      if (!existsSync(file)) throw new Error(`arquivo não encontrado: ${rel}`)
+      const text = await readFile(file, 'utf8')
+      const meta = findMetaBlock(linesOf(text))
+      const prioridade = args.prioridade !== undefined ? Number(args.prioridade) : meta?.prioridade ?? 1
+      const importancia = args.importancia !== undefined ? Number(args.importancia) : meta?.importancia ?? 1
+      if (!(prioridade >= 0) || !(importancia >= 0)) throw new Error('prioridade e importância precisam ser números maiores ou iguais a zero')
+      await writeAtomic(file, writeMetaBlock(text, prioridade, importancia))
+      return ok({ arquivo: rel, prioridade, importancia })
+    }
+
     throw new Error(`ação inválida: ${args.acao}`)
   })
 

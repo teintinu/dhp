@@ -2,9 +2,6 @@
 
 > as cores da marca, com token, uso e contraste.
 
-**prioridade.** 1
-**importância.** 1
-
 | token | valor | uso | contraste |
 |---|---|---|---|
 | `cor-primaria` | <#RRGGBB> | <ação principal, destaque> | <texto claro ou escuro> |

@@ -24,7 +24,7 @@ Um módulo existe pela linha no `README.md`. A pasta nasce no primeiro artefato.
 
 `README.md` é o único derivado que fica versionado. Os demais arquivos são a fonte; não existe índice de artefatos em disco. O README não tem seção "como ler": só o resumo `>` e o índice.
 
-Todo arquivo começa com `# título` e tem o resumo `> o que este arquivo é` como segunda linha não vazia.
+Todo arquivo começa com `# título` e tem o resumo `> o que este arquivo é` como segunda linha não vazia. Todo artefato e o `TODO.md` têm, em seguida, o bloco `Importância`/`Prioridade`; `README.md` e `AGENTS.md` não têm. O valor do artefato é o maior entre as features que ele cita em `**features.**`, aplicado separadamente para importância e prioridade.
 
 ## `README.md`
 
@@ -116,6 +116,6 @@ Uma dependência existe quando um módulo precisa de um identificador do outro: 
 
 API ou SDK aparece no índice quando o módulo depende de algo que não é dele. Registre o que ela fornece e o que continua sendo responsabilidade do módulo. Não descreva payload, autenticação, retry ou tecnologia de chamada: isso é implementação.
 
-## Prompts executáveis
+## Marcas de revisão
 
-Linhas começando com `!!`, `@@` ou `##` sem espaço são pedidos, não documentação. `arch_prompts` lista, `arch_prompts` com `acao: concluir` remove depois de cumprido. `##` com espaço é título.
+Linhas começando com `!!`, `@@` ou `##` sem espaço são marcas de revisão, não documentação. `arch_marca` lista; `arch_marca` com `acao: concluir` remove depois de cumprida. `##` com espaço é título.
