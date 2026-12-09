@@ -333,8 +333,8 @@ test('req_feature_move leva card, mapa e converte para arquivo próprio', async 
     assert.doesNotMatch(source, /## `a`/)
     assert.doesNotMatch(source, /\| `a` \|/)
     const dest = await repo.read('features/carros/a.md')
-    assert.match(dest, /# `a`/)
-    assert.match(dest, /## história\n\na\./)
+    assert.match(dest, /## `a`/)
+    assert.match(dest, /\*\*história\.\*\* a\./)
     assert.match(dest, /## Mapa da família/)
     assert.match(dest, /\| `a` \| maria \| `offline` \| — \|/)
   } finally {

@@ -182,6 +182,14 @@ async function load(root, force = false) {
 
 function invalidate(root) { caches.delete(root) }
 
+/** Campos realmente presentes no intervalo do card, aceitando **campo.** e ##/### campo. */
+function cardFieldSet(data, block) {
+  const lines = splitText(data.texts.get(block.file) ?? '').lines
+  const end = cardContentEnd(block, lines)
+  const cardLines = lines.slice(block.start - 1, end)
+  return new Set(scanCardSections(cardLines, block.level >= 2).map(section => section.key))
+}
+
 function validate(data) {
   const errors = []
   const warnings = []
@@ -191,8 +199,10 @@ function validate(data) {
     if (seen.has(b.id) && seen.get(b.id) !== b.file) errors.push(`${relative(data.root, b.file)}:${b.start}: identificador duplicado \`${b.id}\` (já em ${relative(data.root, seen.get(b.id))})`)
     else seen.set(b.id, b.file)
     if (b.type === 'feature' && b.level === 2) {
-      if (!b.body.includes('**história.**')) warnings.push(`${relative(data.root, b.file)}:${b.start}: card \`${b.id}\` sem **história.**`)
-      if (!b.body.includes('**sai.**')) warnings.push(`${relative(data.root, b.file)}:${b.start}: card \`${b.id}\` sem **sai.**`)
+      const fields = cardFieldSet(data, b)
+      for (const [key, label] of [['historia', 'história'], ['sai', 'sai'], ['quem usa', 'quem usa']]) {
+        if (!fields.has(key)) warnings.push(`${relative(data.root, b.file)}:${b.start}: card \`${b.id}\` sem ${label}`)
+      }
     }
     if (b.type === 'feature' && b.level === 1) {
       if (isIntegrationBlock(b)) {
@@ -218,8 +228,9 @@ function validate(data) {
           else if (!/linguagens/i.test(sdk)) errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` com SDK sem linguagens suportadas`)
         }
       } else {
-        for (const section of ['## história', '## quem usa', '## entra', '## sai']) {
-          if (!b.body.includes(section)) warnings.push(`${relative(data.root, b.file)}:${b.start}: card \`${b.id}\` sem ${section.slice(3)}`)
+        const fields = cardFieldSet(data, b)
+        for (const [key, label] of [['historia', 'história'], ['quem usa', 'quem usa'], ['entra', 'entra'], ['sai', 'sai']]) {
+          if (!fields.has(key)) warnings.push(`${relative(data.root, b.file)}:${b.start}: card \`${b.id}\` sem ${label}`)
         }
       }
     }
@@ -870,7 +881,10 @@ function normKey(text) {
 }
 
 function fieldMeta(campo) {
-  const key = normKey(campo)
+  const normalized = clean(campo)
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[_-]+/g, ' ')
+  const key = normKey(normalized)
   return FIELD_META[key] ?? FIELD_META[key.replace(/\s+/g, '-')] ?? null
 }
 
@@ -958,7 +972,8 @@ function fieldValueLines(campo, valor) {
   return valueToLines(valor)
 }
 
-function fieldStyle(block, meta, sections = []) {
+function fieldStyle(block, meta, sections = [], multiCard = false) {
+  if (multiCard) return 'bold'
   if (meta.structured) return 'heading'
   const narrative = sections.filter(section => !SECTION_KEYS.get(section.key)?.structured)
   if (narrative.length) {
@@ -1012,6 +1027,8 @@ function scanCardSections(lines, stopAtMap = true) {
       while (end < lines.length && lines[end].trim() !== '' && !starts.has(end) && !/^#{1,6}\s/.test(lines[end])) end++
     } else {
       while (end < lines.length) {
+        if (starts.has(end)) break
+        if (isMapHeading(lines[end])) break
         const next = /^(#{1,6})\s+/.exec(lines[end])
         if (next && next[1].length <= level) break
         end++
@@ -1028,8 +1045,8 @@ function orderFor(block) {
 
 function findSection(sections, key) { return sections.find(s => s.key === key) ?? null }
 
-function renderNewSection(block, meta, valueLines, sections = []) {
-  const style = fieldStyle(block, meta, sections)
+function renderNewSection(block, meta, valueLines, sections = [], multiCard = false) {
+  const style = fieldStyle(block, meta, sections, multiCard)
   if (style === 'bold') {
     const first = valueLines.length ? ` ${valueLines[0]}` : ''
     return [`**${meta.label}.**${first}`, ...valueLines.slice(1)]
@@ -1037,7 +1054,7 @@ function renderNewSection(block, meta, valueLines, sections = []) {
   return [`## ${meta.label}`, '', ...valueLines]
 }
 
-function insertSectionOrdered(lines, block, meta, valueLines, sections) {
+function insertSectionOrdered(lines, block, meta, valueLines, sections, multiCard = false) {
   const order = orderFor(block)
   const rank = order.indexOf(meta.key)
   let at = null
@@ -1056,7 +1073,7 @@ function insertSectionOrdered(lines, block, meta, valueLines, sections) {
       while (at > 1 && lines[at - 1].trim() === '') at--
     }
   }
-  const rendered = renderNewSection(block, meta, valueLines, sections)
+  const rendered = renderNewSection(block, meta, valueLines, sections, multiCard)
   const before = lines.slice(0, at)
   while (before.length > 1 && before[before.length - 1].trim() === '') before.pop()
   const after = lines.slice(at)
@@ -1237,18 +1254,18 @@ function insertTableRow(text, rowText) {
 
 /* ----------------------------- prosa fora do card ---------------------- */
 
-function locateSection(lines, ancora, file) {
+function locateSection(lines, ancora, file, skip = () => false) {
   const want = normKey(ancora)
   const found = []
   let fence = false
   for (let i = 0; i < lines.length; i++) {
     if (/^\s*```/.test(lines[i])) { fence = !fence; continue }
-    if (fence) continue
+    if (fence || skip(i)) continue
     const m = /^(#{1,6})\s+(.+?)\s*$/.exec(lines[i])
     if (m && normKey(m[2]) === want) found.push({ start: i, level: m[1].length, title: m[2].trim() })
   }
   if (found.length === 0) {
-    const headings = lines.map((line, i) => ({ line, i })).filter(({ line }) => /^#{1,6}\s+/.test(line)).slice(0, 8)
+    const headings = lines.map((line, i) => ({ line, i })).filter(({ line, i }) => !skip(i) && /^#{1,6}\s+/.test(line)).slice(0, 8)
     const hint = headings.length ? ` Seções disponíveis: ${headings.map(({ line, i }) => `${i + 1}: ${line.trim()}`).join('; ')}.` : ''
     throw new Error(`${file}: âncora de seção não encontrada: "${ancora}". Confira o título ou passe a âncora exata.${hint}`)
   }
@@ -1359,6 +1376,25 @@ async function moveFeatureCard(root, args, data) {
   assertId(id)
   const origin = args.origem || args.arquivo
   let source = data.blocks.find(b => b.id === id && (!origin || relOf(root, b.file) === normalizeRel(root, origin)))
+  if (!source && args.destino) {
+    const direct = normalizeRel(root, String(args.destino).trim())
+    let full = path.resolve(root, direct)
+    if (!direct.endsWith('.md') && existsSync(full)) full = path.join(full, `${id}.md`)
+    const already = data.blocks.find(b => b.id === id && b.file === full)
+    if (already) {
+      const base = {
+        acao: 'ja_esta_no_destino',
+        id,
+        arquivo: relOf(root, full),
+        de: relOf(root, full),
+        para: relOf(root, full),
+        avisos: [],
+        diffs: [],
+      }
+      if (args.dry_run) return { ...base, dry_run: true }
+      return await withValidation(root, base)
+    }
+  }
   if (!source) throw new Error(`${origin ? normalizeRel(root, origin) : 'repositório'}: card \`${id}\` não encontrado. Confira o identificador${origin ? ' e o arquivo de origem' : ''}.`)
   if (source.type !== 'feature') throw new Error(`${relOf(root, source.file)}:${source.start}: \`${id}\` é ${source.type}, não feature. Use a ferramenta do tipo certo.`)
 
@@ -1380,11 +1416,23 @@ async function moveFeatureCard(root, args, data) {
     const other = data.blocks.find(b => b.id === id && b.file !== destFile)
     if (other) source = other
   }
+  if (destFile === source.file) {
+    const base = {
+      acao: 'ja_esta_no_destino',
+      id,
+      arquivo: relOf(root, destFile),
+      de: relOf(root, source.file),
+      para: relOf(root, destFile),
+      avisos: [],
+      diffs: [],
+    }
+    if (args.dry_run) return { ...base, dry_run: true }
+    return await withValidation(root, base)
+  }
   const destBlocks = data.blocks.filter(b => b.file === destFile && b.id === id)
   if (destBlocks.length) {
     throw new Error(`${relOf(root, destFile)}:${destBlocks[0].start}: identificador \`${id}\` já existe no destino. Corrija o identificador antes de mover ou escolha outro arquivo.`)
   }
-  if (destFile === source.file) throw new Error(`${relOf(root, destFile)}: o card \`${id}\` já está neste arquivo. Informe outro destino.`)
   if (path.dirname(destFile) !== path.dirname(source.file)) {
     throw new Error(`${relOf(root, destFile)}: destino fora da família de \`${id}\` (${relOf(root, path.dirname(source.file))}/). Mova apenas entre arquivos da mesma família.`)
   }
@@ -1407,7 +1455,6 @@ async function moveFeatureCard(root, args, data) {
   // linha do mapa sai do arquivo de origem
   const sourceRows = mapRows(data).filter(row => row.file === source.file && row.feature === id)
   const sourceRow = sourceRows[0] ?? null
-  const sourceRowText = sourceRow ? sourceSplit.lines[sourceRow.line - 1] : null
   const sourceRowValues = sourceRow ? rowValues(sourceRow, parseMap(sourceText).columns) : null
   const removeLines = new Set()
   for (let i = source.start - 1; i < sourceCardEnd; i++) removeLines.add(i)
@@ -1420,7 +1467,8 @@ async function moveFeatureCard(root, args, data) {
   while (newSourceLines.length && newSourceLines[newSourceLines.length - 1].trim() === '') newSourceLines.pop()
 
   // card no destino, com nível e links ajustados
-  const targetLevel = path.basename(destFile) === `${id}.md` ? 1 : 2
+  const destCards = data.blocks.filter(block => block.file === destFile)
+  const targetLevel = destCards.length ? destCards[0].level : source.level
   const moved = convertCardForDestination(rebaseLinks(cardLines, source.file, destFile), id, targetLevel)
   const destMap = locateMap(destSplit.lines)
   let at = destMap ? destMap.start : destSplit.lines.length
@@ -1449,28 +1497,39 @@ async function moveFeatureCard(root, args, data) {
     if (source && source !== '—') return source
     return previousValues?.[name] ?? '—'
   }
-  const rowForDest = (() => {
-    const destMapInfo = parseMap(nextDestText)
-    if (destMapInfo.range) {
-      const cells = destMapInfo.columns.map(name => {
+
+  let rowForDest = null
+  if (sourceRow) {
+    const destMapNow = parseMap(nextDestText)
+    if (destMapNow.range) {
+      rowForDest = joinTableRow(destMapNow.columns.map(name => {
         if (name === 'feature') return `\`${id}\``
         if (['depende', 'flags', 'quem', 'fontes'].includes(name)) return combineCell(name)
         return '—'
-      })
-      return joinTableRow(cells)
+      }))
+      nextDestText = insertTableRow(nextDestText, rowForDest)
+    } else {
+      // Sem mapa no destino: preserva o cabeçalho e as colunas do mapa de origem.
+      const sourceMapInfo = parseMap(sourceText)
+      if (sourceMapInfo.range && sourceMapInfo.headerLine >= 0) {
+        const header = sourceSplit.lines[sourceMapInfo.headerLine]
+        const separator = sourceSplit.lines[sourceMapInfo.headerLine + 1] ?? joinTableRow(sourceMapInfo.columns.map(() => '---'))
+        const cells = sourceMapInfo.columns.map((name, index) => {
+          if (name === 'feature') return `\`${id}\``
+          const value = sourceRowValues?.[name]
+          if (value !== undefined && value !== null) return value
+          return sourceRow.cells[index] ?? '—'
+        })
+        rowForDest = joinTableRow(cells)
+        nextDestText = `${nextDestText.trimEnd()}\n\n## Mapa da família\n\n${header}\n${separator}\n${rowForDest}\n`
+      }
     }
-    const cells = MAP_DEFAULT_COLUMNS.map(name => {
-      if (name === 'feature') return `\`${id}\``
-      return combineCell(name)
-    })
-    return joinTableRow(cells)
-  })()
-  nextDestText = insertTableRow(nextDestText, rowForDest)
+  }
 
   const newSourceText = joinText(newSourceLines, sourceSplit.eol)
   const warnings = []
-  if (!sourceRowText) warnings.push(`${relOf(root, source.file)}: card \`${id}\` sem linha no mapa de origem. O mapa do destino recebeu a linha; confira os dois mapas.`)
-  if (sourceRows.length > 1) warnings.push(`${relOf(root, source.file)}: ${sourceRows.length} linhas de mapa para \`${id}\`; todas foram movidas para uma única linha no destino.`)
+  if (!sourceRow) warnings.push(`${relOf(root, source.file)}:${source.start}: linha de origem não existia para \`${id}\`; nenhuma linha foi criada no mapa do destino.`)
+  else if (sourceRows.length > 1) warnings.push(`${relOf(root, source.file)}: ${sourceRows.length} linhas de mapa para \`${id}\`; todas foram movidas para uma única linha no destino.`)
 
   if (args.dry_run) {
     return {
@@ -1518,7 +1577,7 @@ async function moveFeatureCard(root, args, data) {
 /* ----------------------------- lote de vínculos ------------------------- */
 
 /** Funde o conteúdo do card de origem no card canônico, sem perder seções únicas. */
-function mergeCardContent(dstCard, srcCard, source, target, destino) {
+function mergeCardContent(dstCard, srcCard, source, target, destino, multiCard = false) {
   const dstLines = [...dstCard]
   const dstLevel = /^(#{1,2})\s+/.exec(dstLines[0] ?? '')?.[1]?.length ?? target.level
   const srcMap = locateMap(srcCard)
@@ -1604,7 +1663,7 @@ function mergeCardContent(dstCard, srcCard, source, target, destino) {
     const sections = scanCardSections(dstLines, false)
     const existing = findSection(sections, section.key)
     if (!existing) {
-      if (meta) insertSectionOrdered(dstLines, pseudo, meta, content, sections)
+      if (meta) insertSectionOrdered(dstLines, pseudo, meta, content, sections, multiCard)
       else {
         const map = locateMap(dstLines)
         const at = map ? map.start : dstLines.length
@@ -2030,7 +2089,7 @@ export function apply(ctx, config) {
 
   tool('req_feature_update', 'Atualiza um campo de um card existente, inclusive integração. Cria a seção quando ela falta, na ordem canônica, aceitando **campo.** e ## campo/### campo. Com dry_run devolve o diff sem gravar.', {
     id: { type: 'string', required: true, description: 'Identificador.' },
-    campo: { type: 'string', required: true, description: 'historia, quem, entra, sai, variações, bordas, depende, fora de escopo, descricao, url, pricing, licenciamento, sdk, linguagens, relacionadas ou variacoes.' },
+    campo: { type: 'string', required: true, description: 'historia, quem usa, entra, sai, variações, bordas, depende, fora de escopo, descricao, url, pricing, licenciamento, sdk, linguagens, relacionadas ou variacoes.' },
     valor: { type: 'string', required: true, description: 'Novo texto; seções aceitam markdown e quebras de linha.' },
     dry_run: { type: 'boolean', description: 'Devolve o diff sem gravar.' },
     raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
@@ -2039,10 +2098,11 @@ export function apply(ctx, config) {
     const data = await load(root, true)
     const b = findBlock(data, args.id)
     const meta = fieldMeta(args.campo)
-    if (!meta) throw new Error(`${relOf(root, b.file)}:${b.start}: campo inválido "${args.campo}". Use historia, quem, entra, sai, variações, bordas, depende, fora de escopo, descricao, url, pricing, licenciamento, sdk, linguagens, relacionadas ou variacoes.`)
+    if (!meta) throw new Error(`${relOf(root, b.file)}:${b.start}: campo inválido "${args.campo}". Use historia, quem usa, entra, sai, variações, bordas, depende, fora de escopo, descricao, url, pricing, licenciamento, sdk, linguagens, relacionadas ou variacoes.`)
     const split = splitText(await readFile(b.file, 'utf8'))
     const contentEnd = cardContentEnd(b, split.lines)
     const blockLines = split.lines.slice(b.start - 1, contentEnd)
+    const multiCard = data.blocks.filter(other => other.file === b.file).length > 1
     const sections = scanCardSections(blockLines, b.level >= 2)
     const existing = findSection(sections, meta.key)
     const valueLines = fieldValueLines(args.campo, args.valor)
@@ -2050,7 +2110,7 @@ export function apply(ctx, config) {
     if (existing) {
       applySectionValue(blockLines, existing, valueLines)
     } else {
-      insertSectionOrdered(blockLines, b, meta, valueLines, sections)
+      insertSectionOrdered(blockLines, b, meta, valueLines, sections, multiCard)
       acao = 'criada'
     }
     const newLines = [...split.lines.slice(0, b.start - 1), ...blockLines, ...split.lines.slice(contentEnd)]
@@ -2287,7 +2347,11 @@ export function apply(ctx, config) {
     const data = await load(root, true)
     const split = splitText(await readFile(file, 'utf8'))
     const originalLines = split.lines.slice()
-    const section = locateSection(split.lines, args.ancora, rel)
+    const cardRanges = data.blocks
+      .filter(block => block.file === file)
+      .map(block => [block.start - 1, cardContentEnd(block, split.lines)])
+    const insideCard = (line) => cardRanges.some(([start, end]) => line >= start && line < end)
+    const section = locateSection(split.lines, args.ancora, rel, insideCard)
     if (normKey(section.title) === 'mapa da familia') {
       throw new Error(`${rel}:${section.start + 1}: o mapa da família não é prosa. Use req_map_row para editar linhas do mapa.`)
     }
@@ -2352,6 +2416,108 @@ export function apply(ctx, config) {
     if (args.dry_run === true) return ok(result)
     if (diff.totalMudancas > 0) {
       await writeAtomic(file, joinText(newLines, split.eol))
+      return ok(await withValidation(root, result))
+    }
+    return ok(await withValidation(root, result))
+  })
+
+  tool('req_card_edit', 'Edita um bloco dentro de card identificado pelo id: replace de trecho exato, delete de bloco ou append ao fim de uma seção. Aceita id + trecho exato ou id + intervalo de linhas; recusa atravessar a fronteira do card.', {
+    id: { type: 'string', required: true, description: 'Identificador do card.' },
+    operacao: { type: 'string', required: true, description: 'replace, delete ou append.' },
+    antigo: { type: 'string', description: 'No replace/delete por trecho: texto exato, deve casar uma única vez dentro do card.' },
+    novo: { type: 'string', description: 'Texto novo no replace/append.' },
+    secao: { type: 'string', description: 'No append: campo do card onde acrescentar (ex.: entra, sai, bordas).' },
+    linhaInicio: { type: 'number', description: 'Alternativa ao trecho: primeira linha do bloco (1-based).' },
+    linhaFim: { type: 'number', description: 'Alternativa ao trecho: última linha do bloco (1-based, inclusive).' },
+    dry_run: { type: 'boolean', description: 'Devolve o diff sem gravar.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
+  }, async (args, exec) => {
+    const root = rootOf(args, exec)
+    const op = normKey(args.operacao)
+    if (!['replace', 'delete', 'append'].includes(op)) throw new Error(`operação inválida: ${args.operacao}. Use replace, delete ou append.`)
+    const data = await load(root, true)
+    const b = findBlock(data, args.id)
+    const rel = relOf(root, b.file)
+    const split = splitText(await readFile(b.file, 'utf8'))
+    const cardStart = b.start - 1
+    const cardEnd = cardContentEnd(b, split.lines)
+    const cardLines = split.lines.slice(cardStart, cardEnd)
+    const cardText = cardLines.join('\n')
+    const offsets = []
+    let offset = 0
+    for (const line of split.lines) { offsets.push(offset); offset += line.length + 1 }
+    let newLines = null
+    let linhas = null
+
+    if (op === 'replace' || op === 'delete') {
+      const antigo = String(args.antigo ?? '')
+      if (antigo !== '') {
+        const occurrences = occurrencesOf(cardText, antigo)
+        const lineOf = (at) => cardStart + cardText.slice(0, at).split('\n').length
+        if (occurrences.length !== 1) {
+          if (occurrences.length === 0) {
+            throw new Error(`${rel}:${b.start}: trecho não encontrado no card \`${args.id}\` (linhas ${b.start}–${cardEnd}). Confira espaços e quebras de linha; o ${op} exige casamento exato.`)
+          }
+          const locs = occurrences.slice(0, 20).map(at => `${rel}:${lineOf(at)}`)
+          throw new Error(`${rel}: trecho ambíguo dentro do card \`${args.id}\`: ${occurrences.length} ocorrências em ${locs.join(', ')}. Use um trecho único ou informe linhaInicio/linhaFim.`)
+        }
+        const absolute = offsets[cardStart] + occurrences[0]
+        const full = split.lines.join('\n')
+        const replacement = op === 'delete' ? '' : String(args.novo ?? '')
+        newLines = (full.slice(0, absolute) + replacement + full.slice(absolute + antigo.length)).split('\n')
+        linhas = [lineOf(occurrences[0]), lineOf(occurrences[0]) + antigo.split('\n').length - 1]
+      } else if (args.linhaInicio !== undefined && args.linhaFim !== undefined) {
+        const start = Number(args.linhaInicio)
+        const end = Number(args.linhaFim)
+        if (!Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end < start) {
+          throw new Error(`${rel}:${b.start}: intervalo inválido (${args.linhaInicio}–${args.linhaFim}). Use linhas inteiras, com início ≥ 1 e fim ≥ início.`)
+        }
+        if (start < b.start || end > cardEnd) {
+          throw new Error(`${rel}:${start}: o intervalo ${start}–${end} atravessa a fronteira do card \`${args.id}\` (linhas ${b.start}–${cardEnd}). Ajuste o intervalo para dentro do card.`)
+        }
+        const replacement = op === 'delete' ? '' : String(args.novo ?? '')
+        const replacementLines = replacement === '' ? [] : replacement.split('\n')
+        newLines = [...split.lines.slice(0, start - 1), ...replacementLines, ...split.lines.slice(end)]
+        linhas = [start, end]
+      } else {
+        throw new Error(`${rel}:${b.start}: ${op} dentro do card exige "antigo" (trecho exato) ou "linhaInicio" e "linhaFim".`)
+      }
+    } else {
+      if (!args.secao) throw new Error(`${rel}:${b.start}: append dentro do card exige "secao" (ex.: entra, sai, bordas).`)
+      const sections = scanCardSections(cardLines, b.level >= 2)
+      const meta = fieldMeta(args.secao)
+      const key = meta?.key ?? normKey(args.secao)
+      const section = findSection(sections, key)
+      if (!section) {
+        const available = sections.map(item => item.key).join(', ') || 'nenhuma seção reconhecida'
+        throw new Error(`${rel}:${b.start}: seção "${args.secao}" não encontrada no card \`${args.id}\`. Seções disponíveis: ${available}.`)
+      }
+      const content = valueToLines(args.novo ?? '')
+      if (content.length === 0) throw new Error(`${rel}:${b.start}: append exige "novo" com texto.`)
+      const absoluteStart = cardStart + section.start
+      const absoluteEnd = cardStart + section.end
+      let at = absoluteEnd
+      while (at > absoluteStart + 1 && split.lines[at - 1].trim() === '') at--
+      const insert = []
+      if (at > absoluteStart + 1 && split.lines[at - 1].trim() !== '') insert.push('')
+      insert.push(...content, '')
+      newLines = [...split.lines.slice(0, at), ...insert, ...split.lines.slice(at)]
+      linhas = [at + 1, at + insert.length]
+    }
+
+    const diff = computeDiff(split.lines, newLines)
+    assertDiffInside(diff, cardStart, cardEnd, rel)
+    const result = {
+      acao: op === 'replace' ? 'substituido' : op === 'delete' ? 'removido' : 'acrescentado',
+      id: args.id,
+      arquivo: rel,
+      linhas,
+      dry_run: args.dry_run === true,
+      diff,
+    }
+    if (args.dry_run === true) return ok(result)
+    if (diff.totalMudancas > 0) {
+      await writeAtomic(b.file, joinText(newLines, split.eol))
       return ok(await withValidation(root, result))
     }
     return ok(await withValidation(root, result))
@@ -2794,7 +2960,7 @@ export function apply(ctx, config) {
     const replaceRefs = (line) => line.split(`\`${origem}\``).join(`\`${destino}\``)
     const srcCard = srcLinesOriginal.slice(source.start - 1, srcEnd).map(replaceRefs)
     const dstCard = dstLinesOriginal.slice(target.start - 1, dstEnd).map(replaceRefs)
-    const mergedCard = mergeCardContent(dstCard, srcCard, source, target, destino)
+    const mergedCard = mergeCardContent(dstCard, srcCard, source, target, destino, data.blocks.filter(other => other.file === target.file).length > 1)
     const warnings = []
 
     // referências textuais em todos os arquivos

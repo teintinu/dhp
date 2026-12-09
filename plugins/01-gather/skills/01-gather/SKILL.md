@@ -134,6 +134,7 @@ Use as ferramentas `req_*` para corrigir o levantamento sem reescrever arquivo i
 - `req_feature_update` cria a seção que falta, na ordem canônica; aceita `**campo.**` e `## campo`/`### campo`.
 - `req_map_row` edita o `## Mapa da família` por linha: `set`, `add`, `remove` e `move`.
 - `req_doc_edit` edita prosa fora de card, por âncora de seção, com `replace`, `append` ou `delete`.
+- `req_card_edit` edita um bloco dentro do card por id + trecho exato ou intervalo de linhas, com `replace`, `delete` ou `append`.
 - `req_feature_move` move o card entre arquivos da mesma família, levando a linha do mapa.
 - `req_case_link` resolve vários vínculos em uma chamada e devolve o resultado por item.
 - `req_archive` aposenta a feature mantendo o histórico; `req_delete` remove documento com confirmação e backup.
