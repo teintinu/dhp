@@ -9,8 +9,8 @@
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: gather
-        name: 01-gather
-        description: Fase 01-gather: índice do repositório, validação, revisão geral e ferramentas de requisitos.
+        name: '01-gather'
+        description: 'Fase 01-gather: índice do repositório, validação, revisão geral e ferramentas de requisitos.'
         order: 1
         plugins:
           - id: persona
