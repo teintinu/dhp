@@ -43,7 +43,7 @@ const STOP = new Set('a o as os um uma uns umas de do da dos das em no na nos na
 
 const PRODUCT_FILES = new Set(['produto.md', 'glossary.md'])
 const CONTENT_LAYERS = /^(product|criteria|rules|features|domain)\//
-const HISTORY_RE = /\b(antes era|antigamente|mudou de|mudamos|nesta versão|na versão anterior|versão anterior|changelog|histórico de versões|historico de versoes|atualizado em|vers(?:ão|ao)\s+\d+(?:\.\d+)*|v\d+(?:\.\d+)+)\b/i
+const HISTORY_RE = /\b(antes era|antigamente|mudamos|nesta versão|na versão anterior|versão anterior|changelog|histórico de versões|historico de versoes|atualizado em|vers(?:ão|ao)\s+\d+(?:\.\d+)*|v\d+(?:\.\d+)+)\b/i
 const PHASE_RE = /\b(fase|etapa)\s+\d+\b|\b(marco|gate)\s+[MG]\d+\b|\bT\+\d+\b|\bsemana\s+\d+\b|\bsprint\s+\d+\b|\bMVP\b/i
 const METRIC_RE = /\b(NPS|MAU|D30|OKR)\b/
 const NAV_RE = /\[(Anterior|Próximo|Proximo|Voltar|Avançar|Avancar)\]\(/
