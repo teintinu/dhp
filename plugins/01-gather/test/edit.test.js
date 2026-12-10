@@ -373,7 +373,7 @@ test('req_delete recusa referência e faz backup quando liberado', async () => {
     const result = await repo.call('req_delete', { arquivo: 'product/livre.md', confirmar: true })
     assert.equal(result.acao, 'removido')
     assert.equal(await repo.exists('product/livre.md'), false)
-    assert.match(result.backup, /tmp\/01-gather\/backup\//)
+    assert.match(result.backup, /tmp\/.req-backup\//)
     assert.equal(await repo.exists(result.backup), true)
   } finally {
     await repo.cleanup()

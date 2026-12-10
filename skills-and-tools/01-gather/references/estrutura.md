@@ -88,7 +88,11 @@ Estado operacional ignorado pelo git:
 - `baseline.json` — cobertura para `req_validate {portao:true}`
 - `tmp-revisao.txt` — revisão de identificadores
 - `MAP.md` — mapa derivado opcional
-- `backup/` — backups de exclusão/mescla
+
+## `tmp/.req-backup/`
+
+Backups de exclusão e mescla, um diretório por operação. Também ignorado pelo git.
+
 
 ## Git
 

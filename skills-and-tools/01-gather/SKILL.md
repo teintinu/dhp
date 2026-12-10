@@ -180,7 +180,7 @@ Toda escrita é atômica, aceita `dry_run` e devolve diff. Um arquivo por vez, s
 - `req_feature_update_lote` — vários cards, um diff por arquivo.
 - `req_map_row` — **exceção explícita** apenas em `tmp/01-gather/MAP.md`; o mapa normal é `req_mapa`.
 - `req_mapa` — calcula o mapa em memória; `gravar` escreve só `tmp/01-gather/MAP.md`.
-- `req_archive`, `req_delete`, `req_merge` — ciclo de vida, com backup em `tmp/01-gather/backup/`.
+- `req_archive`, `req_delete`, `req_merge` — ciclo de vida, com backup em `tmp/.req-backup/`.
 - `req_diff` — confere o workspace ou um arquivo antes de concluir.
 
 ## Rotas de leitura

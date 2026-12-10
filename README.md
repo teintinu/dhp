@@ -36,7 +36,7 @@ A skill `01-gather` também é publicada fora do DSH, com as mesmas ferramentas 
 - `https://teintinu.github.io/dhp/skills-and-tools/01-gather/manifest.json`
 - `https://teintinu.github.io/dhp/skills-and-tools/01-gather.zip`
 
-O plugin `@teintinu/dhp-01-gather` usa uma cópia gerada dessa fonte única. Não edite `plugins/01-gather/lib/engine.js` nem `plugins/01-gather/skills/`; rode o build.
+O estado operacional fica em `tmp/01-gather/`; backups de exclusão/mescla ficam em `tmp/.req-backup/`. O plugin `@teintinu/dhp-01-gather` usa uma cópia gerada dessa fonte única. Não edite `plugins/01-gather/lib/engine.js` nem `plugins/01-gather/skills/`; rode o build.
 
 ### Usar em outra LLM
 

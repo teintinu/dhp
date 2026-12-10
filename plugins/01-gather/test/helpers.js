@@ -31,7 +31,7 @@ export async function fixture(files, options = {}) {
       return JSON.parse(output)
     },
     pathOf(rel) {
-      return String(rel).startsWith('tmp/01-gather/') ? path.join(base, rel) : path.join(root, rel)
+      return String(rel).startsWith('tmp/') ? path.join(base, rel) : path.join(root, rel)
     },
     read(rel) {
       return readFile(this.pathOf(rel), 'utf8')

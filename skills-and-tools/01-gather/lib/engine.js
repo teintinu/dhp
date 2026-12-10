@@ -567,13 +567,26 @@ function stateLabel(root, file) {
   return path.relative(repoBaseOf(root), file).split(path.sep).join('/')
 }
 
+async function ensureTmpIgnore(root) {
+  const tmp = path.join(repoBaseOf(root), STATE_PARENT)
+  await mkdir(tmp, { recursive: true })
+  const ignore = path.join(tmp, '.gitignore')
+  const current = existsSync(ignore) ? await readFile(ignore, 'utf8') : ''
+  const wanted = ['01-gather/', '.req-backup/'].filter(line => !current.split('\n').includes(line))
+  if (wanted.length) await writeFile(ignore, `${current.replace(/\s*$/, '')}${current ? '\n' : ''}${wanted.join('\n')}\n`, 'utf8')
+}
+
 async function statePath(root, name) {
   const dir = stateDir(root)
   await mkdir(dir, { recursive: true })
-  // tmp/.gitignore cobre apenas tmp/01-gather/, sem esconder outros usos de tmp/.
-  const ignore = path.join(path.dirname(dir), '.gitignore')
-  if (!existsSync(ignore)) await writeFile(ignore, `${STATE_NAME}/\n`, 'utf8')
+  // tmp/.gitignore cobre o estado e os backups, sem esconder outros usos de tmp/.
+  await ensureTmpIgnore(root)
   return path.join(dir, name)
+}
+
+async function backupPath(root, name) {
+  await ensureTmpIgnore(root)
+  return path.join(repoBaseOf(root), STATE_PARENT, '.req-backup', name)
 }
 
 async function loadJsonState(root, name) {
@@ -4693,7 +4706,7 @@ export function apply(ctx, config) {
     return ok(await withValidation(root, result))
   })
 
-  tool('req_delete', 'Remove um arquivo de documento com confirmação explícita, backup em tmp/01-gather/backup/ e recusa se cenário, caso ou integração o referenciar.', {
+  tool('req_delete', 'Remove um arquivo de documento com confirmação explícita, backup em tmp/.req-backup/ e recusa se cenário, caso ou integração o referenciar.', {
     arquivo: { type: 'string', required: true, description: 'Arquivo .md relativo a 01-gather.' },
     confirmar: { type: 'boolean', required: true, description: 'Precisa ser true; confirma a remoção.' },
     dry_run: { type: 'boolean', description: 'Devolve o diff sem gravar.' },
@@ -4718,7 +4731,7 @@ export function apply(ctx, config) {
     const warnings = refs.filter(ref => !ref.critico).map(ref => `${ref.arquivo}:${ref.linha}: ${ref.tipo}${ref.id ? ` \`${ref.id}\`` : ''} referencia o arquivo por ${ref.motivo}; o link ficará quebrado após a remoção.`)
     const text = await readFile(file, 'utf8')
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-    const backup = path.join(await statePath(root, 'backup'), stamp, rel)
+    const backup = await backupPath(root, path.join(stamp, rel))
     const result = {
       acao: 'removido',
       arquivo: rel,
@@ -4899,7 +4912,7 @@ export function apply(ctx, config) {
         const before = data.texts.get(file) ?? ''
         if (next === before) continue
         if (next.trim() === '' && file === source.file) {
-          const backup = path.join(await statePath(root, 'backup'), `mescla-${Date.now()}`, relOf(root, file))
+          const backup = await backupPath(root, path.join(`mescla-${Date.now()}`, relOf(root, file)))
           await mkdir(path.dirname(backup), { recursive: true })
           await rename(file, backup)
           continue

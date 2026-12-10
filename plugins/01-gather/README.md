@@ -14,7 +14,7 @@ Fase 01-gather: preset de sessão para manter o levantamento em `01-gather/`, co
 - **peso só em feature e test-case**: inteiro ≥ 0, sem teto; a ordem dos outros tipos é derivada na leitura
 - **mapa derivado**: `req_mapa` calcula `feature | quem | flags | depende` dos cards; `fontes` não existe mais
 - **revisão incremental**: journal em `tmp/01-gather/revisao.json`, hash por arquivo, `diff` só do que mudou
-- **estado operacional** em `tmp/01-gather/` (backup, tmp-revisao, baseline e MAP), coberto por `.gitignore`
+- **estado operacional** em `tmp/01-gather/` (tmp-revisao, baseline e MAP), com backups em `tmp/.req-backup/`, coberto por `.gitignore`
 - **templates e gramática** no skill e em `req_ajuda`, não em README de pasta
 
 ## Comandos
