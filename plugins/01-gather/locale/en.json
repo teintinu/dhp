@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "01-gather",
-    "description": "Phase 01-gather: an in-memory index, grammar validation, and tools that edit cards, scenarios, cases, and family maps under 01-gather/ without spending tokens. Adds batched whole-repository review with coverage diagnostics and finding registration, plus discreet blocker and TODO counters that open the first item in the right panel."
+    "description": "Phase 01-gather: in-memory indexing and validation by type (feature, criterion, rule, journey, scenario, test-case, persona, entity, term, integration), incremental hash-based review in tmp/01-gather/revisao.json, derived family maps, and blocker/TODO counters."
   }
 }

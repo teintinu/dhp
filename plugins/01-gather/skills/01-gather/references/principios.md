@@ -31,8 +31,9 @@ Um comportamento vive em um lugar:
 - comportamento → card de feature
 - verificação → caso de teste
 - história concreta → cenário
-- regra de negócio → `product/`
-- vocabulário → `domain/`
+- regra de negócio → `rules/`
+- critério de decisão → `criteria/`
+- vocabulário → `product/glossary.md`
 
 Duplicar critério em três arquivos garante que um ficará errado.
 
@@ -60,7 +61,7 @@ Perguntas que revelam complexidade:
 
 O identificador da feature é o nome canônico. Ele aparece em cenário, caso, teste, backlog e conversa.
 
-- minúsculo, sem acento, hífen
+- minúsculo, sem acento, hífen; ids de card em português
 - sem número artificial
 - único no repositório inteiro, inclusive entre tipos
 - nunca renomeado; se mudar de ideia, cria outro e aposenta o antigo
@@ -71,8 +72,8 @@ Documento legado é fila de entrada. Cada linha tem destino:
 
 - requisito → feature
 - critério → caso
-- regra → `product/`
-- vocabulário → `domain/`
+- regra → `rules/`
+- vocabulário → `product/glossary.md`
 
 Só se apaga depois de conferir que nada ficou órfão.
 

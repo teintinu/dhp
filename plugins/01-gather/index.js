@@ -5,7 +5,6 @@
  */
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { tmpdir } from 'node:os'
 import { readFile, writeFile, readdir, mkdir, rename, stat, unlink } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
@@ -18,6 +17,15 @@ const GATHER_DIR = '01-gather'
 const ID_HEAD = /^(#{1,2})\s+`([^`]+)`/
 const VALID_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const INTEGRATION_PREFIX = 'integracao-'
+const STATE_PARENT = 'tmp'
+const STATE_NAME = '01-gather'
+const STATE_REL = `${STATE_PARENT}/${STATE_NAME}`
+const REVIEW_STATE_FILE = 'revisao.json'
+const BASELINE_FILE = 'baseline.json'
+const MAP_FILE = 'MAP.md'
+const GENERATED_AGENTS_MARK = '<!-- gerado por req_ajuda; não edite à mão -->'
+const WEIGHTED_TYPES = new Set(['feature', 'test-case'])
+const ALL_TYPES = ['feature', 'criterion', 'rule', 'journey', 'scenario', 'test-case', 'persona', 'entity', 'term', 'integration']
 const LINK_RE = /\]\(([^)\s]+)\)/g
 const QUESTION_RE = /^- `([a-z0-9][a-z0-9-]*)`\s*—\s*(.+?)\s*impacto:\s*(alto|médio|baixo)\.?\s*$/
 const TTL = 400
@@ -61,17 +69,26 @@ async function walk(dir, out) {
 }
 
 function typeOf(file) {
-  if (file.includes(`${path.sep}domain${path.sep}cenarios${path.sep}`)) return 'cenario'
-  if (file.includes(`${path.sep}domain${path.sep}test-cases${path.sep}`)) return 'caso'
-  if (file.includes(`${path.sep}features${path.sep}`)) return 'feature'
-  return 'outro'
+  const rel = String(file).split(path.sep).join('/')
+  if (rel.includes('/product/glossary.md') || rel.includes('/product/terms/') || rel.includes('/product/metaphors.md')) return 'term'
+  if (rel.includes('/criteria/') || rel.includes('/features/criterios/')) return 'criterion'
+  if (rel.includes('/rules/')) return 'rule'
+  if (rel.includes('/domain/journeys/')) return 'journey'
+  if (rel.includes('/domain/scenarios/') || rel.includes('/domain/cenarios/')) return 'scenario'
+  if (rel.includes('/domain/test-cases/')) return 'test-case'
+  if (rel.includes('/domain/personas/')) return 'persona'
+  if (rel.includes('/domain/entities/') || rel.includes('/domain/places/') || rel.includes('/domain/lugares/') || rel.includes('/domain/events/') || rel.includes('/domain/eventos/')) return 'entity'
+  if (rel.includes('/features/integrations/') || rel.includes('/features/integracoes/')) return 'integration'
+  if (rel.includes('/features/')) return 'feature'
+  return 'other'
 }
 
 function isIntegrationBlock(block) {
-  if (block.type !== 'feature') return false
-  const rel = block.file.split(path.sep).join('/')
-  return block.id.startsWith(INTEGRATION_PREFIX) || rel.includes('/features/integracoes/')
+  if (block.type !== 'integration' && block.type !== 'feature') return false
+  return block.type === 'integration' || block.id.startsWith(INTEGRATION_PREFIX)
 }
+
+function isWeighted(block) { return WEIGHTED_TYPES.has(block.type) }
 
 /** Texto de uma seção `##`, sem o título e sem as seções seguintes. */
 function sectionText(body, heading) {
@@ -160,14 +177,13 @@ function fieldLine(body, label) {
 
 /** Melhor esforço para a descrição de uma linha a partir do próprio card. */
 /** Regrava descrição e prioridade do card, mantendo o corpo. */
-const PRIORITY_TIPOS = new Set(['feature', 'test-case', 'cenario', 'outro'])
+const PRIORITY_TIPOS = new Set(['feature', 'test-case', 'criterion', 'rule', 'journey', 'scenario', 'persona', 'entity', 'term', 'integration'])
 
-function priorityType(block) {
-  return block.type === 'caso' ? 'test-case' : block.type
-}
+function priorityType(block) { return block.type }
 
 function normalizePriorityTipos(values) {
-  if (!values || !values.length) return new Set(['feature', 'test-case'])
+  if (!values || !values.length) return new Set(PRIORITY_TIPOS)
+  const aliases = { caso: 'test-case', casos: 'test-case', 'test-case': 'test-case', testcase: 'test-case', cenario: 'scenario', cenarios: 'scenario', criterio: 'criterion', criterios: 'criterion', regra: 'rule', regras: 'rule', jornada: 'journey', jornadas: 'journey', termo: 'term', termos: 'term', entidade: 'entity', entidades: 'entity', persona: 'persona', personas: 'persona', integracao: 'integration', integracoes: 'integration', outro: 'other', outros: 'other' }
   const out = new Set()
   for (const value of values) {
     const key = accentless(value).replace(/\s+/g, '-')
@@ -175,9 +191,9 @@ function normalizePriorityTipos(values) {
       for (const tipo of PRIORITY_TIPOS) out.add(tipo)
       continue
     }
-    if (key === 'caso' || key === 'casos' || key === 'test-cases' || key === 'testcase') { out.add('test-case'); continue }
-    if (PRIORITY_TIPOS.has(key)) { out.add(key); continue }
-    throw new Error(`tipo inválido: ${value}; use feature, test-case, cenario, outro ou todos`)
+    const normalized = aliases[key] ?? key
+    if (PRIORITY_TIPOS.has(normalized) || normalized === 'other') { out.add(normalized); continue }
+    throw new Error(`tipo inválido: ${value}; use ${[...PRIORITY_TIPOS].join(', ')} ou todos`)
   }
   return out
 }
@@ -220,6 +236,36 @@ function writeCardMeta(text, block, values) {
   return out.join('\n').replace(/\n{3,}/g, '\n\n')
 }
 
+/** Troca apenas a descrição `>` do card, sem criar peso. */
+function writeCardDescription(text, block, description) {
+  const lines = text.split('\n')
+  const start = block.start - 1
+  let at = start + 1
+  while (at < lines.length && !lines[at].trim()) at++
+  if (at < lines.length && /^\s*>/.test(lines[at]) && !/^\s*>\s*(import[aâ]ncia|prioridade)\b/i.test(lines[at])) {
+    lines[at] = `> ${description}`
+  } else {
+    lines.splice(start + 1, 0, '', `> ${description}`)
+  }
+  return lines.join('\n')
+}
+
+/** Remove Importância/Prioridade do card sem tocar na descrição. */
+function removeCardWeight(text, block) {
+  const lines = text.split('\n')
+  const end = Math.min(lines.length, block.end)
+  const out = []
+  for (let i = 0; i < lines.length; i++) {
+    if (i < block.start - 1 || i >= end) { out.push(lines[i]); continue }
+    const line = lines[i]
+    if (/^\s*>\s*import[aâ]ncia\b/i.test(line)) continue
+    if (/^\s*>\s*prioridade\b/i.test(line)) continue
+    if (/^\s*\*\*(import[aâ]ncia|prioridade)\.\*\*/i.test(line)) continue
+    out.push(line)
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\s+$/, '') + '\n'
+}
+
 function parseBlocks(file, lines) {
   const vis = fenceFilter(lines)
   const heads = []
@@ -245,7 +291,7 @@ function parseBlocks(file, lines) {
 
 async function build(root) {
   const files = []
-  for (const sub of ['features', 'domain', 'product']) await walk(path.join(root, sub), files)
+  for (const sub of ['features', 'criteria', 'rules', 'domain', 'product']) await walk(path.join(root, sub), files)
   const blocks = []
   const links = []
   const questions = []
@@ -305,13 +351,80 @@ async function build(root) {
     meta.set(file, info)
     for (const marca of scanMarcas(file, text)) marcas.push(marca)
   }
-  const weight = (file) => {
-    const info = meta.get(file)
-    return (info?.prioridade?.value ?? 1) * (info?.importancia?.value ?? 1)
+  const data = { root, files, blocks, links, questions, maps, flags, texts, meta, marcas, at: Date.now() }
+  for (const marca of marcas) {
+    const block = blockAtLine(data, marca.file, marca.line)
+    marca.tipo = block?.type ?? 'file'
+    marca.peso = derivedWeight(data, block)
+    marca.origemPeso = weightOrigin(data, block)
   }
-  for (const marca of marcas) marca.peso = weight(marca.file)
   marcas.sort((a, b) => b.peso - a.peso || a.file.localeCompare(b.file) || a.line - b.line)
-  return { root, files, blocks, links, questions, maps, flags, texts, meta, marcas, at: Date.now() }
+  return data
+}
+
+function blockAtLine(data, file, line) {
+  return data.blocks.filter(b => b.file === file && b.start <= line && line < b.end)
+    .sort((a, b) => b.start - a.start)[0] ?? null
+}
+
+function weightOfCard(block) {
+  if (!block || !WEIGHTED_TYPES.has(block.type)) return 0
+  return (block.meta.prioridade ?? 1) * (block.meta.importancia ?? 1)
+}
+
+function cardRefs(body, label) { return backtickIds(fieldText(body, label)) }
+
+function derivedWeight(data, block) {
+  if (!block) return 0
+  if (WEIGHTED_TYPES.has(block.type)) return weightOfCard(block)
+  if (block.type === 'feature') return weightOfCard(block)
+  if (block.type === 'scenario') {
+    return Math.max(0, ...cardRefs(block.body, 'features').map(id => {
+      const hit = data.blocks.find(x => x.id === id && x.type === 'feature')
+      return weightOfCard(hit)
+    }))
+  }
+  if (block.type === 'journey') {
+    const direct = cardRefs(block.body, 'features')
+    const scenarios = cardRefs(block.body, 'cenários')
+    let ids = [...direct]
+    for (const id of scenarios) {
+      const scenario = data.blocks.find(x => x.id === id && x.type === 'scenario')
+      if (scenario) ids.push(...cardRefs(scenario.body, 'features'))
+    }
+    return Math.max(0, ...ids.map(id => weightOfCard(data.blocks.find(x => x.id === id && x.type === 'feature'))))
+  }
+  if (block.type === 'criterion') {
+    const users = data.blocks.filter(x => x.type === 'feature' &&
+      (fieldText(x.body, 'usa critério').includes(`\`${block.id}\``) || fieldText(x.body, 'usa criterio').includes(`\`${block.id}\``)))
+    return Math.max(0, ...users.map(x => x.meta.prioridade ?? 1))
+  }
+  return 0
+}
+
+function weightOrigin(data, block) {
+  if (!block) return 'arquivo:linha'
+  if (WEIGHTED_TYPES.has(block.type)) return 'importância × prioridade'
+  if (['scenario', 'journey'].includes(block.type)) return 'feature mais importante que cobre'
+  if (block.type === 'criterion') return 'prioridade da feature que mais usa'
+  if (block.type === 'term') return 'rótulo alfabético'
+  return 'ordem de arquivo'
+}
+
+function compareSortKeys(a, b) {
+  if (a[0] !== b[0]) return a[0] - b[0]
+  if (String(a[1]) !== String(b[1])) return String(a[1]).localeCompare(String(b[1]), 'pt-BR')
+  if (typeof a[2] === 'number' || typeof b[2] === 'number') return Number(a[2]) - Number(b[2])
+  return String(a[2]).localeCompare(String(b[2]), 'pt-BR')
+}
+
+function blockSortKey(data, block) {
+  if (WEIGHTED_TYPES.has(block.type)) return [-derivedWeight(data, block), relative(data.root, block.file), block.start]
+  if (block.type === 'term') return [0, '', (fieldText(block.body, 'rótulo') || block.id).toLowerCase()]
+  if (['scenario', 'journey', 'criterion'].includes(block.type)) {
+    return [-derivedWeight(data, block), relative(data.root, block.file), block.start]
+  }
+  return [0, relative(data.root, block.file), block.start]
 }
 
 /** Resumo `>` e atributos `prioridade`/`importância` do topo do arquivo. */
@@ -386,13 +499,29 @@ function findLegacyMeta(lines) {
 
 /** Marcador executável: `!!texto`, `@@ texto` ou `##texto` sem espaço (título não conta). */
 function marcaMarker(line) {
-  const trimmed = String(line).trimStart()
-  const marker = trimmed.slice(0, 2)
-  if (marker !== '!!' && marker !== '@@' && marker !== '##') return null
-  const rest = trimmed.slice(2)
-  if (marker === '##' && (!rest || /^\s/.test(rest) || rest.startsWith('#'))) return null
-  const text = rest.trim()
-  return text ? { marker, text } : null
+  const raw = String(line)
+  const trimmedStart = raw.length - raw.trimStart().length
+  const markers = ['!!', '@@', '##']
+  let best = null
+  for (const marker of markers) {
+    let from = 0
+    while (true) {
+      const at = raw.indexOf(marker, from)
+      if (at < 0) break
+      from = at + marker.length
+      // O marcador é comentário do que vem antes: precisa de texto antes na mesma linha.
+      if (at <= trimmedStart) continue
+      if (!raw.slice(0, at).trim()) continue
+      if (marker === '##') {
+        const rest = raw.slice(at + 2)
+        if (!rest || /^\s/.test(rest) || rest.startsWith('#')) continue
+      }
+      const text = raw.slice(at + marker.length).trim()
+      if (!text) continue
+      if (!best || at < best.index) best = { marker, text, index: at, prefix: raw.slice(0, at) }
+    }
+  }
+  return best
 }
 
 function scanMarcas(file, text) {
@@ -406,45 +535,84 @@ function scanMarcas(file, text) {
 }
 
 // ---------------------------------------------------------------------------
-// Revisão em lote: marca todo arquivo com uma linha em branco e descarta no fim
-// as marcas que não viraram alteração real.
+// Revisão incremental: journal em tmp/01-gather/revisao.json, sem tocar nos documentos.
 // ---------------------------------------------------------------------------
 
-const REVIEW_DIR = path.join(tmpdir(), 'dhp-revisao')
+function hashOf(text) { return createHash('sha256').update(text).digest('hex') }
 
-function hashOf(text) {
-  return createHash('sha256').update(text).digest('hex')
+function commitOf(root) {
+  try { return execFileSync('git', ['-C', root, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } catch { return null }
 }
 
-function trailingNewlines(text) {
-  const match = /\n*$/.exec(text)
-  return match ? match[0].length : 0
-}
-
-function markText(text) {
-  return text.endsWith('\n') ? `${text}\n` : `${text}\n\n`
-}
-
-function reviewFile(root) {
-  return path.join(REVIEW_DIR, `${createHash('sha256').update(root).digest('hex').slice(0, 16)}.json`)
-}
-
-async function loadReview(root) {
-  try {
-    const state = JSON.parse(await readFile(reviewFile(root), 'utf8'))
-    return state?.root === root ? state : null
-  } catch {
-    return null
+function corpusStamp(root, data) {
+  const digest = createHash('sha256')
+  for (const file of [...data.texts.keys()].sort()) {
+    digest.update(relative(root, file).split(path.sep).join('/'))
+    digest.update('\0')
+    digest.update(data.texts.get(file) ?? '')
+    digest.update('\0')
   }
+  return { commit: commitOf(root), corpusHash: digest.digest('hex').slice(0, 16) }
 }
 
-async function saveReview(root, state) {
-  await mkdir(REVIEW_DIR, { recursive: true })
-  await writeFile(reviewFile(root), JSON.stringify(state, null, 2), 'utf8')
+function repoBaseOf(root) {
+  return path.basename(root) === GATHER_DIR ? path.dirname(root) : root
 }
 
+function stateDir(root) {
+  return path.join(repoBaseOf(root), STATE_PARENT, STATE_NAME)
+}
+
+function stateLabel(root, file) {
+  return path.relative(repoBaseOf(root), file).split(path.sep).join('/')
+}
+
+async function statePath(root, name) {
+  const dir = stateDir(root)
+  await mkdir(dir, { recursive: true })
+  // tmp/.gitignore cobre apenas tmp/01-gather/, sem esconder outros usos de tmp/.
+  const ignore = path.join(path.dirname(dir), '.gitignore')
+  if (!existsSync(ignore)) await writeFile(ignore, `${STATE_NAME}/\n`, 'utf8')
+  return path.join(dir, name)
+}
+
+async function loadJsonState(root, name) {
+  try { return JSON.parse(await readFile(await statePath(root, name), 'utf8')) } catch { return null }
+}
+
+async function saveJsonState(root, name, state) {
+  await writeAtomic(await statePath(root, name), JSON.stringify(state, null, 2) + '\n')
+}
+
+async function corpusSnapshot(root) {
+  const files = []
+  await walk(root, files)
+  const arquivos = {}
+  for (const file of files.sort()) {
+    const rel = relative(root, file).split(path.sep).join('/')
+    if (rel.startsWith(`${STATE_REL}/`) || rel === 'AGENTS.md' || rel === 'TODO.md') continue
+    arquivos[rel] = hashOf(await readFile(file, 'utf8'))
+  }
+  return arquivos
+}
+
+async function loadReview(root) { return loadJsonState(root, REVIEW_STATE_FILE) }
+async function saveReview(root, state) { return saveJsonState(root, REVIEW_STATE_FILE, state) }
 async function clearReview(root) {
-  try { await unlink(reviewFile(root)) } catch {}
+  try { await unlink(await statePath(root, REVIEW_STATE_FILE)) } catch {}
+}
+
+async function reviewDiff(root, state) {
+  const current = await corpusSnapshot(root)
+  const before = state?.arquivos ?? {}
+  const alterados = []
+  for (const [rel, hash] of Object.entries(current)) {
+    if (!before[rel]) alterados.push({ arquivo: rel, status: 'novo' })
+    else if (before[rel] !== hash) alterados.push({ arquivo: rel, status: 'alterado' })
+  }
+  for (const rel of Object.keys(before)) if (!current[rel]) alterados.push({ arquivo: rel, status: 'removido' })
+  const semAlteracao = Object.keys(current).filter(rel => before[rel] === current[rel])
+  return { alterados, semAlteracao, ausentes: Object.keys(before).filter(rel => !current[rel]), atual: current }
 }
 
 async function load(root, force = false) {
@@ -462,12 +630,16 @@ function invalidate(root) { caches.delete(root) }
 function domainIdSets(data) {
   const personas = new Set()
   const entities = new Set()
+  const places = new Set()
+  const events = new Set()
   for (const block of data.blocks) {
     const rel = relative(data.root, block.file).split(path.sep).join('/')
-    if (rel.startsWith('domain/personas/')) personas.add(block.id)
-    if (rel.startsWith('domain/entities/')) entities.add(block.id)
+    if (block.type === 'persona' || rel.startsWith('domain/personas/')) personas.add(block.id)
+    else if (rel.startsWith('domain/places/') || rel.startsWith('domain/lugares/')) places.add(block.id)
+    else if (rel.startsWith('domain/events/') || rel.startsWith('domain/eventos/')) events.add(block.id)
+    else if (block.type === 'entity' || rel.startsWith('domain/entities/')) entities.add(block.id)
   }
-  return { personas, entities }
+  return { personas, entities, places, events, placesOrEvents: new Set([...places, ...events]) }
 }
 
 function cardFieldSet(data, block) {
@@ -477,135 +649,415 @@ function cardFieldSet(data, block) {
   return new Set(scanCardSections(cardLines, block.level >= 2).map(section => section.key))
 }
 
+function labelOf(block) { return `\`${block.id}\`` }
+
+function hasField(body, label) {
+  const escaped = String(label).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`^\\*\\*${escaped}\\.\\*\\*|^#{2,4}\\s+${escaped}\\s*$`, 'im').test(body)
+}
+
+function fieldText(body, label) {
+  const escaped = String(label).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const bold = new RegExp(`^\\*\\*${escaped}\\.\\*\\*\\s*(.*)$`, 'im').exec(body)
+  if (bold) return clean(bold[1])
+  const lines = body.split('\n')
+  const at = lines.findIndex(line => new RegExp(`^#{2,4}\\s+${escaped}\\s*$`, 'i').test(line))
+  if (at < 0) return ''
+  const out = []
+  for (let i = at + 1; i < lines.length; i++) {
+    if (/^#{1,4}\s+/.test(lines[i])) break
+    out.push(lines[i])
+  }
+  return clean(out.join(' '))
+}
+
+function normal(text) {
+  return clean(text).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
+}
+
+function coverageByFamily(features, covered, root) {
+  const by = new Map()
+  for (const feature of features) {
+    const dir = relative(root, path.dirname(feature.file)).split(path.sep).join('/')
+    if (!by.has(dir)) by.set(dir, { total: 0, cobertos: 0, faltam: [] })
+    const entry = by.get(dir)
+    entry.total++
+    if (covered.has(feature.id)) entry.cobertos++
+    else entry.faltam.push(feature.id)
+  }
+  return by
+}
+
 function validate(data) {
   const errors = []
   const warnings = []
   const seen = new Map()
-  const { personas, entities } = domainIdSets(data)
+  const { personas, entities, places, events, placesOrEvents } = domainIdSets(data)
+  const missing = new Map()
+  const addMissing = (id, where, kind) => {
+    if (!missing.has(id)) missing.set(id, { kind, pontos: [] })
+    const entry = missing.get(id)
+    if (!entry.pontos.includes(where)) entry.pontos.push(where)
+  }
+  const loc = (block) => `${relative(data.root, block.file)}:${block.start}`
+  const page = (list, cap = 12) => list.slice(0, cap).join(', ') + (list.length > cap ? ` e mais ${list.length - cap}` : '')
+
   for (const [file, info] of data.meta) {
-    const rel = relative(data.root, file)
+    const rel = relative(data.root, file).split(path.sep).join('/')
+    if (/\/domain\/(use-cases|processos|processes)\//.test(`/${rel}/`)) {
+      errors.push(`${rel}: tipo proibido; jornada é o único objetivo ponta a ponta e não existe use case nem processo.`)
+    }
+    if (path.basename(file) === 'README.md') {
+      errors.push(`${rel}: README de índice é proibido; use req_status, req_find, req_mapa ou req_ajuda. Remova o arquivo.`)
+      continue
+    }
+    if (path.basename(file) === 'AGENTS.md') {
+      const text = data.texts.get(file) ?? ''
+      if (!text.includes(GENERATED_AGENTS_MARK)) warnings.push(`${rel}: AGENTS.md deve ser gerado por req_ajuda --gravar; não edite à mão.`)
+      continue
+    }
+    if (path.basename(file) === 'TODO.md') continue
     if (!info.summary) warnings.push(`${rel}: falta o resumo "> ..." como segunda linha do arquivo; use req_meta`)
-    if (info.block || info.legacy) {
-      warnings.push(`${rel}: prioridade no arquivo; a prioridade deve ficar nos identificadores; use req_meta para remover`)
-    }
+    if (info.block || info.legacy) warnings.push(`${rel}: prioridade no arquivo; a prioridade vive no card; use req_meta para remover`)
   }
+
+  const nonTermIds = new Map()
   for (const block of data.blocks) {
-    const rel = relative(data.root, block.file)
-    if (!block.meta.description) warnings.push(`${rel}:${block.start}: card \`${block.id}\` sem descrição de uma linha`)
-    if (block.meta.prioridade === null || block.meta.importancia === null) {
-      warnings.push(`${rel}:${block.start}: card \`${block.id}\` sem Importância/Prioridade; use req_meta`)
-    }
+    if (block.type !== 'term') nonTermIds.set(block.id, block.type)
   }
+
   for (const b of data.blocks) {
-    if (!VALID_ID.test(b.id)) warnings.push(`${relative(data.root, b.file)}:${b.start}: identificador fora do padrão \`${b.id}\``)
-    if (seen.has(b.id) && seen.get(b.id) !== b.file) errors.push(`${relative(data.root, b.file)}:${b.start}: identificador duplicado \`${b.id}\` (já em ${relative(data.root, seen.get(b.id))})`)
-    else seen.set(b.id, b.file)
-    if (b.type === 'feature' && b.level === 2) {
-      const fields = cardFieldSet(data, b)
-      for (const [key, label] of [['historia', 'história'], ['sai', 'sai'], ['quem usa', 'quem usa']]) {
-        if (!fields.has(key)) warnings.push(`${relative(data.root, b.file)}:${b.start}: card \`${b.id}\` sem ${label}`)
+    const where = loc(b)
+    if (!VALID_ID.test(b.id)) errors.push(`${where}: identificador fora do padrão kebab-case minúsculo \`${b.id}\``)
+    if (seen.has(b.id) && seen.get(b.id).file !== b.file) {
+      const first = seen.get(b.id)
+      const tipo = b.type === 'criterion' ? 'critério definido em dois arquivos' : 'identificador duplicado'
+      errors.push(`${where}: ${tipo} \`${b.id}\` (já em ${relative(data.root, first.file)}:${first.start})`)
+    } else if (!seen.has(b.id)) seen.set(b.id, b)
+
+    if (!WEIGHTED_TYPES.has(b.type)) {
+      if (b.meta.prioridade !== null || b.meta.importancia !== null) {
+        warnings.push(`${where}: \`${b.id}\` é ${b.type}; Importância/Prioridade são derivadas na leitura e não devem ser escritas. Use req_meta normalizar.`)
       }
     }
-    if (b.type === 'feature' && b.level === 1) {
-      if (isIntegrationBlock(b)) {
-        for (const section of ['## descrição', '## url', '## pricing', '## licenciamento', '## features relacionadas']) {
-          if (!b.body.includes(section)) errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` sem ${section.slice(3)}`)
-        }
-        if (!b.body.includes('## história')) warnings.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` sem história`)
-        const related = relatedIds(b.body)
-        if (b.body.includes('## features relacionadas') && related.length === 0) errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` sem features relacionadas`)
-        for (const id of related) {
-          if (id === b.id) errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` relaciona a si mesma`)
-          else if (!data.blocks.some(x => x.id === id && x.type === 'feature')) errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` cita \`${id}\` inexistente`)
-        }
-        const url = sectionText(b.body, '## url')
-        if (b.body.includes('## url') && (!url || !/https?:\/\//.test(url))) errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` sem link http(s) em url`)
-        const pricing = sectionText(b.body, '## pricing')
-        if (b.body.includes('## pricing') && (!pricing || !clean(pricing))) errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` sem pricing`)
-        const licenciamento = sectionText(b.body, '## licenciamento')
-        if (b.body.includes('## licenciamento') && (!licenciamento || !clean(licenciamento))) errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` sem licenciamento`)
-        const sdk = sectionText(b.body, '## sdk')
-        if (b.body.includes('## sdk')) {
-          if (!sdk || !clean(sdk)) errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` com sdk vazio`)
-          else if (!/linguagens/i.test(sdk)) errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` com SDK sem linguagens suportadas`)
+
+    if (WEIGHTED_TYPES.has(b.type)) {
+      for (const [key, value] of [['importância', b.meta.importancia], ['prioridade', b.meta.prioridade]]) {
+        if (value !== null && (!Number.isInteger(value) || value < 0)) errors.push(`${where}: ${key} de \`${b.id}\` deve ser inteiro maior ou igual a zero`)
+      }
+    }
+
+    if (b.type === 'feature') {
+      const fields = cardFieldSet(data, b)
+      if (b.level >= 2) {
+        for (const [key, label] of [['historia', 'história'], ['quem usa', 'quem usa'], ['entra', 'entra'], ['sai', 'sai']]) {
+          if (!fields.has(key)) warnings.push(`${where}: card \`${b.id}\` sem ${label}`)
         }
       } else {
-        const fields = cardFieldSet(data, b)
         for (const [key, label] of [['historia', 'história'], ['quem usa', 'quem usa'], ['entra', 'entra'], ['sai', 'sai']]) {
-          if (!fields.has(key)) warnings.push(`${relative(data.root, b.file)}:${b.start}: card \`${b.id}\` sem ${label}`)
+          if (!fields.has(key)) warnings.push(`${where}: card \`${b.id}\` sem ${label}`)
+        }
+      }
+      if (b.meta.prioridade === null || b.meta.importancia === null) warnings.push(`${where}: card \`${b.id}\` sem Importância/Prioridade; use req_meta`)
+      if (!b.meta.description) warnings.push(`${where}: card \`${b.id}\` sem descrição de uma linha`)
+      const parent = variationOf(b.body)
+      if (parent) {
+        const pid = backtickIds(parent)[0] || clean(parent)
+        if (!data.blocks.some(x => x.id === pid && x.type === 'feature')) addMissing(pid, where, 'feature base de variação')
+      }
+    }
+
+    if (isIntegrationBlock(b)) {
+      const required = [['descricao', '## descrição'], ['url', '## url'], ['pricing', '## pricing'], ['licenciamento', '## licenciamento'], ['features relacionadas', '## features relacionadas']]
+      for (const [key, label] of required) {
+        if (!b.body.toLowerCase().includes(label)) errors.push(`${where}: integração \`${b.id}\` sem ${label.slice(3)}`)
+      }
+      const related = relatedIds(b.body)
+      if (b.body.includes('## features relacionadas') && related.length === 0) errors.push(`${where}: integração \`${b.id}\` sem features relacionadas`)
+      for (const id of related) {
+        if (id === b.id) errors.push(`${where}: integração \`${b.id}\` relaciona a si mesma`)
+        else if (!data.blocks.some(x => x.id === id && x.type === 'feature')) addMissing(id, where, 'feature relacionada')
+      }
+      const url = sectionText(b.body, '## url')
+      if (b.body.includes('## url') && (!url || !/https?:\/\//.test(url))) errors.push(`${where}: integração \`${b.id}\` sem link http(s) em url`)
+      const pricing = sectionText(b.body, '## pricing')
+      if (b.body.includes('## pricing') && (!pricing || !clean(pricing))) errors.push(`${where}: integração \`${b.id}\` sem pricing`)
+      const licenciamento = sectionText(b.body, '## licenciamento')
+      if (b.body.includes('## licenciamento') && (!licenciamento || !clean(licenciamento))) errors.push(`${where}: integração \`${b.id}\` sem licenciamento`)
+      const sdk = sectionText(b.body, '## sdk')
+      if (b.body.includes('## sdk')) {
+        if (!sdk || !clean(sdk)) errors.push(`${where}: integração \`${b.id}\` com sdk vazio`)
+        else if (!/linguagens/i.test(sdk)) errors.push(`${where}: integração \`${b.id}\` com SDK sem linguagens suportadas`)
+      }
+      const camada = fieldText(b.body, 'camada')
+      if (camada && !/^(frontend|backend|ambos)$/i.test(camada.split(/[.,;]/)[0].trim())) {
+        errors.push(`${where}: integração \`${b.id}\` com camada "${camada}"; use frontend, backend ou ambos.`)
+      }
+    }
+
+    if (b.type === 'criterion') {
+      for (const label of ['o que decide', 'entradas consideradas', 'resultado']) {
+        if (!hasField(b.body, label)) warnings.push(`${where}: critério \`${b.id}\` sem ${label}`)
+      }
+    }
+    if (b.type === 'rule') {
+      for (const label of ['enunciado', 'escopo', 'origem', 'como verificar']) {
+        if (!hasField(b.body, label)) warnings.push(`${where}: regra \`${b.id}\` sem ${label}`)
+      }
+    }
+    if (b.type === 'journey') {
+      for (const label of ['objetivo', 'começa onde', 'termina onde', 'cenários', 'o que faria a pessoa desistir']) {
+        if (!hasField(b.body, label)) warnings.push(`${where}: jornada \`${b.id}\` sem ${label}`)
+      }
+      const cits = [...b.body.matchAll(/`([^`]+)`/g)].map(m => m[1]).filter(id => id !== b.id)
+      for (const id of cits) {
+        const hit = data.blocks.find(x => x.id === id)
+        if (hit && hit.type === 'scenario') continue
+        if (['começa onde', 'termina onde'].some(label => fieldText(b.body, label).includes(`\`${id}\``))) continue
+        if (hit) continue
+        addMissing(id, where, 'cenário da jornada')
+      }
+    }
+    if (b.type === 'term') {
+      if (nonTermIds.has(b.id)) {
+        const other = nonTermIds.get(b.id)
+        errors.push(`${where}: termo \`${b.id}\` colide com identificador de ${other}`)
+      }
+      for (const label of ['rótulo', 'definição', 'sinônimos', 'especializa']) {
+        if (label === 'sinônimos' || label === 'especializa') {
+          if (!hasField(b.body, label)) warnings.push(`${where}: termo \`${b.id}\` sem ${label}`)
+        }
+      }
+      const parent = fieldText(b.body, 'especializa')
+      const parentId = backtickIds(parent)[0] || clean(parent)
+      if (parentId && !['—', '-', '–'].includes(parentId) && !data.blocks.some(x => x.type === 'term' && x.id === parentId)) addMissing(parentId, where, 'termo pai')
+    }
+    if (b.type === 'scenario') {
+      for (const [label, field] of [['quem', 'quem'], ['onde', 'onde'], ['o que acontece', 'o que acontece'], ['o que se espera', 'o que se espera']]) {
+        if (!hasField(b.body, field)) errors.push(`${where}: cenário \`${b.id}\` sem **${label}.**`)
+      }
+      const quem = fieldText(b.body, 'quem')
+      for (const name of backtickIds(quem)) {
+        if (personas.has(name) || entities.has(name) || placesOrEvents.has(name)) continue
+        const hit = data.blocks.find(x => x.id === name && ['persona', 'entity', 'journey'].includes(x.type))
+        if (hit) continue
+        warnings.push(`${where}: persona \`${name}\` citada em **quem.** não existe no domínio; se for entidade, lugar ou evento, defina em domain/`)
+        addMissing(name, `${where} (quem)`, 'persona, entidade, lugar ou evento')
+      }
+      const features = fieldText(b.body, 'features')
+      for (const id of backtickIds(features)) {
+        if (!data.blocks.some(x => x.id === id && x.type === 'feature')) addMissing(id, where, 'feature do cenário')
+      }
+      if (!hasField(b.body, 'deriva de')) warnings.push(`${where}: cenário \`${b.id}\` sem **deriva de.**`)
+    }
+    if (b.type === 'test-case') {
+      for (const [label, re] of [['dado', /^dado\b/im], ['quando', /^quando\b/im], ['então', /^então\b/im]]) {
+        if (!re.test(b.body)) errors.push(`${where}: caso \`${b.id}\` sem ${label}`)
+      }
+      const cenario = /^cen[áa]rio:\s*`([^`]+)`/m.exec(b.body)?.[1] ?? ''
+      const feature = /^feature:\s*`([^`]+)`/m.exec(b.body)?.[1] ?? ''
+      if (!cenario) errors.push(`${where}: caso \`${b.id}\` sem cenário: declarado`)
+      else if (!data.blocks.some(x => x.id === cenario && x.type === 'scenario')) addMissing(cenario, where, 'cenário do caso')
+      if (feature && !data.blocks.some(x => x.id === feature && x.type === 'feature')) addMissing(feature, where, 'feature do caso')
+      if (b.meta.prioridade === null || b.meta.importancia === null) warnings.push(`${where}: caso \`${b.id}\` sem Importância/Prioridade; use req_meta`)
+    }
+  }
+
+  // critérios: uso explícito por features; dono é a feature que o usa ou documento de produto.
+  const criterionUse = new Map()
+  const criteria = data.blocks.filter(b => b.type === 'criterion')
+  for (const feature of data.blocks.filter(b => b.type === 'feature')) {
+    const used = fieldText(feature.body, 'usa critério') || fieldText(feature.body, 'usa criterio')
+    if (!used) continue
+    for (const id of backtickIds(used)) {
+      if (!criteria.some(c => c.id === id)) addMissing(id, `${loc(feature)} (usa critério)`, 'critério')
+      if (!criterionUse.has(id)) criterionUse.set(id, [])
+      criterionUse.get(id).push(feature)
+    }
+  }
+  const criterionText = new Map()
+  for (const criterion of criteria) {
+    const core = normal(fieldText(criterion.body, 'o que decide') || criterion.meta.description || '')
+    if (!core) continue
+    if (criterionText.has(core)) {
+      const other = criterionText.get(core)
+      if (other.file !== criterion.file) errors.push(`${loc(criterion)}: critério definido em dois arquivos \`${criterion.id}\` e \`${other.id}\` (${loc(other)})`)
+    } else criterionText.set(core, criterion)
+  }
+  for (const criterion of criteria) {
+    if (!criterionUse.has(criterion.id)) {
+      const owner = [...data.texts.entries()].some(([file, text]) => {
+        const rel = relative(data.root, file).split(path.sep).join('/')
+        return rel.startsWith('product/') && text.includes(`\`${criterion.id}\``)
+      })
+      if (!owner) warnings.push(`${loc(criterion)}: critério \`${criterion.id}\` sem dono declarado (nenhuma feature o usa e o produto não o fixa)`)
+    }
+  }
+
+  // regra duplicada / contradita por documento.
+  const rules = data.blocks.filter(b => b.type === 'rule')
+  const enunciados = new Map()
+  for (const rule of rules) {
+    const text = normal(fieldText(rule.body, 'enunciado') || rule.meta.description || '')
+    if (!text) continue
+    if (enunciados.has(text)) {
+      const other = enunciados.get(text)
+      if (other.file !== rule.file) errors.push(`${loc(rule)}: regra duplicada \`${rule.id}\` (mesmo enunciado de \`${other.id}\` em ${loc(other)})`)
+    } else enunciados.set(text, rule)
+  }
+  for (const rule of rules) {
+    const statement = fieldText(rule.body, 'enunciado') || rule.meta.description || ''
+    const st = normal(statement)
+    if (!st) continue
+    const negRule = /\b(sem|nao|nunca|proibid[oa]|vedad[oa])\b/.test(st)
+    const key = new Set(st.split(' ').filter(w => w.length > 3 && !STOP.has(w) && !['sdk', 'mvp', 'produto', 'inteiro', 'regiao', 'plano'].includes(w)))
+    if (key.size < 1) continue
+    const contradictions = []
+    for (const [file, text] of data.texts) {
+      const rel = relative(data.root, file).split(path.sep).join('/')
+      if (rel.startsWith('rules/') || !/^(product|features|domain)\//.test(rel)) continue
+      if (file === rule.file) continue
+      const lines = fenceFilter(text.split('\n'))
+      for (const [i, line] of lines) {
+        if (!line.trim() || line.includes('@@') || /\?$/.test(line.trim())) continue
+        const nt = normal(line)
+        const overlap = [...key].filter(w => nt.includes(w)).length
+        if (overlap < Math.min(2, key.size)) continue
+        const negLine = /\b(sem|nao|nunca|proibid[oa]|vedad[oa])\b/.test(nt)
+        if (negRule !== negLine) {
+          contradictions.push(`${rel}:${i + 1}`)
         }
       }
     }
-    if (b.type === 'feature' && isIntegrationBlock(b) && b.level === 2) {
-      errors.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` precisa de card completo em arquivo próprio`)
-    }
-    if (b.type === 'feature' && b.file.split(path.sep).join('/').includes('/features/integracoes/') && !b.id.startsWith(INTEGRATION_PREFIX)) {
-      warnings.push(`${relative(data.root, b.file)}:${b.start}: integração \`${b.id}\` fora do padrão \`${INTEGRATION_PREFIX}<provedor>\``)
-    }
-    if (b.type === 'cenario' && b.level === 2) {
-      for (const label of ['**quem.**', '**onde.**', '**o que acontece.**', '**o que se espera.**']) {
-        if (!b.body.includes(label)) errors.push(`${relative(data.root, b.file)}:${b.start}: cenário \`${b.id}\` sem ${label}`)
-      }
-      const quem = /^\*\*quem\.\*\*\s*(.+)$/m.exec(b.body)
-      if (quem && personas.size > 0) {
-        for (const name of backtickIds(quem[1])) {
-          if (entities.has(name) || personas.has(name)) continue
-          warnings.push(`${relative(data.root, b.file)}:${b.start}: persona \`${name}\` citada no cenário \`${b.id}\` não existe em domain/personas/. Crie a persona, use uma entidade ou corrija o identificador.`)
-        }
-      }
-    }
-    if (b.type === 'caso' && b.level === 2) {
-      for (const verb of ['dado', 'quando', 'então']) {
-        if (!new RegExp(`^${verb}\\b`, 'm').test(b.body)) errors.push(`${relative(data.root, b.file)}:${b.start}: caso \`${b.id}\` sem ${verb}`)
+    if (contradictions.length) warnings.push(`${loc(rule)}: regra \`${rule.id}\` contradita em ${page(contradictions, 6)}`)
+  }
+
+  // termos: id minúsculo, aliases a normalizar e citação sem card.
+  const terms = data.blocks.filter(b => b.type === 'term')
+  const termIds = new Set(terms.map(b => b.id))
+  const allIds = new Set(data.blocks.map(b => b.id))
+  const aliases = ['motorista', 'piloto', 'ciclista', 'motociclista', 'camioneiro']
+  for (const [file, text] of data.texts) {
+    const rel = relative(data.root, file).split(path.sep).join('/')
+    if (rel.includes('product/glossary') || rel.includes('product/metaphors')) continue
+    if (!/^(product|features|criteria|rules|domain)\//.test(rel)) continue
+    const lines = text.split('\n')
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]
+      if (!line.trim()) continue
+      if (/\bmotorista\s+de\s+aplicativo\b/i.test(line)) warnings.push(`${rel}:${i + 1}: normalizar "motorista de aplicativo" para \`chofer\` (pessoas) ou \`entregador\` (mercadorias)`)
+      else {
+        const hit = aliases.find(word => new RegExp(`\\b${word}\\b`, 'i').test(line))
+        if (hit) warnings.push(`${rel}:${i + 1}: normalizar "${hit}" para \`condutor\``)
       }
     }
   }
+  for (const [file, text] of data.texts) {
+    const rel = relative(data.root, file).split(path.sep).join('/')
+    if (!/^(product|features|criteria|rules|domain)\//.test(rel)) continue
+    const lines = text.split('\n')
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]
+      if (!line.trim() || line.includes('@@') || /^\s*```/.test(line)) continue
+      if (/^(cen[áa]rio|feature|quem|onde|features|depende|usa crit[ée]rio)\s*[:.]/i.test(line.trim()) || /^\*\*(quem|onde|features|usa crit[ée]rio|depende de)\.\*\*/i.test(line.trim())) continue
+      for (const id of backtickIds(line)) {
+        if (allIds.has(id) || termIds.has(id)) continue
+        if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/.test(id)) continue
+        if (id.includes('/') || id.includes('.') || id.length < 2) continue
+        if (['bash', 'json', 'sql', 'http', 'https', 'git', 'md', 'readme', 'agents'].includes(id)) continue
+        warnings.push(`${rel}:${i + 1}: termo não definido \`${id}\`; crie o card em product/glossary.md`)
+      }
+    }
+  }
+
+  // clone: mesmo resumo e mesma prioridade de um irmão da família.
+  const byFamily = new Map()
+  for (const block of data.blocks.filter(b => b.type === 'feature' || isIntegrationBlock(b))) {
+    const dir = path.dirname(block.file)
+    if (!byFamily.has(dir)) byFamily.set(dir, [])
+    byFamily.get(dir).push(block)
+  }
+  for (const siblings of byFamily.values()) {
+    for (let i = 0; i < siblings.length; i++) {
+      for (let j = i + 1; j < siblings.length; j++) {
+        const a = siblings[i]
+        const b = siblings[j]
+        const da = normal(a.meta.description ?? '')
+        const db = normal(b.meta.description ?? '')
+        if (!da || da !== db) continue
+        const pa = (a.meta.prioridade ?? -1) * (a.meta.importancia ?? -1)
+        const pb = (b.meta.prioridade ?? -1) * (b.meta.importancia ?? -1)
+        if (pa !== pb || pa < 0) continue
+        const va = variationOf(a.body)
+        const vb = variationOf(b.body)
+        if (va.includes(`\`${b.id}\``) || vb.includes(`\`${a.id}\``)) continue
+        errors.push(`${loc(b)}: possível clone de \`${a.id}\`: confirme se é variação (\`variacao-de\`), duplicata (merge) ou card novo`)
+      }
+    }
+  }
+
+  // mapas legados: resolvem contra a família inteira; só acusam card realmente ausente.
+  for (const row of mapRows(data)) {
+    const family = data.blocks.filter(b => path.dirname(b.file) === path.dirname(row.file))
+    if (!family.some(b => b.id === row.feature)) addMissing(row.feature, `${relative(data.root, row.file)}:${row.line} (mapa)`, 'card do mapa')
+  }
+
+  // referências quebradas agregadas por causa raiz.
+  for (const [id, entry] of [...missing].sort(([a], [b]) => a.localeCompare(b))) {
+    const pontos = entry.pontos.slice(0, 12)
+    errors.push(`card ausente \`${id}\` (${entry.kind}) — ${entry.pontos.length} ponto(s) afetado(s): ${pontos.join('; ')}${entry.pontos.length > 12 ? ` e mais ${entry.pontos.length - 12}` : ''}`)
+  }
+
   for (const l of data.links) if (!l.ok) errors.push(`${relative(data.root, l.file)}:${l.line}: link quebrado ${l.target}`)
   for (const q of data.questions) if (!q.ok) warnings.push(`${relative(data.root, q.file)}:${q.line}: pergunta fora do formato`)
-  const activeFeatures = data.blocks.filter(b => b.type === 'feature' && !/^\*\*aposentada\.\*\*/im.test(b.body))
-  const featuresByDir = new Map()
-  for (const block of activeFeatures) {
-    const dir = path.dirname(block.file)
-    if (!featuresByDir.has(dir)) featuresByDir.set(dir, [])
-    featuresByDir.get(dir).push(block)
+
+  const integrationsByProvider = new Map()
+  for (const integration of data.blocks.filter(isIntegrationBlock)) {
+    const base = integration.id.replace(/-(be|fe|frontend|backend)$/i, '')
+    if (!integrationsByProvider.has(base)) integrationsByProvider.set(base, [])
+    integrationsByProvider.get(base).push(integration)
   }
-  const mapsByDir = new Map()
-  for (const map of data.maps) {
-    const dir = path.dirname(map.file)
-    if (!mapsByDir.has(dir)) mapsByDir.set(dir, [])
-    mapsByDir.get(dir).push(map)
+  for (const [base, list] of integrationsByProvider) {
+    if (list.length < 2) continue
+    warnings.push(`\`${base}\`: ${list.length} cards de integração do mesmo provedor (${list.map(item => item.id).join(', ')}); use um card com variações por \`camada\``)
   }
-  for (const [dir, blocks] of featuresByDir) {
-    const maps = mapsByDir.get(dir) ?? []
-    const cardsIn = (file) => data.blocks.filter(b => b.file === file && b.type === 'feature').length
-    const familyMap = maps.find(m => path.basename(m.file).toLowerCase() === 'readme.md') ??
-      maps.find(m => cardsIn(m.file) > 1) ??
-      maps.find(m => blocks.every(block => m.ids.includes(block.id))) ??
-      maps.find(m => cardsIn(m.file) === 0) ??
-      null
-    if (familyMap) {
-      for (const block of blocks) {
-        if (!familyMap.ids.includes(block.id)) errors.push(`${relative(data.root, familyMap.file)}: \`${block.id}\` sem linha no mapa da família`)
-      }
-    } else {
-      for (const map of maps) {
-        const ids = new Set(blocks.filter(block => block.file === map.file && block.level <= 2).map(block => block.id))
-        for (const id of ids) if (!map.ids.includes(id)) errors.push(`${relative(data.root, map.file)}: \`${id}\` sem linha no mapa da família`)
-      }
+
+  const features = data.blocks.filter(b => b.type === 'feature' && !/^\*\*aposentada\.\*\*/im.test(b.body))
+  const base = features.filter(b => !isIntegrationBlock(b) && !(variationOf(b.body)))
+  const scenarios = data.blocks.filter(b => b.type === 'scenario')
+  const cases = data.blocks.filter(b => b.type === 'test-case')
+  const scenarioFeatures = new Map()
+  for (const s of scenarios) scenarioFeatures.set(s.id, backtickIds(fieldText(s.body, 'features')))
+  const withScenario = new Set([].concat(...scenarioFeatures.values()))
+  const withCase = new Set(cases.map(c => /^feature:\s*`([^`]+)`/m.exec(c.body)?.[1]).filter(Boolean))
+  const sf = coverageByFamily(base, withScenario, data.root)
+  const cf = coverageByFamily(base, withCase, data.root)
+  const comCenario = base.filter(f => withScenario.has(f.id)).length
+  const comCaso = base.filter(f => withCase.has(f.id)).length
+  const coverage = {
+    features: base.length,
+    featuresComCenario: comCenario,
+    featuresComCaso: comCaso,
+    percentualCenario: base.length ? Math.round((comCenario / base.length) * 100) : 100,
+    percentualCaso: base.length ? Math.round((comCaso / base.length) * 100) : 100,
+    porFamilia: {},
+  }
+  for (const [family, entry] of sf) {
+    const casesEntry = cf.get(family) ?? { cobertos: 0, total: entry.total, faltam: [] }
+    coverage.porFamilia[family] = {
+      features: entry.total,
+      comCenario: entry.cobertos,
+      percentualCenario: entry.total ? Math.round((entry.cobertos / entry.total) * 100) : 0,
+      comCaso: casesEntry.cobertos,
+      percentualCaso: entry.total ? Math.round((casesEntry.cobertos / entry.total) * 100) : 0,
+      exemplosSemCenario: entry.faltam.slice(0, 5),
+      exemplosSemCaso: casesEntry.faltam.slice(0, 5),
     }
+    if (entry.faltam.length) warnings.push(`cobertura cenário em ${family}/: ${entry.cobertos}/${entry.total} (${coverage.porFamilia[family].percentualCenario}%) — sem cenário: ${page(entry.faltam, 6)}`)
+    if (casesEntry.faltam.length) warnings.push(`cobertura caso em ${family}/: ${casesEntry.cobertos}/${entry.total} (${coverage.porFamilia[family].percentualCaso}%) — sem caso: ${page(casesEntry.faltam, 6)}`)
   }
-  const familyIds = new Map()
-  for (const block of data.blocks.filter(b => b.type === 'feature')) {
-    const dir = path.dirname(block.file)
-    if (!familyIds.has(dir)) familyIds.set(dir, new Set())
-    familyIds.get(dir).add(block.id)
-  }
-  for (const row of mapRows(data)) {
-    const ids = familyIds.get(path.dirname(row.file))
-    if (ids?.has(row.feature)) continue
-    errors.push(`${relative(data.root, row.file)}:${row.line}: linha \`${row.feature}\` sem card na família. Crie o card ou remova a linha.`)
-  }
-  return { errors, warnings }
+
+  return { errors, warnings, coverage }
 }
 
 function ok(value) { return JSON.stringify(value, null, 2) }
@@ -712,11 +1164,14 @@ function jaccard(a, b) {
 }
 
 function cardText(a) {
-  const lines = [`## \`${a.id}\``, '']
+  const lines = [`## \`${a.id}\``, '', `> ${clean(a.historia || 'feature do levantamento')}`, '> Importância: 1 Prioridade: 1', '']
   if (a.historia) lines.push(`**história.** ${clean(a.historia)}`, '')
+  if (a.quem) lines.push(`**quem usa.** ${clean(a.quem)}`, '')
   if (a.entra) lines.push(`**entra.** ${clean(a.entra)}`, '')
   if (a.sai) lines.push(`**sai.** ${clean(a.sai)}`, '')
   if (a.bordas) lines.push(`**bordas.** ${clean(a.bordas)}`, '')
+  if (a.depende) lines.push(`**depende de.** ${clean(a.depende)}`, '')
+  if (a.flags) lines.push(`**flags.** ${clean(a.flags)}`, '')
   return lines.join('\n')
 }
 
@@ -773,7 +1228,7 @@ async function familyFile(root, familia) {
     await mkdir(dir, { recursive: true })
   }
   const file = path.join(dir, `${familia}.md`)
-  if (!existsSync(file)) await writeFile(file, `# ${familia}\n\n> família de features de ${familia}, com mapa e cards.\n\n**prioridade.** 1\n**importância.** 1\n\n`, 'utf8')
+  if (!existsSync(file)) await writeFile(file, `# ${familia}\n\n> família de features de ${familia}.\n\n`, 'utf8')
   return file
 }
 
@@ -815,6 +1270,10 @@ function capObject(object, cap) {
 
 function backtickIds(cell) {
   return [...String(cell ?? '').matchAll(/`([^`]+)`/g)].map(m => m[1])
+}
+
+function familyDirs(data) {
+  return [...new Set(data.blocks.filter(b => b.type === 'feature').map(b => path.dirname(b.file)))]
 }
 
 /** Linhas de todas as tabelas `## Mapa da família`, com coluna e linha. */
@@ -862,6 +1321,21 @@ function mapEdges(rows) {
       if (seen.has(key)) continue
       seen.add(key)
       edges.push([row.feature, dep])
+    }
+  }
+  return edges
+}
+
+function cardEdges(data) {
+  const edges = []
+  const seen = new Set()
+  for (const feature of data.blocks.filter(b => b.type === 'feature')) {
+    for (const dep of cardRefs(feature.body, 'depende de')) {
+      if (dep === feature.id) continue
+      const key = `${feature.id}\u0000${dep}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      edges.push([feature.id, dep])
     }
   }
   return edges
@@ -918,8 +1392,8 @@ function coverageReport(data, edges, rows) {
   const ids = new Set(data.blocks.map(b => b.id))
   const features = data.blocks.filter(b => b.type === 'feature')
   const behaviors = features.filter(b => !isIntegrationBlock(b))
-  const scenarios = data.blocks.filter(b => b.type === 'cenario')
-  const cases = data.blocks.filter(b => b.type === 'caso')
+  const scenarios = data.blocks.filter(b => b.type === 'scenario')
+  const cases = data.blocks.filter(b => b.type === 'test-case')
   const loc = (b) => `${relative(data.root, b.file)}:${b.start}`
   const label = (b) => `\`${b.id}\` — ${loc(b)}`
 
@@ -1051,31 +1525,42 @@ function coverageReport(data, edges, rows) {
 }
 
 /** Leads de revisão semântica: duplicata, ID parecido, pergunta repetida, solução e lápide. */
+function variationOf(body) {
+  return fieldText(body, 'variacao-de') || fieldText(body, 'variação de') || fieldText(body, 'variacao de')
+}
+
+function isVariationOf(a, b) {
+  const va = variationOf(a.body)
+  const vb = variationOf(b.body)
+  return va.includes(`\`${b.id}\``) || vb.includes(`\`${a.id}\``)
+}
+
 function suspectReport(data) {
   const features = data.blocks.filter(b => b.type === 'feature')
   const idsParecidos = []
   for (let i = 0; i < features.length; i++) {
     for (let j = i + 1; j < features.length; j++) {
-      const a = features[i].id
-      const b = features[j].id
-      if (a === b) continue
-      const at = new Set(a.split('-'))
-      const bt = new Set(b.split('-'))
+      const a = features[i]
+      const b = features[j]
+      if (a.id === b.id || isVariationOf(a, b)) continue
+      const at = new Set(a.id.split('-'))
+      const bt = new Set(b.id.split('-'))
       const score = jaccard(at, bt)
-      const prefix = a.startsWith(`${b}-`) || b.startsWith(`${a}-`)
+      const prefix = a.id.startsWith(`${b.id}-`) || b.id.startsWith(`${a.id}-`)
       if (prefix || (score >= 0.66 && at.size > 1 && bt.size > 1)) {
-        idsParecidos.push({ a, b, score: Number(score.toFixed(2)), prefix })
+        idsParecidos.push({ a: a.id, b: b.id, score: Number(score.toFixed(2)), prefix })
       }
     }
   }
   idsParecidos.sort((x, y) => Number(y.prefix) - Number(x.prefix) || y.score - x.score)
 
   const cardsParecidos = []
-  const featureTokens = features.map(f => ({ id: f.id, tokens: tokens(f.body) }))
+  const featureTokens = features.map(f => ({ block: f, tokens: tokens(f.body) }))
   for (let i = 0; i < featureTokens.length; i++) {
     for (let j = i + 1; j < featureTokens.length; j++) {
+      if (isVariationOf(featureTokens[i].block, featureTokens[j].block)) continue
       const score = jaccard(featureTokens[i].tokens, featureTokens[j].tokens)
-      if (score >= 0.5) cardsParecidos.push({ a: featureTokens[i].id, b: featureTokens[j].id, score: Number(score.toFixed(2)) })
+      if (score >= 0.5) cardsParecidos.push({ a: featureTokens[i].block.id, b: featureTokens[j].block.id, score: Number(score.toFixed(2)) })
     }
   }
   cardsParecidos.sort((x, y) => y.score - x.score)
@@ -1092,24 +1577,24 @@ function suspectReport(data) {
 
   const linguagemDeSolucao = []
   const lapides = []
-  const integrationRanges = new Map()
-  for (const b of data.blocks.filter(isIntegrationBlock)) {
-    const ranges = integrationRanges.get(b.file) ?? []
-    ranges.push([b.start - 1, b.end])
-    integrationRanges.set(b.file, ranges)
-  }
   for (const [file, text] of data.texts) {
-    const rel = relative(data.root, file)
-    if (!rel.startsWith('features/') && !rel.startsWith('product/')) continue
-    if (rel.endsWith('flags.md')) continue
-    const ranges = integrationRanges.get(file) ?? []
-    const lines = text.split('\n')
-    for (const [i, line] of fenceFilter(lines)) {
-      const inIntegration = ranges.some(([from, to]) => i >= from && i < to)
-      if (!inIntegration) {
-        const term = SOLUTION_TERMS_RE.exec(line)
-        if (term) linguagemDeSolucao.push(`"${term[0]}" — ${rel}:${i + 1}: ${clean(line).slice(0, 120)}`)
-      }
+    const rel = relative(data.root, file).split(path.sep).join('/')
+    if (!/^(features|product|criteria|rules|domain)\//.test(rel)) continue
+    if (/(^|\/)(README|AGENTS)\.md$/.test(rel)) continue
+    if (rel.endsWith('flags.md') || rel.startsWith('features/integrations/') || rel.startsWith('features/integracoes/')) continue
+    let insideQuestion = false
+    for (const [i, line] of fenceFilter(text.split('\n'))) {
+      if (/^##\s+perguntas abertas/i.test(line)) { insideQuestion = true; continue }
+      if (insideQuestion && /^##\s+/.test(line)) insideQuestion = false
+      if (!line.trim() || line.includes('@@') || insideQuestion) continue
+      if (/^(sem|não|nao|nunca|proibido|vedado|nenhum)\b/i.test(line.trim())) continue
+      if (/^\*\*camada\.\*\*/i.test(line.trim())) continue
+      if (/\?$/.test(line.trim())) continue
+      if (/\b(regra|não é solução|nao e solucao|o repositório descreve|o repositorio descreve)\b/i.test(line)) continue
+      const negative = /\b(sem|não|nao|nunca|proibid[oa]|vedad[oa])\b/i.test(line)
+      const term = SOLUTION_TERMS_RE.exec(line)
+      if (term && !negative) linguagemDeSolucao.push(`"${term[0]}" — ${rel}:${i + 1}: ${clean(line).slice(0, 120)}`)
+      else if (term && negative && /\b(sdk|advertising|publicidade|anúncio|anuncio)\b/i.test(term[0])) continue
       if (CHANGELOG_RE.test(line)) lapides.push(`${rel}:${i + 1}: ${clean(line).slice(0, 120)}`)
     }
   }
@@ -1125,8 +1610,9 @@ function suspectReport(data) {
 
 function reviewLayer(rel) {
   if (rel.startsWith('product/')) return 0
-  if (rel.startsWith('domain/')) return 1
-  return 2
+  if (rel.startsWith('criteria/') || rel.startsWith('rules/')) return 1
+  if (rel.startsWith('domain/')) return 2
+  return 3
 }
 
 function pushUnit(units, data, file, lines, start, end, meta) {
@@ -1282,6 +1768,36 @@ const FIELD_META = {
   'perguntas abertas': { key: 'perguntas abertas', label: 'Perguntas abertas', structured: true },
   quem: { key: 'quem usa', label: 'quem usa', structured: false },
   'quem usa': { key: 'quem usa', label: 'quem usa', structured: false },
+  'usa critério': { key: 'usa critério', label: 'usa critério', structured: false },
+  'usa criterio': { key: 'usa critério', label: 'usa critério', structured: false },
+  'variacao-de': { key: 'variacao-de', label: 'variacao-de', structured: false },
+  'variação de': { key: 'variacao-de', label: 'variacao-de', structured: false },
+  'variacao de': { key: 'variacao-de', label: 'variacao-de', structured: false },
+  'variação': { key: 'variacao-de', label: 'variacao-de', structured: false },
+  variacao: { key: 'variacao-de', label: 'variacao-de', structured: false },
+  camada: { key: 'camada', label: 'camada', structured: false },
+  flags: { key: 'flags', label: 'flags', structured: false },
+  'o que decide': { key: 'o que decide', label: 'o que decide', structured: false },
+  'entradas consideradas': { key: 'entradas consideradas', label: 'entradas consideradas', structured: false },
+  resultado: { key: 'resultado', label: 'resultado', structured: false },
+  desempate: { key: 'desempate', label: 'desempate', structured: false },
+  enunciado: { key: 'enunciado', label: 'enunciado', structured: false },
+  escopo: { key: 'escopo', label: 'escopo', structured: false },
+  origem: { key: 'origem', label: 'origem', structured: false },
+  'como verificar': { key: 'como verificar', label: 'como verificar', structured: false },
+  objetivo: { key: 'objetivo', label: 'objetivo', structured: false },
+  'começa onde': { key: 'começa onde', label: 'começa onde', structured: false },
+  'termina onde': { key: 'termina onde', label: 'termina onde', structured: false },
+  'cenários': { key: 'cenários', label: 'cenários', structured: false },
+  cenarios: { key: 'cenários', label: 'cenários', structured: false },
+  'o que faria a pessoa desistir': { key: 'o que faria a pessoa desistir', label: 'o que faria a pessoa desistir', structured: false },
+  'rótulo': { key: 'rótulo', label: 'rótulo', structured: false },
+  rotulo: { key: 'rótulo', label: 'rótulo', structured: false },
+  'definição': { key: 'definição', label: 'definição', structured: false },
+  definicao: { key: 'definição', label: 'definição', structured: false },
+  'sinônimos': { key: 'sinônimos', label: 'sinônimos', structured: false },
+  sinonimos: { key: 'sinônimos', label: 'sinônimos', structured: false },
+  'especializa': { key: 'especializa', label: 'especializa', structured: false },
 }
 
 const SECTION_KEYS = new Map()
@@ -1291,8 +1807,19 @@ SECTION_KEYS.set('fora de escopo', { key: 'fora de escopo', label: 'fora de esco
 
 /** Ordem canônica usada para inserir uma seção nova no lugar certo. */
 const CARD_ORDER = {
-  feature: ['historia', 'quem usa', 'entra', 'sai', 'variacoes', 'bordas', 'depende de', 'fora de escopo', 'perguntas abertas'],
-  integracao: ['historia', 'descricao', 'url', 'pricing', 'licenciamento', 'sdk', 'features relacionadas', 'variacoes', 'bordas', 'fora de escopo', 'perguntas abertas'],
+  feature: ['historia', 'quem usa', 'entra', 'sai', 'variacoes', 'bordas', 'usa critério', 'depende de', 'variacao-de', 'flags', 'fora de escopo', 'perguntas abertas'],
+  integration: ['historia', 'descricao', 'url', 'pricing', 'licenciamento', 'sdk', 'camada', 'features relacionadas', 'variacoes', 'bordas', 'fora de escopo', 'perguntas abertas'],
+  criterion: ['o que decide', 'entradas consideradas', 'resultado', 'desempate', 'perguntas abertas'],
+  rule: ['enunciado', 'escopo', 'origem', 'como verificar', 'perguntas abertas'],
+  journey: ['objetivo', 'começa onde', 'termina onde', 'cenários', 'o que faria a pessoa desistir', 'perguntas abertas'],
+  term: ['rótulo', 'definição', 'sinônimos', 'especializa', 'perguntas abertas'],
+  persona: ['quem é', 'perguntas abertas'],
+  entity: ['o que é', 'perguntas abertas'],
+  scenario: ['quem', 'onde', 'o que acontece', 'o que a pessoa faz', 'o que se espera', 'se der errado', 'features', 'deriva de', 'perguntas abertas'],
+  'test-case': ['dado', 'quando', 'então', 'perguntas abertas'],
+}
+function orderFor(block) {
+  return CARD_ORDER[block.type] ?? CARD_ORDER.feature
 }
 
 function normKey(text) {
@@ -1465,10 +1992,6 @@ function scanCardSections(lines, stopAtMap = true) {
   return sections
 }
 
-function orderFor(block) {
-  return isIntegrationBlock(block) ? CARD_ORDER.integracao : CARD_ORDER.feature
-}
-
 function findSection(sections, key) { return sections.find(s => s.key === key) ?? null }
 
 function renderNewSection(block, meta, valueLines, sections = [], multiCard = false) {
@@ -1520,7 +2043,7 @@ function applySectionValue(lines, section, valueLines) {
 function applyFeatureField(lines, file, rel, id, meta, valueLines, multiCard) {
   const block = parseBlocks(file, lines).find(item => item.id === id)
   if (!block) throw new Error(`${rel}: card \`${id}\` não encontrado. Confira o identificador.`)
-  if (block.type !== 'feature') throw new Error(`${rel}:${block.start}: \`${id}\` é ${block.type}, não feature. Use a ferramenta do tipo certo.`)
+  if (block.type !== 'feature' && block.type !== 'integration') throw new Error(`${rel}:${block.start}: \`${id}\` é ${block.type}, não feature/integração. Use req_card_edit para outros tipos.`)
   const contentEnd = cardContentEnd(block, lines)
   const blockLines = lines.slice(block.start - 1, contentEnd)
   const sections = scanCardSections(blockLines, block.level >= 2)
@@ -2020,7 +2543,7 @@ function mergeCardContent(dstCard, srcCard, source, target, destino, multiCard =
   const srcSections = scanCardSections(srcClean, false)
   const pseudo = { level: dstLevel, type: source.type, file: target.file, id: destino }
 
-  if (source.type === 'caso') {
+  if (source.type === 'test-case') {
     const body = srcClean.slice(1).filter(line => line.trim())
     const existingKeys = new Set(dstLines.map(line => /^(cenário|feature):/.exec(line)?.[1]).filter(Boolean))
     for (const line of body) {
@@ -2038,7 +2561,7 @@ function mergeCardContent(dstCard, srcCard, source, target, destino, multiCard =
     return dstLines
   }
 
-  if (source.type === 'cenario' || source.type === 'outro') {
+  if (source.type === 'scenario' || source.type === 'outro') {
     const fieldKey = (line) => {
       const m = /^\*\*([^*\n]+?)\.\*\*\s*(.*)$/.exec(line)
       return m ? { key: normKey(m[1]), value: m[2] } : null
@@ -2148,7 +2671,7 @@ function fileReferences(data, file) {
     const owner = data.blocks.find(b => b.file === link.file && b.start <= link.line && link.line <= b.end)
     refs.push({
       arquivo: relOf(data.root, link.file), linha: link.line, tipo: owner?.type ?? typeOf(link.file),
-      id: owner?.id, motivo: 'link', critico: owner ? owner.type === 'cenario' || owner.type === 'caso' || isIntegrationBlock(owner) : typeOf(link.file) === 'cenario' || typeOf(link.file) === 'caso',
+      id: owner?.id, motivo: 'link', critico: owner ? owner.type === 'scenario' || owner.type === 'test-case' || isIntegrationBlock(owner) : typeOf(link.file) === 'scenario' || typeOf(link.file) === 'test-case',
     })
   }
   for (const block of data.blocks) {
@@ -2156,7 +2679,7 @@ function fileReferences(data, file) {
     if (!ids.size) break
     const cited = [...ids].find(id => block.body.includes(`\`${id}\``))
     if (!cited) continue
-    const critical = block.type === 'cenario' || block.type === 'caso' || isIntegrationBlock(block)
+    const critical = block.type === 'scenario' || block.type === 'test-case' || isIntegrationBlock(block)
     if (refs.some(ref => ref.arquivo === relOf(data.root, block.file) && ref.linha === block.start && ref.id === block.id)) continue
     refs.push({
       arquivo: relOf(data.root, block.file), linha: block.start, tipo: block.type, id: block.id,
@@ -2171,6 +2694,129 @@ function fileReferences(data, file) {
     seen.add(key)
     return true
   })
+}
+
+function unitCursor(unit) { return `${unit.arquivo}:${unit.inicio}` }
+
+function cursorIndex(units, cursor) {
+  if (cursor === undefined || cursor === null || cursor === '') return 0
+  if (typeof cursor === 'number' || /^\d+$/.test(String(cursor))) {
+    const index = Number(cursor)
+    return Number.isFinite(index) ? Math.max(0, Math.min(units.length, Math.floor(index))) : 0
+  }
+  const match = /^(.*):(\d+)$/.exec(String(cursor))
+  if (!match) return 0
+  const [, arquivo, lineRaw] = match
+  const line = Number(lineRaw)
+  let candidate = units.findIndex(unit => unit.arquivo === arquivo && unit.inicio <= line && line <= unit.fim)
+  if (candidate < 0) candidate = units.findIndex(unit => unit.arquivo === arquivo && unit.inicio >= line)
+  if (candidate >= 0) return candidate
+  const next = units.findIndex(unit => unit.arquivo > arquivo)
+  return next >= 0 ? next : units.length
+}
+
+function normalizeTodoText(text) {
+  return String(text).split('\n').map(line => {
+    const matches = [...line.matchAll(/[—–-]\s*impacto:\s*(alto|m[eé]dio|baixo)\.?/gi)]
+    if (matches.length <= 1) return line
+    const impactos = matches.map(match => match[1].toLowerCase().replace('medio', 'médio'))
+    let base = line
+    for (const match of [...matches].reverse()) base = base.slice(0, match.index) + base.slice(match.index + match[0].length)
+    base = base.replace(/\s+$/, '').replace(/[.;]+$/, '')
+    return `${base} — impacto: ${impactos[impactos.length - 1]}.`
+  }).join('\n')
+}
+
+function normalizeAchado(line, impacto) {
+  let text = clean(String(line ?? '').replace(/^\s*[-*]\s*/, ''))
+  text = text.replace(/(?:\s*[—–-]\s*impacto:\s*(?:alto|m[eé]dio|baixo)\.?\s*)+$/gi, '').trim()
+  text = text.replace(/[.;]+$/, '').trim()
+  return text
+}
+
+async function readTodoReview(root) {
+  const file = path.join(root, 'TODO.md')
+  if (!existsSync(file)) return []
+  const out = []
+  const lines = (await readFile(file, 'utf8')).split('\n')
+  let inside = false
+  let level = 0
+  for (const line of lines) {
+    const heading = /^(#{1,6})\s+/.exec(line)
+    if (heading && /revis/i.test(line)) { inside = true; level = heading[1].length; continue }
+    if (inside && heading && heading[1].length <= level) inside = false
+    if (inside && /^-\s+\S/.test(line)) out.push(clean(line.replace(/^-\s*/, '')))
+  }
+  return out
+}
+
+function countBlocks(data) {
+  const by = (type) => data.blocks.filter(b => b.type === type).length
+  const features = data.blocks.filter(b => b.type === 'feature' && !isIntegrationBlock(b) && !/^\*\*aposentada\.\*\*/im.test(b.body))
+  const variations = features.filter(b => variationOf(b.body))
+  return {
+    arquivos: data.files.length,
+    unidades: data.blocks.length,
+    features: features.length - variations.length,
+    variacoes: variations.length,
+    integracoes: data.blocks.filter(isIntegrationBlock).length,
+    criteria: by('criterion'), rules: by('rule'), journeys: by('journey'),
+    cenarios: by('scenario'), casos: by('test-case'), personas: by('persona'), entidades: by('entity'), termos: by('term'),
+    perguntas: data.questions.length, mapas: familyDirs(data).length, mapasDerivados: familyDirs(data).length, mapasLegados: data.maps.length,
+    pendenciasRegistradas: 0,
+  }
+}
+
+function diagnosticCoverage(data, stats) {
+  const features = data.blocks.filter(b => b.type === 'feature' && !/^\*\*aposentada\.\*\*/im.test(b.body) &&
+    !isIntegrationBlock(b) && !(variationOf(b.body)))
+  const scenarios = data.blocks.filter(b => b.type === 'scenario')
+  const cases = data.blocks.filter(b => b.type === 'test-case')
+  const label = (block) => `${relative(data.root, block.file)}:${block.start} — \`${block.id}\``
+  const scenarioFeatures = new Map()
+  for (const scenario of scenarios) scenarioFeatures.set(scenario.id, cardRefs(scenario.body, 'features'))
+  const withScenario = new Set([].concat(...scenarioFeatures.values()))
+  const caseFeature = new Map(cases.map(item => [item.id, /^feature:\s*`([^`]+)`/m.exec(item.body)?.[1]]))
+  const caseScenario = new Map(cases.map(item => [item.id, /^cen[áa]rio:\s*`([^`]+)`/m.exec(item.body)?.[1]]))
+  const withCase = new Set([...caseFeature.values()].filter(Boolean))
+  const scenarioWithCase = new Set([...caseScenario.values()].filter(Boolean))
+  const ids = new Set(data.blocks.map(b => b.id))
+  const families = stats.porFamilia
+  const coverageFamilies = Object.entries(stats.porFamilia ?? {})
+  return {
+    featuresSemCenario: coverageFamilies.filter(([, entry]) => entry.comCenario < entry.features)
+      .map(([family, entry]) => `${family}/ — ${entry.percentualCenario}% (${entry.comCenario}/${entry.features}); exemplos: ${entry.exemplosSemCenario.join(', ') || '—'}`),
+    featuresSemCaso: coverageFamilies.filter(([, entry]) => entry.comCaso < entry.features)
+      .map(([family, entry]) => `${family}/ — ${entry.percentualCaso}% (${entry.comCaso}/${entry.features}); exemplos: ${entry.exemplosSemCaso.join(', ') || '—'}`),
+    cenariosSemCaso: scenarios.filter(s => !scenarioWithCase.has(s.id)).map(label),
+    cenariosSemFeatures: scenarios.filter(s => (scenarioFeatures.get(s.id) ?? []).length === 0).map(label),
+    cenariosSemDeriva: scenarios.filter(s => !/^\*\*deriva de\.\*\*/m.test(s.body)).map(label),
+    cenariosFeatureInexistente: [...scenarioFeatures.entries()].flatMap(([id, refs]) => refs.filter(ref => !ids.has(ref)).map(ref => `\`${id}\` cita feature \`${ref}\` inexistente`)),
+    casosSemFeature: cases.filter(c => !caseFeature.get(c.id)).map(label),
+    casosSemCenario: cases.filter(c => !caseScenario.get(c.id)).map(label),
+    casosFeatureInexistente: [...caseFeature.entries()].filter(([, id]) => id && !ids.has(id)).map(([caseId, id]) => `\`${caseId}\` cita feature \`${id}\` inexistente`),
+    casosCenarioInexistente: [...caseScenario.entries()].filter(([, id]) => id && !ids.has(id)).map(([caseId, id]) => `\`${caseId}\` cita cenário \`${id}\` inexistente`),
+    familiasSemMapa: [],
+    familiasSemFora: [],
+    dependenciasInexistentes: [],
+    ciclos: [],
+    flagsDesconhecidas: [],
+    mapaDuplicado: [],
+    mapaLinhasSemCard: [],
+    personasCitadasNaoDefinidas: (() => {
+      const out = []
+      const domain = domainIdSets(data)
+      for (const scenario of scenarios) {
+        for (const id of backtickIds(fieldText(scenario.body, 'quem'))) {
+          if (domain.personas.has(id) || domain.entities.has(id) || domain.placesOrEvents.has(id)) continue
+          if (data.blocks.some(block => block.id === id)) continue
+          out.push(`\`${id}\` — ${relative(data.root, scenario.file)}:${scenario.start}`)
+        }
+      }
+      return out
+    })(),
+    porFamilia: families,
+  }
 }
 
 export function apply(ctx, config) {
@@ -2202,33 +2848,45 @@ export function apply(ctx, config) {
   })
   const tool = (name, description, parameters, execute) => register({ name, description, parameters, execute })
 
-  tool('req_status', 'Resumo do levantamento: contagens, erros e avisos. Use antes de varrer arquivos.', {
+  tool('req_status', 'Resumo do levantamento por tipo, cobertura e carimbo de commit/hash do corpus. Use antes de varrer arquivos.', {
     raiz: { type: 'string', description: 'Raiz do repositório; omitido usa o diretório da sessão.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
-    const data = await load(root)
+    const data = await load(root, true)
     const v = validate(data)
     const by = (t) => data.blocks.filter(b => b.type === t).length
+    const features = data.blocks.filter(b => b.type === 'feature' && !isIntegrationBlock(b) && !/^\*\*aposentada\.\*\*/im.test(b.body))
+    const variations = features.filter(b => variationOf(b.body))
     return ok({
-      raiz: root, arquivos: data.files.length, features: by('feature'), integracoes: data.blocks.filter(isIntegrationBlock).length,
-      cenarios: by('cenario'), casos: by('caso'), perguntas: data.questions.length, mapas: data.maps.length,
+      ...corpusStamp(root, data),
+      raiz: root,
+      arquivos: data.files.length,
+      unidades: data.blocks.length,
+      features: features.length - variations.length,
+      variacoes: variations.length,
+      integracoes: data.blocks.filter(isIntegrationBlock).length,
+      criteria: by('criterion'), rules: by('rule'), journeys: by('journey'),
+      cenarios: by('scenario'), casos: by('test-case'), personas: by('persona'), entidades: by('entity'), termos: by('term'),
+      perguntas: data.questions.length, mapas: familyDirs(data).length, mapasDerivados: familyDirs(data).length, mapasLegados: data.maps.length,
       erros: v.errors.length, avisos: v.warnings.length,
+      cobertura: v.coverage,
       primeirosErros: v.errors.slice(0, 8), primeirosAvisos: v.warnings.slice(0, 8),
       marcas: data.marcas.length,
       primeirasMarcas: data.marcas.slice(0, 5).map(p => ({
-        arquivo: relative(root, p.file), linha: p.line, marcador: p.marker, marca: p.text, peso: p.peso,
+        arquivo: relative(root, p.file), linha: p.line, marcador: p.marker, marca: p.text, peso: p.peso, origemPeso: p.origemPeso,
       })),
     })
   })
 
-  tool('req_meta', 'Lê ou edita a descrição e a prioridade de cada identificador de 01-gather/. Cada card tem uma descrição de uma linha e a linha de Importância/Prioridade; o arquivo não tem prioridade própria.', {
+  tool('req_meta', 'Lê e ajusta descrição e peso dos cards. Importância/Prioridade existem só em feature e caso; nos demais tipos o valor é derivado na leitura e req_meta remove o bloco. normalizar aceita dry_run e devolve relatório por arquivo.', {
     acao: { type: 'string', description: 'listar (padrão), definir, resumo ou normalizar.' },
     arquivo: { type: 'string', description: 'Arquivo relativo a 01-gather, nas ações definir e resumo.' },
     id: { type: 'string', description: 'Na ação definir: identificador do card.' },
     resumo: { type: 'string', description: 'Novo texto do resumo "> ..." do arquivo.' },
-    descricao: { type: 'string', description: 'Nova descrição de uma linha do card.' },
-    prioridade: { type: 'number', description: 'Prioridade; 0 significa sem prioridade.' },
-    importancia: { type: 'number', description: 'Importância; multiplica a prioridade.' },
+    descricao: { type: 'string', description: 'Nova descrição de uma linha do card (só feature/caso).' },
+    prioridade: { type: 'number', description: 'Prioridade inteira maior ou igual a zero; só feature/caso.' },
+    importancia: { type: 'number', description: 'Importância inteira maior ou igual a zero; só feature/caso.' },
+    dry_run: { type: 'boolean', description: 'Na normalização, mostra o relatório sem gravar.' },
     limite: { type: 'number', description: 'Máximo de itens na listagem (padrão 80).' },
     raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
@@ -2236,54 +2894,81 @@ export function apply(ctx, config) {
     const data = await load(root, true)
     const action = accentless(args.acao || 'listar')
 
-    const rows = data.blocks.map((block) => ({
-      arquivo: relative(root, block.file),
-      id: block.id,
-      tipo: 'card',
-      descricao: block.meta.description ?? '',
-      prioridade: block.meta.prioridade ?? 1,
-      importancia: block.meta.importancia ?? 1,
-      produto: (block.meta.prioridade ?? 1) * (block.meta.importancia ?? 1),
-    })).sort((a, b) => b.produto - a.produto || a.arquivo.localeCompare(b.arquivo) || a.id.localeCompare(b.id))
+    const rows = data.blocks.map((block) => {
+      const weight = derivedWeight(data, block)
+      return {
+        arquivo: relative(root, block.file),
+        id: block.id,
+        tipo: block.type,
+        descricao: block.meta.description ?? '',
+        ...(WEIGHTED_TYPES.has(block.type) ? {
+          prioridade: block.meta.prioridade,
+          importancia: block.meta.importancia,
+          produto: weight,
+          editavel: true,
+        } : {
+          peso: weight,
+          origemPeso: weightOrigin(data, block),
+          editavel: false,
+        }),
+      }
+    }).sort((a, b) => {
+      const ba = data.blocks.find(x => x.id === a.id && relative(root, x.file) === a.arquivo)
+      const bb = data.blocks.find(x => x.id === b.id && relative(root, x.file) === b.arquivo)
+      if (WEIGHTED_TYPES.has(ba.type) && WEIGHTED_TYPES.has(bb.type)) return (b.produto - a.produto) || a.arquivo.localeCompare(b.arquivo) || a.id.localeCompare(b.id)
+      if (WEIGHTED_TYPES.has(ba.type)) return -1
+      if (WEIGHTED_TYPES.has(bb.type)) return 1
+      const ka = blockSortKey(data, ba)
+      const kb = blockSortKey(data, bb)
+      return compareSortKeys(ka, kb)
+    })
 
     if (action === 'listar') {
       const limit = Math.min(Number(args.limite) || 80, 300)
-      return ok({ total: rows.length, itens: rows.slice(0, limit) })
+      return ok({ total: rows.length, itens: rows.slice(0, limit), omitidos: Math.max(0, rows.length - limit) })
     }
 
     if (action === 'normalizar') {
-      const changedFiles = []
-      const semResumo = []
-      const semDescricao = []
+      const relatorio = []
       let changedCards = 0
       for (const file of data.meta.keys()) {
         const original = await readFile(file, 'utf8')
-        const info = fileMeta(original)
-        if (!info.summary) semResumo.push(relative(root, file))
+        const rel = relative(root, file)
         let text = removeMetaBlock(original)
-        let changed = text !== original
-        const lines = text.split('\n')
-        const blocks = parseBlocks(file, lines)
+        let removed = text !== original ? 1 : 0
+        const blocks = parseBlocks(file, text.split('\n'))
         for (const block of [...blocks].sort((a, b) => b.start - a.start)) {
-          const missing = !block.meta.description || block.meta.prioridade === null || block.meta.importancia === null
-          if (!missing) continue
-          const description = block.meta.description || ''
-          if (!description) semDescricao.push(`${relative(root, file)}:${block.start} \`${block.id}\``)
-          text = writeCardMeta(text, block, {
-            description,
-            prioridade: block.meta.prioridade ?? 1,
-            importancia: block.meta.importancia ?? 1,
-          })
-          changedCards++
-          changed = true
+          if (WEIGHTED_TYPES.has(block.type)) {
+            const missing = !block.meta.description || block.meta.prioridade === null || block.meta.importancia === null
+            if (!missing) continue
+            text = writeCardMeta(text, block, {
+              description: block.meta.description || '',
+              prioridade: block.meta.prioridade ?? 1,
+              importancia: block.meta.importancia ?? 1,
+            })
+            changedCards++
+            continue
+          }
+          const next = removeCardWeight(text, block)
+          if (next !== text) {
+            text = next
+            removed++
+            changedCards++
+          }
         }
-        if (changed) {
-          await writeAtomic(file, text)
-          changedFiles.push(relative(root, file))
+        if (text !== original) {
+          relatorio.push({ arquivo: rel, removidos: removed, alterado: true })
+          if (args.dry_run !== true) await writeAtomic(file, text)
         }
       }
-      invalidate(root)
-      return ok({ arquivos: changedFiles.length, cards: changedCards, semResumo: semResumo.slice(0, 40), semDescricao: semDescricao.slice(0, 40) })
+      if (args.dry_run !== true) invalidate(root)
+      return ok({
+        dry_run: args.dry_run === true,
+        arquivos: relatorio.filter(item => item.alterado).length,
+        removidos: relatorio.reduce((total, item) => total + item.removidos, 0),
+        cards: changedCards,
+        relatorio,
+      })
     }
 
     if (action === 'resumo') {
@@ -2304,8 +2989,11 @@ export function apply(ctx, config) {
       if (!existsSync(file)) throw new Error(`arquivo não encontrado: ${rel}`)
       const block = data.blocks.find((item) => item.id === clean(args.id) && item.file === file)
       if (!block) throw new Error(`card não encontrado em ${rel}: ${args.id}`)
-      if (args.prioridade !== undefined && !(Number(args.prioridade) >= 0)) throw new Error('prioridade precisa ser número maior ou igual a zero')
-      if (args.importancia !== undefined && !(Number(args.importancia) >= 0)) throw new Error('importância precisa ser número maior ou igual a zero')
+      if (!WEIGHTED_TYPES.has(block.type)) {
+        throw new Error(`${rel}:${block.start}: \`${block.id}\` é ${block.type}; o peso é derivado (${weightOrigin(data, block)}) e não pode ser escrito. Edite a feature/caso que o determina.`)
+      }
+      if (args.prioridade !== undefined && !(Number.isInteger(Number(args.prioridade)) && Number(args.prioridade) >= 0)) throw new Error('prioridade precisa ser inteiro maior ou igual a zero')
+      if (args.importancia !== undefined && !(Number.isInteger(Number(args.importancia)) && Number(args.importancia) >= 0)) throw new Error('importância precisa ser inteiro maior ou igual a zero')
       const description = args.descricao !== undefined ? clean(args.descricao) : block.meta.description ?? ''
       if (!description) throw new Error('informe a descrição do card')
       let text = await readFile(file, 'utf8')
@@ -2328,96 +3016,105 @@ export function apply(ctx, config) {
     throw new Error(`ação inválida: ${args.acao}`)
   })
 
-  tool('req_identificadores', 'Revisão de identificadores: gera tmp-revisao.txt com os problemas encontrados e o que recomendo no topo, seguido de todos os identificadores (importância, prioridade, tipo, descrição), problemas primeiro. Aplica o arquivo de volta. Use para "revisar identificadores" ou "revisar prioridades" e, no fim, "aplicar".', {
+  tool('req_identificadores', 'Revisão de identificadores em tmp/01-gather/tmp-revisao.txt: problemas e recomendações no topo; feature/caso com colunas de peso e os demais tipos em ordem derivada, sem colunas editáveis de peso. Use /revisar-prioridades e, no fim, /aplicar.', {
     acao: { type: 'string', description: 'abrir (padrão) ou aplicar.' },
-    tipos: { type: 'array', items: { type: 'string' }, description: 'Opcional: filtra por feature, test-case, cenario, outro ou todos. Omitido revisa todos.' },
+    tipos: { type: 'array', items: { type: 'string' }, description: 'Filtra por tipo (feature, test-case, scenario, criterion, rule, journey, term, persona, entity, integration) ou todos.' },
     raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
-    if (!reviewEnabled) {
-      throw new Error('revisar identificadores é feito no preset 01-gather; abra uma sessão 01-gather e use req_identificadores')
-    }
+    if (!reviewEnabled) throw new Error('/revisar-prioridades é feito no preset 01-gather; abra uma sessão 01-gather')
     const root = rootOf(args, exec)
     const data = await load(root, true)
     const action = accentless(args.acao || 'abrir')
-    const file = path.join(root, 'tmp-revisao.txt')
+    const file = await statePath(root, 'tmp-revisao.txt')
+
+    const narrativeReason = (block) => {
+      const personas = domainIdSets(data).personas
+      return narrativeDescription(block, personas)
+    }
 
     if (action === 'abrir') {
       const tipos = args.tipos && args.tipos.length ? normalizePriorityTipos(args.tipos) : null
-      const selected = tipos ? data.blocks.filter((block) => tipos.has(priorityType(block))) : [...data.blocks]
-      const personas = new Set(data.blocks.filter((block) => block.file.includes(`${path.sep}personas${path.sep}`)).map((block) => block.id))
+      const selected = data.blocks.filter(block => !tipos || tipos.has(block.type))
+      const weighted = selected.filter(block => WEIGHTED_TYPES.has(block.type))
+      const derived = selected.filter(block => !WEIGHTED_TYPES.has(block.type))
 
-      const narrativeReason = (block) => narrativeDescription(block, personas)
-
-      const missing = selected.filter((block) => !clean(block.meta.description ?? ''))
-      const problematic = selected.filter((block) => {
+      const missing = weighted.filter(block => !clean(block.meta.description ?? ''))
+      const problematic = selected.filter(block => {
         const reason = narrativeReason(block)
         return reason && reason !== 'sem descrição'
       })
-      const rank = (block) => (missing.includes(block) ? 0 : problematic.includes(block) ? 1 : 2)
-
-      const personaBlocks = data.blocks.filter((block) => block.file.includes(`${path.sep}personas${path.sep}`) && clean(block.meta.description ?? ''))
-      const groups = new Map()
-      for (const block of personaBlocks) {
-        const key = clean(block.meta.description ?? '').toLowerCase().replace(/[.;]+$/, '')
-        if (!groups.has(key)) groups.set(key, [])
-        groups.get(key).push(block)
-      }
-      const duplicatePersonas = [...groups.entries()].filter(([, list]) => list.length > 1)
-
+      const duplicatePersonas = (() => {
+        const groups = new Map()
+        for (const block of data.blocks.filter(b => b.type === 'persona' && clean(b.meta.description ?? ''))) {
+          const key = clean(block.meta.description).toLowerCase().replace(/[.;]+$/, '')
+          if (!groups.has(key)) groups.set(key, [])
+          groups.get(key).push(block)
+        }
+        return [...groups.entries()].filter(([, list]) => list.length > 1)
+      })()
       const sample = (list) => {
         const ids = list.map((block) => `\`${block.id}\``)
         return ids.slice(0, 8).join(', ') + (ids.length > 8 ? ` e mais ${ids.length - 8}` : '')
       }
 
       const problemas = []
-      if (missing.length) problemas.push(`- ${missing.length} identificador(es) sem descrição: ${sample(missing)}`)
+      if (missing.length) problemas.push(`- ${missing.length} feature/caso sem descrição: ${sample(missing)}`)
       if (problematic.length) problemas.push(`- ${problematic.length} descrição(ões) que não explicam o motivo de existir: ${sample(problematic)}`)
       for (const [key, list] of duplicatePersonas) problemas.push(`- personas com papel parecido (${key}): ${sample(list)}`)
+      const written = selected.filter(block => !WEIGHTED_TYPES.has(block.type) && (block.meta.prioridade !== null || block.meta.importancia !== null))
+      if (written.length) problemas.push(`- ${written.length} card(s) de tipo sem peso com Importância/Prioridade escrita: ${sample(written)}; use req_meta normalizar`)
       if (!problemas.length) problemas.push('- nenhum problema mecânico encontrado; revise as descrições e prioridades abaixo')
 
       const recomendacoes = []
-      if (missing.length) recomendacoes.push('- preencha a descrição com o motivo de o identificador existir no levantamento')
-      if (problematic.length) recomendacoes.push('- reescreva as descrições que narram comportamento como o motivo do identificador existir (o que ele cobre ou exemplifica no levantamento)')
-      for (const [key, list] of duplicatePersonas) recomendacoes.push(`- revise as personas ${sample(list)}: o papel "${key}" se repete; avalie se são a mesma persona`)
-      recomendacoes.push('- edite importancia e prioridade à vontade; o identificador é a chave e não deve mudar')
+      if (missing.length) recomendacoes.push('- descreva por que a feature/caso existe no levantamento')
+      if (problematic.length) recomendacoes.push('- reescreva descrições que narram comportamento; diga o que o card cobre ou exemplifica')
+      for (const [key, list] of duplicatePersonas) recomendacoes.push(`- revise as personas ${sample(list)}: o papel "${key}" se repete`)
+      if (written.length) recomendacoes.push('- rode req_meta normalizar para remover peso dos tipos derivados')
+      recomendacoes.push('- edite importancia, prioridade e descricao apenas nas linhas de feature/caso; nos outros tipos a ordem é derivada e não se edita')
 
-      const ordered = selected.sort((a, b) => {
-        const produtoA = (a.meta.prioridade ?? 1) * (a.meta.importancia ?? 1)
-        const produtoB = (b.meta.prioridade ?? 1) * (b.meta.importancia ?? 1)
-        return rank(a) - rank(b) || produtoB - produtoA || priorityType(a).localeCompare(priorityType(b)) || a.id.localeCompare(b.id)
+      const rank = (block) => (!clean(block.meta.description ?? '') ? 0 : (narrativeReason(block) && narrativeReason(block) !== 'sem descrição' ? 1 : 2))
+      weighted.sort((a, b) => rank(a) - rank(b) || derivedWeight(data, b) - derivedWeight(data, a) || a.id.localeCompare(b.id))
+      derived.sort((a, b) => {
+        const ka = blockSortKey(data, a)
+        const kb = blockSortKey(data, b)
+        return compareSortKeys(ka, kb)
       })
-      const typeWidth = Math.max('tipo'.length, ...ordered.map((block) => priorityType(block).length))
-      const idWidth = Math.max('identificador'.length, ...ordered.map((block) => block.id.length))
-      const rows = ['importancia,prioridade,tipo,identificador,descricao-identificador']
-      for (const block of ordered) {
+
+      const typeWidth = Math.max('tipo'.length, ...selected.map((block) => priorityType(block).length))
+      const idWidth = Math.max('identificador'.length, ...selected.map((block) => block.id.length))
+      const weightedRows = ['importancia,prioridade,tipo,identificador,descricao-identificador']
+      for (const block of weighted) {
         const tipo = priorityType(block).padEnd(typeWidth, ' ')
         const id = block.id.padEnd(idWidth, ' ')
         const importancia = String(block.meta.importancia ?? 1).padStart(4, ' ')
         const prioridade = String(block.meta.prioridade ?? 1).padStart(4, ' ')
-        rows.push(`${importancia},${prioridade},${tipo},${id},${csvCell(block.meta.description ?? '')}`)
+        weightedRows.push(`${importancia},${prioridade},${tipo},${id},${csvCell(block.meta.description ?? '')}`)
+      }
+      const derivedRows = ['tipo,identificador,peso,origem-peso,descricao-identificador']
+      for (const block of derived) {
+        const tipo = priorityType(block).padEnd(typeWidth, ' ')
+        const id = block.id.padEnd(idWidth, ' ')
+        derivedRows.push(`${tipo},${id},${derivedWeight(data, block)},${csvCell(weightOrigin(data, block))},${csvCell(block.meta.description ?? '')}`)
       }
 
       const text = [
-        '# Revisão de identificadores — 01-gather',
-        '',
-        '## Problemas encontrados',
-        '',
-        ...problemas,
-        '',
-        '## O que eu recomendo',
-        '',
-        ...recomendacoes,
-        '',
-        '## Identificadores',
-        '',
-        '# Edite importancia, prioridade e descricao-identificador. Linhas com problema vêm primeiro.',
-        ...rows,
-        '',
+        '# Revisão de identificadores — 01-gather', '',
+        '## Problemas encontrados', '', ...problemas, '',
+        '## O que eu recomendo', '', ...recomendacoes, '',
+        '## Identificadores com peso', '',
+        '# Edite importancia, prioridade e descricao-identificador nas linhas abaixo.',
+        ...weightedRows, '',
+        '## Identificadores sem peso (ordem derivada)', '',
+        '# peso e origem-peso são derivados; não edite essas colunas.',
+        ...derivedRows, '',
       ].join('\n')
+      await mkdir(path.dirname(file), { recursive: true })
       await writeFile(file, text, 'utf8')
       return ok({
-        arquivo: relative(root, file),
-        identificadores: ordered.length,
+        arquivo: stateLabel(root, file),
+        identificadores: selected.length,
+        comPeso: weighted.length,
+        derivados: derived.length,
         comProblema: missing.length + problematic.length,
         personasRepetidas: duplicatePersonas.length,
         problemas,
@@ -2427,45 +3124,72 @@ export function apply(ctx, config) {
     }
 
     if (action === 'aplicar') {
-      if (!existsSync(file)) throw new Error('tmp-revisao.txt não encontrado; use a ação abrir')
+      if (!existsSync(file)) throw new Error(`${relative(root, file)} não encontrado; use a ação abrir`)
       const text = await readFile(file, 'utf8')
       const lines = text.split('\n')
-      const headerIndex = lines.findIndex((line) => line.trim() === 'importancia,prioridade,tipo,identificador,descricao-identificador')
-      if (headerIndex < 0) throw new Error('cabeçalho de identificadores não encontrado; use a ação abrir')
-
-      const rows = parseCsv(lines.slice(headerIndex).join('\n'))
-      rows.shift()
       const erros = []
       const byFile = new Map()
-      for (let index = 0; index < rows.length; index++) {
-        const row = rows[index]
-        if (!row.join('').trim()) continue
-        const [importanceCell, priorityCell, , idCell, descriptionCell] = row
-        const id = clean(idCell)
-        const importancia = Number(String(importanceCell ?? '').trim().replace(',', '.'))
-        const prioridade = Number(String(priorityCell ?? '').trim().replace(',', '.'))
-        if (!id) { erros.push({ linha: index + headerIndex + 2, erro: 'identificador vazio' }); continue }
-        if (!(importancia >= 0) || !(prioridade >= 0)) { erros.push({ linha: index + headerIndex + 2, id, erro: 'importância/prioridade inválida' }); continue }
-        const block = data.blocks.find((item) => item.id === id)
-        if (!block) { erros.push({ linha: index + headerIndex + 2, id, erro: 'identificador não encontrado' }); continue }
-        if (!byFile.has(block.file)) byFile.set(block.file, [])
-        byFile.get(block.file).push({
-          block,
-          importancia,
-          prioridade,
-          description: clean(descriptionCell ?? '') || block.meta.description || '',
-        })
+      const weightedHeader = 'importancia,prioridade,tipo,identificador,descricao-identificador'
+      const derivedHeader = 'tipo,identificador,peso,origem-peso,descricao-identificador'
+      const applyRows = (rows, headerIndex, weighted) => {
+        for (let index = 0; index < rows.length; index++) {
+          const row = rows[index]
+          if (!row.join('').trim()) continue
+          const lineNumber = index + headerIndex + 2
+          let id, description, importancia, prioridade
+          if (weighted) {
+            [importancia, prioridade, , id, description] = row
+            if (!(Number(importancia.replace(',', '.')) >= 0) || !(Number(prioridade.replace(',', '.')) >= 0)) {
+              erros.push({ linha: lineNumber, id: clean(id), erro: 'importância/prioridade inválida' }); continue
+            }
+          } else {
+            [, id, , , description] = row
+          }
+          id = clean(id)
+          if (!id) { erros.push({ linha: lineNumber, erro: 'identificador vazio' }); continue }
+          const block = data.blocks.find((item) => item.id === id)
+          if (!block) { erros.push({ linha: lineNumber, id, erro: 'identificador não encontrado' }); continue }
+          if (weighted && !WEIGHTED_TYPES.has(block.type)) { erros.push({ linha: lineNumber, id, erro: `\`${id}\` é ${block.type}; use a seção sem peso` }); continue }
+          if (!weighted && WEIGHTED_TYPES.has(block.type)) { erros.push({ linha: lineNumber, id, erro: `\`${id}\` é ${block.type}; use a seção com peso` }); continue }
+          if (!byFile.has(block.file)) byFile.set(block.file, [])
+          byFile.get(block.file).push({
+            block,
+            importancia: weighted ? Number(String(importancia).replace(',', '.')) : null,
+            prioridade: weighted ? Number(String(prioridade).replace(',', '.')) : null,
+            description: clean(description ?? '') || block.meta.description || '',
+          })
+        }
       }
+      const csvEnd = (start) => {
+        let end = start + 1
+        while (end < lines.length && lines[end].trim() !== '' && !lines[end].startsWith('#') && !lines[end].startsWith('---')) end++
+        return end
+      }
+      const weightedAt = lines.indexOf(weightedHeader)
+      const derivedAt = lines.indexOf(derivedHeader)
+      if (weightedAt >= 0) {
+        const section = lines.slice(weightedAt, csvEnd(weightedAt))
+        applyRows(parseCsv(section.join('\n')).slice(1), weightedAt, true)
+      }
+      if (derivedAt >= 0) {
+        const section = lines.slice(derivedAt, csvEnd(derivedAt))
+        applyRows(parseCsv(section.join('\n')).slice(1), derivedAt, false)
+      }
+      if (weightedAt < 0 && derivedAt < 0) throw new Error('cabeçalho de identificadores não encontrado; use a ação abrir')
 
       let aplicados = 0
       for (const [target, items] of byFile) {
         let body = await readFile(target, 'utf8')
         for (const item of [...items].sort((a, b) => b.block.start - a.block.start)) {
-          body = writeCardMeta(body, item.block, {
-            description: item.description,
-            prioridade: item.prioridade,
-            importancia: item.importancia,
-          })
+          if (WEIGHTED_TYPES.has(item.block.type)) {
+            body = writeCardMeta(body, item.block, {
+              description: item.description,
+              prioridade: item.prioridade ?? item.block.meta.prioridade ?? 1,
+              importancia: item.importancia ?? item.block.meta.importancia ?? 1,
+            })
+          } else if (item.description && item.description !== item.block.meta.description) {
+            body = writeCardDescription(body, item.block, item.description)
+          }
           aplicados++
         }
         await writeAtomic(target, body)
@@ -2474,7 +3198,7 @@ export function apply(ctx, config) {
       let arquivoRemovido = null
       if (!erros.length) {
         await unlink(file)
-        arquivoRemovido = relative(root, file)
+        arquivoRemovido = stateLabel(root, file)
       }
       invalidate(root)
       const validation = validate(await load(root, true))
@@ -2492,7 +3216,7 @@ export function apply(ctx, config) {
     throw new Error(`ação inválida: ${args.acao}`)
   })
 
-  tool('req_marca', 'Lista as marcas de revisão (`!!texto`, `@@texto` ou `##texto` sem espaço) e remove a marca depois de cumprida. A ordem respeita prioridade × importância.', {
+  tool('req_marca', 'Lista as marcas inline (`!!`, `@@` ou `##` depois de texto na mesma linha) e remove só o marcador e o comentário depois de cumprido, preservando o texto anterior. A ordem usa o peso derivado do tipo; sem peso, cai para arquivo:linha.', {
     acao: { type: 'string', description: 'listar (padrão) ou concluir.' },
     arquivo: { type: 'string', description: 'Na ação concluir: arquivo relativo a 01-gather.' },
     linha: { type: 'number', description: 'Na ação concluir: linha do marcador.' },
@@ -2510,9 +3234,11 @@ export function apply(ctx, config) {
         itens: data.marcas.slice(0, limit).map((item) => ({
           arquivo: relative(root, item.file),
           linha: item.line,
+          tipo: item.tipo,
           marcador: item.marker,
           marca: item.text,
           peso: item.peso,
+          origemPeso: item.origemPeso,
         })),
         omitidos: Math.max(0, data.marcas.length - limit),
       })
@@ -2533,8 +3259,11 @@ export function apply(ctx, config) {
       if (!target) throw new Error('marca não encontrada')
       const lines = (await readFile(target.file, 'utf8')).split('\n')
       const index = target.line - 1
-      if (!marcaMarker(lines[index] ?? '')) throw new Error('a linha não é mais uma marca')
-      lines.splice(index, 1)
+      const found = marcaMarker(lines[index] ?? '')
+      if (!found) throw new Error('a linha não é mais uma marca')
+      const prefix = found.prefix.replace(/\s+$/, '')
+      if (prefix.trim()) lines[index] = prefix
+      else lines.splice(index, 1)
       const text = lines.join('\n').replace(/\n{3,}/g, '\n\n')
       await writeAtomic(target.file, text.endsWith('\n') ? text : `${text}\n`)
       invalidate(root)
@@ -2543,86 +3272,83 @@ export function apply(ctx, config) {
     throw new Error(`ação inválida: ${args.acao}`)
   })
 
-  tool('req_revisao', 'Revisão em lote: marca cada arquivo com uma linha em branco no fim para aparecer no git status e, ao concluir, restaura as marcas sem alteração real e lista o que mudou. Use quando a pessoa disser "revisar tudo".', {
-    acao: { type: 'string', description: 'iniciar (padrão), estado ou concluir.' },
+  tool('req_revisao', 'Revisão incremental sem tocar documentos: journal em tmp/01-gather/revisao.json com hash por arquivo. iniciar/estado/diff/concluir; diff revisa só o que mudou desde a última revisão.', {
+    acao: { type: 'string', description: 'iniciar (padrão), estado, diff ou concluir.' },
     raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
     const action = accentless(args.acao || 'iniciar')
     const state = await loadReview(root)
 
-    if (action === 'iniciar') {
-      if (state) {
+    if (action === 'iniciar' || action === 'reiniciar') {
+      if (state && action !== 'reiniciar') {
+        const diff = await reviewDiff(root, state)
         return ok({
           jaIniciada: true,
-          total: state.files.length,
-          arquivos: state.files.slice(0, 60).map((entry) => entry.path),
-          omitidos: Math.max(0, state.files.length - 60),
+          total: Object.keys(state.arquivos ?? {}).length,
+          alteradosDesde: diff.alterados,
+          proximo: 'acao "diff" para revisar só o que mudou',
         })
       }
-      const files = []
-      await walk(root, files)
-      const entries = []
-      for (const file of files) {
-        const before = await readFile(file, 'utf8')
-        const marked = markText(before)
-        await writeAtomic(file, marked)
-        entries.push({
-          path: relative(root, file),
-          hash: hashOf(before),
-          added: marked.length - before.length,
-          trailing: trailingNewlines(before),
-        })
-      }
-      await saveReview(root, { root, at: Date.now(), files: entries })
-      invalidate(root)
+      const arquivos = await corpusSnapshot(root)
+      const next = { versao: 1, root, iniciadaEm: new Date().toISOString(), arquivos }
+      await saveReview(root, next)
       return ok({
         iniciada: true,
-        total: entries.length,
-        arquivos: entries.slice(0, 60).map((entry) => entry.path),
-        omitidos: Math.max(0, entries.length - 60),
-        proximo: 'git status --short',
+        total: Object.keys(arquivos).length,
+        arquivos: Object.keys(arquivos).slice(0, 60),
+        omitidos: Math.max(0, Object.keys(arquivos).length - 60),
+        estado: `${STATE_REL}/${REVIEW_STATE_FILE}`,
+        proximo: 'edite normalmente e use acao "diff"',
       })
     }
 
     if (!state) throw new Error('nenhuma revisão em andamento; rode a ação iniciar')
+    const diff = await reviewDiff(root, state)
 
-    if (action === 'estado' || action === 'concluir') {
-      const alterados = []
-      const semAlteracao = []
-      const ausentes = []
-      const marcasRemovidas = []
-      for (const entry of state.files) {
-        const file = path.join(root, entry.path)
-        if (!existsSync(file)) { ausentes.push(entry.path); continue }
-        const current = await readFile(file, 'utf8')
-        if (hashOf(current) === entry.hash) { semAlteracao.push(entry.path); continue }
-        const restored = current.slice(0, Math.max(0, current.length - entry.added))
-        if (hashOf(restored) === entry.hash) {
-          if (action === 'concluir') {
-            await writeAtomic(file, restored)
-            marcasRemovidas.push(entry.path)
-          }
-          semAlteracao.push(entry.path)
-          continue
-        }
-        alterados.push(entry.path)
-        if (action === 'concluir' && trailingNewlines(current) === entry.trailing + entry.added) {
-          await writeAtomic(file, restored)
-          marcasRemovidas.push(entry.path)
-        }
-      }
-      if (action === 'concluir') {
-        await clearReview(root)
-        invalidate(root)
-      }
+    if (action === 'estado') {
       return ok({
-        ...(action === 'concluir' ? { concluida: true } : { emAndamento: true }),
-        total: state.files.length,
-        alterados,
-        semAlteracao,
-        ausentes,
-        ...(action === 'concluir' ? { marcasRemovidas } : {}),
+        emAndamento: true,
+        total: Object.keys(state.arquivos ?? {}).length,
+        iniciadaEm: state.iniciadaEm,
+        alterados: diff.alterados,
+        semAlteracao: diff.semAlteracao,
+        ausentes: diff.ausentes,
+      })
+    }
+
+    if (action === 'diff') {
+      const data = await load(root, true)
+      const changed = new Set(diff.alterados.map(item => item.arquivo))
+      const units = reviewUnits(data).filter(unit => changed.has(unit.arquivo))
+      return ok({
+        alterados: diff.alterados,
+        semAlteracao: diff.semAlteracao,
+        ausentes: diff.ausentes,
+        totalUnidades: units.length,
+        unidades: units.slice(0, 200),
+        proximoCursor: units.length ? `${units[Math.min(199, units.length - 1)].arquivo}:${units[Math.min(199, units.length - 1)].inicio}` : null,
+        truncado: units.length > 200,
+        aviso: units.length > 200 ? `mostrando 200 de ${units.length} unidades; use /revisar em lotes com o próximo cursor` : null,
+      })
+    }
+
+    if (action === 'concluir') {
+      const next = { ...state, concluidaEm: new Date().toISOString(), arquivos: diff.atual }
+      await saveReview(root, next)
+      let diffs = null
+      try {
+        const files = diff.alterados.map(item => item.arquivo).filter(item => existsSync(path.join(root, item)))
+        if (files.length) diffs = execFileSync('git', ['-C', root, 'diff', '--no-color', '--', ...files], { encoding: 'utf8' }).slice(0, 20000)
+      } catch {}
+      return ok({
+        concluida: true,
+        total: Object.keys(next.arquivos).length,
+        alterados: diff.alterados,
+        semAlteracao: diff.semAlteracao,
+        ausentes: diff.ausentes,
+        diffs,
+        journal: `${STATE_REL}/${REVIEW_STATE_FILE}`,
       })
     }
 
@@ -2679,17 +3405,53 @@ export function apply(ctx, config) {
     return ok({ id: args.id, total: refs.length, referencias: refs.slice(0, 60) })
   })
 
-  tool('req_validate', 'Roda a validação da gramática e devolve erros e avisos.', {
+  tool('req_validate', 'Roda a validação por tipo e a cobertura em três camadas. Com portao compara a cobertura com tmp/01-gather/baseline.json e só falha se ela piorar.', {
+    portao: { type: 'boolean', description: 'Compara com tmp/01-gather/baseline.json e falha só se a cobertura piorar.' },
+    atualizar_baseline: { type: 'boolean', description: 'Grava a cobertura atual como baseline em tmp/01-gather/baseline.json.' },
     raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
-    const data = await load(rootOf(args, exec))
+    const root = rootOf(args, exec)
+    const data = await load(root, true)
     const v = validate(data)
-    return ok({ erros: v.errors.slice(0, 80), avisos: v.warnings.slice(0, 80), totalErros: v.errors.length, totalAvisos: v.warnings.length })
+    const stamp = corpusStamp(root, data)
+    const base = {
+      ...stamp,
+      erros: v.errors.slice(0, 80),
+      avisos: v.warnings.slice(0, 80),
+      totalErros: v.errors.length,
+      totalAvisos: v.warnings.length,
+      cobertura: v.coverage,
+    }
+    if (args.atualizar_baseline === true) {
+      await saveJsonState(root, BASELINE_FILE, { versao: 1, ...stamp, cobertura: v.coverage })
+      return ok({ ...base, baseline: `${STATE_REL}/${BASELINE_FILE}`, baselineAtualizado: true })
+    }
+    if (args.portao === true) {
+      const previous = await loadJsonState(root, BASELINE_FILE)
+      if (!previous?.cobertura) {
+        await saveJsonState(root, BASELINE_FILE, { versao: 1, ...stamp, cobertura: v.coverage })
+        return ok({ ...base, portao: { passou: true, baseline: `${STATE_REL}/${BASELINE_FILE}`, criado: true, regressoes: [] } })
+      }
+      const regressoes = []
+      const old = previous.cobertura
+      if (Number.isFinite(old.percentualCenario) && v.coverage.percentualCenario < old.percentualCenario) regressoes.push(`cenário total: ${old.percentualCenario}% → ${v.coverage.percentualCenario}%`)
+      if (Number.isFinite(old.percentualCaso) && v.coverage.percentualCaso < old.percentualCaso) regressoes.push(`caso total: ${old.percentualCaso}% → ${v.coverage.percentualCaso}%`)
+      for (const [family, now] of Object.entries(v.coverage.porFamilia)) {
+        const before = old.porFamilia?.[family]
+        if (!before) continue
+        if (now.percentualCenario < before.percentualCenario) regressoes.push(`${family}/ cenário: ${before.percentualCenario}% → ${now.percentualCenario}%`)
+        if (now.percentualCaso < before.percentualCaso) regressoes.push(`${family}/ caso: ${before.percentualCaso}% → ${now.percentualCaso}%`)
+      }
+      const result = { ...base, portao: { passou: regressoes.length === 0, baseline: `${STATE_REL}/${BASELINE_FILE}`, regressoes, coberturaAnterior: old.porFamilia ?? {} } }
+      if (regressoes.length) throw new Error(`portão de cobertura falhou: ${regressoes.join('; ')}\n${ok(result)}`)
+      return ok(result)
+    }
+    return ok(base)
   })
 
-  tool('req_review', 'Revisão geral de product/, features/ e domain/: diagnóstico mecânico, leitura de cada documento em lotes e registro de incoerências no TODO.md. Use quando o pedido for "revisar", "revisão geral" ou "validar todos os documentos" sem gastar tokens lendo arquivo por arquivo.', {
-    acao: { type: 'string', description: 'diagnostico (padrão), lote, arquivo ou registrar.' },
-    cursor: { type: 'number', description: 'Unidade inicial do lote; use o valor devolvido em PRÓXIMO.' },
+  tool('req_review', 'Revisão geral incremental: diagnóstico com carimbo e listas paginadas, lote com cursor arquivo:linha, leitura de arquivo, diff do que mudou e registro livre no TODO.md.', {
+    acao: { type: 'string', description: 'diagnostico (padrão), lote, arquivo, diff ou registrar.' },
+    cursor: { type: 'string', description: 'Cursor estável "arquivo:linha" devolvido no lote; aceita número antigo.' },
     limite: { type: 'number', description: 'Caracteres por lote (padrão 14000; entre 2000 e 60000).' },
     detalhe: { type: 'string', description: 'curto (padrão) ou completo, no diagnóstico.' },
     arquivo: { type: 'string', description: 'Arquivo relativo a 01-gather, para a ação arquivo.' },
@@ -2703,7 +3465,7 @@ export function apply(ctx, config) {
     const acao = accentless(args.acao || 'diagnostico')
 
     if (acao === 'arquivo') {
-      const data = await load(root)
+      const data = await load(root, true)
       const rel = clean(args.arquivo).replace(/^\.\//, '').replace(new RegExp(`^${GATHER_DIR}/`), '')
       let text = [...data.texts.entries()].find(([file]) => relative(root, file) === rel)?.[1]
       if (text === undefined) {
@@ -2718,25 +3480,44 @@ export function apply(ctx, config) {
       return `${rel}:${start}-${end}\n\n${lines.slice(start - 1, end).join('\n')}`
     }
 
+    if (acao === 'diff') {
+      const state = await loadReview(root)
+      if (!state) throw new Error('nenhuma revisão em andamento; rode req_revisao ação iniciar')
+      const diff = await reviewDiff(root, state)
+      const data = await load(root, true)
+      const changed = new Set(diff.alterados.map(item => item.arquivo))
+      const units = reviewUnits(data).filter(unit => changed.has(unit.arquivo))
+      return ok({
+        ...corpusStamp(root, data),
+        alterados: diff.alterados,
+        ausentes: diff.ausentes,
+        totalUnidades: units.length,
+        unidades: units.slice(0, 100),
+        proximoCursor: units.length > 100 ? unitCursor(units[100]) : null,
+        truncado: units.length > 100,
+        aviso: units.length > 100 ? `${units.length - 100} unidades não exibidas; continue com /revisar.` : null,
+      })
+    }
+
     if (acao === 'lote') {
-      const data = await load(root)
+      const data = await load(root, true)
       const units = reviewUnits(data)
-      if (units.length === 0) return 'REVISÃO — nenhum documento em product/, features/ ou domain/.'
+      if (units.length === 0) return 'REVISÃO — nenhum documento em product/, criteria/, rules/, features/ ou domain/.'
       const limit = clampNumber(args.limite, 2000, 60000, REVIEW_LIMIT)
-      let cursor = clampNumber(args.cursor, 0, units.length, 0)
-      if (cursor >= units.length) return `REVISÃO — fim: não há unidade a partir de ${cursor} (total ${units.length}).`
-      const first = cursor
+      let index = cursorIndex(units, args.cursor)
+      if (index >= units.length) return `REVISÃO — fim: não há unidade a partir de ${typeof args.cursor === 'string' ? args.cursor : index} (total ${units.length}).`
+      const first = index
       const chosen = []
       let chars = 0
-      while (cursor < units.length) {
-        const unit = units[cursor]
+      while (index < units.length) {
+        const unit = units[index]
         if (chosen.length > 0 && chars + unit.texto.length > limit) break
         chosen.push(unit)
         chars += unit.texto.length
-        cursor++
+        index++
         if (chars >= limit) break
       }
-      const header = `REVISÃO — unidades ${first + 1}–${cursor} de ${units.length}${cursor >= units.length ? ' (fim)' : ` (restam ${units.length - cursor})`}`
+      const header = `REVISÃO — unidades ${unitCursor(chosen[0])} até ${unitCursor(chosen[chosen.length - 1])} de ${units.length}${index >= units.length ? ' (fim)' : ` (restam ${units.length - index})`}`
       const parts = chosen.map(unit => {
         const meta = [
           `${unit.arquivo}:${unit.inicio}-${unit.fim}`,
@@ -2746,8 +3527,8 @@ export function apply(ctx, config) {
         ].filter(Boolean).join(' | ')
         return `=== ${meta}\n${unit.texto}`
       })
-      const tail = cursor < units.length
-        ? `PRÓXIMO: acao "lote", cursor ${cursor}.`
+      const tail = index < units.length
+        ? `PRÓXIMO: acao "lote", cursor "${unitCursor(units[index])}".`
         : 'FIM da leitura. Corrija o que for claro e registre o resto com acao "registrar".'
       return [header, ...parts, tail].join('\n\n')
     }
@@ -2755,13 +3536,11 @@ export function apply(ctx, config) {
     if (acao === 'registrar') {
       const impacto = accentless(args.impacto || 'médio') === 'medio' ? 'médio' : accentless(args.impacto || 'médio')
       if (!['alto', 'médio', 'baixo'].includes(impacto)) throw new Error('impacto deve ser alto, médio ou baixo')
-      const lines = String(args.achados ?? '').split(/\r?\n/).map(line => clean(line.replace(/^\s*[-*]\s*/, '')).replace(/[.;]+$/, '')).filter(Boolean)
+      const lines = String(args.achados ?? '').split(/\r?\n/).map(line => normalizeAchado(line, impacto)).filter(Boolean)
       if (lines.length === 0) throw new Error('informe achados, um por linha')
       const file = path.join(root, 'TODO.md')
-      if (!existsSync(file) && !['features', 'domain', 'product'].some(dir => existsSync(path.join(root, dir)))) {
-        throw new Error('não parece um repositório de requisitos: nem TODO.md nem as camadas existem')
-      }
-      let text = existsSync(file) ? await readFile(file, 'utf8') : '# TODO\n'
+      const originalTodo = existsSync(file) ? await readFile(file, 'utf8') : '# TODO\n'
+      let text = normalizeTodoText(originalTodo)
       let haystack = accentless(text).replace(/[^a-z0-9]+/g, ' ')
       const bullets = []
       const ignorados = []
@@ -2772,71 +3551,119 @@ export function apply(ctx, config) {
         bullets.push(bullet)
         haystack += ` ${key}`
       }
-      if (bullets.length > 0) {
-        await writeAtomic(file, appendReviewBullets(text, bullets))
+      if (bullets.length > 0) text = appendReviewBullets(text, bullets)
+      if (text !== originalTodo) {
+        await writeAtomic(file, text)
         invalidate(root)
       }
       return ok({ arquivo: 'TODO.md', registrados: bullets, totalRegistrados: bullets.length, ignorados, totalIgnorados: ignorados.length })
     }
 
-    if (acao !== 'diagnostico' && acao !== 'revisao') throw new Error('acao deve ser diagnostico, lote, arquivo ou registrar')
+    if (acao !== 'diagnostico' && acao !== 'revisao') throw new Error('acao deve ser diagnostico, lote, arquivo, diff ou registrar')
 
     const data = await load(root, true)
     const validation = validate(data)
-    const rows = mapRows(data)
-    const edges = mapEdges(rows)
-    const cobertura = coverageReport(data, edges, rows)
+    const coverage = diagnosticCoverage(data, validation.coverage)
     const suspeitas = suspectReport(data)
     const units = reviewUnits(data)
     const completo = clean(args.detalhe || 'curto').toLowerCase() === 'completo'
-    const cap = completo ? 500 : 30
-    const questions = data.questions.map(q => `${q.id ?? '?'} — ${relative(root, q.file)}:${q.line}${q.ok ? ` (impacto: ${q.impacto})` : ' (formato inválido)'}`)
-    const registered = []
-    const todoFile = path.join(root, 'TODO.md')
-    if (existsSync(todoFile)) {
-      const lines = readFileSync(todoFile, 'utf8').split('\n')
-      let inside = false
-      let level = 0
-      for (const line of lines) {
-        const heading = /^(#{1,6})\s+/.exec(line)
-        if (heading && /revis/i.test(line)) { inside = true; level = heading[1].length; continue }
-        if (inside && heading && heading[1].length <= level) inside = false
-        if (inside && /^-\s+\S/.test(line)) registered.push(clean(line.replace(/^-\s*/, '')))
-      }
+    const cap = completo ? 40 : 20
+    const truncamento = {}
+    const paged = (key, items) => {
+      if (items.length > cap) truncamento[key] = { total: items.length, exibidos: cap, cursor: cap, cursorToken: `${key}:${cap}`, proximo: cap, aviso: `${items.length - cap} item(ns) omitido(s); refine ou use detalhe "completo".` }
+      return capList(items, cap)
     }
-    return ok({
+    const questions = data.questions.map(q => `${q.id ?? '?'} — ${relative(root, q.file)}:${q.line}${q.ok ? ` (impacto: ${q.impacto})` : ' (formato inválido)'}`)
+    const registered = await readTodoReview(root)
+    const cobertura = {}
+    for (const [key, value] of Object.entries(coverage)) cobertura[key] = Array.isArray(value) ? paged(`cobertura.${key}`, value) : value
+    cobertura.totais = Object.fromEntries(Object.entries(coverage).filter(([, value]) => Array.isArray(value)).map(([key, value]) => [key, value.length]))
+    const output = {
+      ...corpusStamp(root, data),
       raiz: root,
-      contagens: {
-        arquivos: data.files.length,
-        features: data.blocks.filter(b => b.type === 'feature').length,
-        integracoes: data.blocks.filter(isIntegrationBlock).length,
-        cenarios: data.blocks.filter(b => b.type === 'cenario').length,
-        casos: data.blocks.filter(b => b.type === 'caso').length,
-        perguntas: data.questions.length,
-        mapas: data.maps.length,
-        pendenciasRegistradas: registered.length,
-      },
+      contagens: { ...countBlocks(data), pendenciasRegistradas: registered.length },
       validacao: {
         totalErros: validation.errors.length,
-        erros: capList(validation.errors, completo ? 500 : 120),
+        erros: paged('validacao.erros', validation.errors),
         totalAvisos: validation.warnings.length,
-        avisos: capList(validation.warnings, completo ? 500 : 20),
+        avisos: paged('validacao.avisos', validation.warnings),
       },
-      cobertura: capObject(cobertura, cap),
+      cobertura,
       perguntas: {
         total: data.questions.length,
         altas: data.questions.filter(q => q.ok && q.impacto === 'alto').length,
-        lista: capList(questions, cap),
+        lista: paged('perguntas.lista', questions),
       },
-      suspeitas: capObject(suspeitas, cap),
-      pendenciasRegistradas: capList(registered, cap),
+      suspeitas: Object.fromEntries(Object.entries(suspeitas).map(([key, value]) => [key, Array.isArray(value) ? paged(`suspeitas.${key}`, value) : value])),
+      pendenciasRegistradas: paged('pendenciasRegistradas', registered),
       leitura: {
         unidades: units.length,
         caracteres: units.reduce((total, unit) => total + unit.texto.length, 0),
-        proximo: units.length > 0 ? 'acao "lote", cursor 0' : null,
+        proximo: units.length > 0 ? 'acao "lote", cursor ""' : null,
       },
       protocolo: REVIEW_PROTOCOL,
+      truncado: Object.keys(truncamento).length > 0,
+      truncamento,
+      avisoTruncamento: Object.keys(truncamento).length ? `saída truncada em ${Object.keys(truncamento).length} lista(s); cada lista traz total, itens exibidos e cursor no objeto truncamento.` : null,
+    }
+    return ok(output)
+  })
+
+  tool('req_mapa', 'Calcula o mapa da família em memória a partir dos cards (sem tabela manual e sem coluna fontes). Com gravar, escreve apenas tmp/01-gather/MAP.md.', {
+    familia: { type: 'string', description: 'Família em features/ ou nome da pasta; omitido devolve todas.' },
+    gravar: { type: 'boolean', description: 'Grava o mapa em tmp/01-gather/MAP.md; nunca em documento.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
+  }, async (args, exec) => {
+    const root = rootOf(args, exec)
+    const data = await load(root, true)
+    const all = familyDirs(data)
+    let dirs = all
+    if (clean(args.familia)) {
+      const wanted = clean(args.familia).replace(/^features\//, '').replace(/\/$/, '')
+      dirs = all.filter(dir => path.basename(dir) === wanted || relative(root, dir).split(path.sep).join('/') === `features/${wanted}`)
+      if (!dirs.length) throw new Error(`família não encontrada: ${args.familia}`)
+    }
+    const families = dirs.sort().map(dir => {
+      const rows = []
+      const provedores = {}
+      const features = data.blocks.filter(b => b.type === 'feature' && path.dirname(b.file) === dir)
+        .sort((a, b) => compareSortKeys(blockSortKey(data, a), blockSortKey(data, b)))
+      for (const feature of features) {
+        let quem = backtickIds(fieldText(feature.body, 'quem usa'))
+        if (!quem.length) {
+          const names = []
+          for (const scenario of data.blocks.filter(b => b.type === 'scenario' && cardRefs(b.body, 'features').includes(feature.id))) {
+            names.push(...backtickIds(fieldText(scenario.body, 'quem')))
+          }
+          quem = [...new Set(names)]
+        }
+        const flags = cardRefs(feature.body, 'flags')
+        const depende = cardRefs(feature.body, 'depende de')
+        const variacao = backtickIds(variationOf(feature.body))[0] ?? ''
+        rows.push({ feature: feature.id, quem, flags, depende, ...(variacao ? { variacaoDe: variacao } : {}) })
+        const providers = data.blocks.filter(isIntegrationBlock)
+          .filter(integration => relatedIds(integration.body).includes(feature.id))
+          .map(integration => integration.id)
+        provedores[feature.id] = providers
+      }
+      const cols = ['feature', 'quem', 'flags', 'depende']
+      const lines = [
+        `## ${relative(root, dir).split(path.sep).join('/') || path.basename(dir)}`,
+        '',
+        `| ${cols.join(' | ')} |`,
+        `|${cols.map(() => '---').join('|')}|`,
+        ...rows.map(row => `| ${[`\`${row.feature}\``, row.quem.map(id => `\`${id}\``).join(', ') || '—', row.flags.map(id => `\`${id}\``).join(', ') || '—', row.depende.map(id => `\`${id}\``).join(', ') || '—'].join(' | ')} |`),
+      ]
+      return { familia: path.basename(dir), diretorio: relative(root, dir).split(path.sep).join('/'), colunas: cols, linhas: rows, provedores, mapa: lines.join('\n') }
     })
+    const markdown = ['# Mapa derivado — 01-gather', '', '> gerado por req_mapa a partir dos cards; não é documento versionado.', '', ...families.map(f => f.mapa), ''].join('\n')
+    const result = { familias: families, total: families.reduce((n, f) => n + f.linhas.length, 0), mapa: markdown, arquivo: null, ...(families.length === 1 ? { familia: families[0].familia, colunas: families[0].colunas, linhas: families[0].linhas, provedores: families[0].provedores } : {}) }
+    if (args.gravar === true) {
+      const file = await statePath(root, MAP_FILE)
+      await writeFile(file, markdown, 'utf8')
+      result.arquivo = stateLabel(root, file)
+    }
+    return ok(result)
   })
 
   tool('req_graph', 'Mostra dependências de entrada e saída de um identificador, ou os órfãos.', {
@@ -2844,7 +3671,7 @@ export function apply(ctx, config) {
     raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const data = await load(rootOf(args, exec))
-    const edges = mapEdges(mapRows(data))
+    const edges = cardEdges(data)
     const offers = integrationOffers(data)
     if (!args.id) {
       const referenced = new Set([...edges.flat(), ...offers.keys(), ...[...offers.values()].flat()])
@@ -2874,20 +3701,19 @@ export function apply(ctx, config) {
   }, async (args, exec) => {
     const root = rootOf(args, exec)
     assertId(args.id)
-    if (args.id.startsWith(INTEGRATION_PREFIX) || args.familia === 'integracoes') throw new Error('integração usa req_integration_create')
+    if (args.id.startsWith(INTEGRATION_PREFIX) || args.familia === 'integracoes' || args.familia === 'integrations') throw new Error('integração usa req_integration_create')
     const data = await load(root, true)
     if (data.blocks.some(b => b.id === args.id)) throw new Error(`identificador já existe: ${args.id}`)
     const file = await familyFile(root, args.familia)
     let text = await readFile(file, 'utf8')
-    text = insertBefore(text, '## Mapa da família', cardText(args))
-    const row = `| \`${args.id}\` | ${clean(args.quem) || '—'} | ${clean(args.flags) || '—'} | ${clean(args.depende) || '—'} |`
-    text = addMapRow(text, row)
+    const card = cardText(args)
+    text = text.includes('## Mapa da família') ? insertBefore(text, '## Mapa da família', card) : text.trimEnd() + '\n\n' + card + '\n'
     await writeAtomic(file, text)
     invalidate(root)
-    return ok({ criado: args.id, arquivo: relative(root, file), mapa: row })
+    return ok({ criado: args.id, arquivo: relative(root, file), mapa: null, aviso: 'o mapa é derivado; use req_mapa' })
   })
 
-  tool('req_integration_create', 'Cria card completo de integração (descrição, url, pricing, licenciamento e features relacionadas) em features/integracoes/.', {
+  tool('req_integration_create', 'Cria card completo de integração (descrição, url, pricing, licenciamento, features relacionadas e camada) em features/integrations/.', {
     id: { type: 'string', required: true, description: 'Identificador integracao-<provedor>.' },
     historia: { type: 'string', required: true, description: 'Uma frase na voz da pessoa.' },
     descricao: { type: 'string', required: true, description: 'O que a integração entrega e o que não entrega.' },
@@ -2896,6 +3722,7 @@ export function apply(ctx, config) {
     licenciamento: { type: 'string', required: true, description: 'O que os termos permitem: guardar, cachear, redistribuir, atribuição, uso comercial.' },
     relacionadas: { type: 'string', required: true, description: 'Features que a integração atende, uma por linha ou separadas por vírgula.' },
     linguagens: { type: 'string', description: 'Se houver SDK: linguagens suportadas. Omitir quando não houver SDK.' },
+    camada: { type: 'string', description: 'frontend, backend ou ambos. Único campo de decisão de arquitetura do card.' },
     variacoes: { type: 'string', description: 'Feature desligada ou região; tabela ou texto.' },
     bordas: { type: 'string', description: 'Falha do provedor, limite, preço que muda, feature não coberta.' },
     fora: { type: 'string', description: 'O que a integração não faz.' },
@@ -2905,18 +3732,20 @@ export function apply(ctx, config) {
     assertId(args.id)
     if (!args.id.startsWith(INTEGRATION_PREFIX)) throw new Error(`integração deve começar com ${INTEGRATION_PREFIX}`)
     if (!/^https?:\/\//i.test(String(args.url).trim())) throw new Error('url deve começar com http(s)')
+    const camada = clean(args.camada)
+    if (camada && !/^(frontend|backend|ambos)$/i.test(camada)) throw new Error('camada deve ser frontend, backend ou ambos')
     const data = await load(root, true)
     if (data.blocks.some(b => b.id === args.id)) throw new Error(`identificador já existe: ${args.id}`)
     const related = relatedLines(args.relacionadas)
     if (related === '') throw new Error('informe ao menos uma feature relacionada')
-    const dir = path.join(root, 'features', 'integracoes')
+    const dir = path.join(root, 'features', 'integrations')
     await mkdir(dir, { recursive: true })
     const file = path.join(dir, `${args.id}.md`)
     if (existsSync(file)) throw new Error(`arquivo já existe: ${relative(root, file)}`)
     const lines = [
       `# \`${args.id}\``, '',
       `> ${clean(args.descricao)}`, '',
-      '**prioridade.** 1', '**importância.** 1', '',
+      ...(camada ? [`**camada.** ${camada.toLowerCase()}`, ''] : []),
       '## descrição', '', clean(args.descricao), '',
       '## história', '', clean(args.historia), '',
       '## url', '', ...urlLines(args.url).map(url => `- ${url}`), '',
@@ -2927,9 +3756,6 @@ export function apply(ctx, config) {
       ...(args.variacoes ? ['## variações', '', String(args.variacoes).trim(), ''] : []),
       ...(args.bordas ? ['## bordas', '', clean(args.bordas), ''] : []),
       ...(args.fora ? ['## fora de escopo', '', clean(args.fora), ''] : []),
-      '## Mapa da família', '',
-      '| feature | quem | flags | depende |', '|---|---|---|---|',
-      `| \`${args.id}\` | — | — | — |`, '',
     ]
     await writeAtomic(file, lines.join('\n'))
     invalidate(root)
@@ -3017,7 +3843,7 @@ export function apply(ctx, config) {
         if (!campo) throw new Error(`item ${index + 1} (\`${id}\`): informe o campo "campo".`)
         const block = data.blocks.find(item => item.id === id)
         if (!block) throw new Error(`item ${index + 1}: identificador \`${id}\` não encontrado. Confira o id.`)
-        if (block.type !== 'feature') throw new Error(`item ${index + 1}: \`${id}\` é ${block.type}, não feature. Use a ferramenta do tipo certo.`)
+        if (block.type !== 'feature' && block.type !== 'integration') throw new Error(`item ${index + 1}: \`${id}\` é ${block.type}, não feature/integração. Use req_card_edit para outros tipos.`)
         const meta = fieldMeta(campo)
         if (!meta) throw new Error(`item ${index + 1} (\`${id}\`): campo inválido "${campo}". Use historia, quem usa, entra, sai, variações, bordas, depende, fora de escopo, descricao, url, pricing, licenciamento, sdk, linguagens, relacionadas ou variacoes.`)
         const file = block.file
@@ -3084,7 +3910,7 @@ export function apply(ctx, config) {
     return ok(await withValidation(root, result))
   })
 
-  tool('req_map_row', 'Edita a tabela "## Mapa da família" por linha: set (feature/quem/fontes/flags/depende), add, remove ou move junto com o card. Rejeita curinga e ciclo de dependência; avisa quando a linha não tem card.', {
+  tool('req_map_row', 'Exceção explícita para corrigir manualmente tmp/01-gather/MAP.md. O mapa normal é derivado: use req_mapa. Sem {excecao:true} e arquivo em tmp/01-gather/, a ferramenta recusa.', {
     operacao: { type: 'string', required: true, description: 'set, add, remove ou move.' },
     id: { type: 'string', required: true, description: 'Identificador da feature na linha.' },
     arquivo: { type: 'string', description: 'Arquivo do mapa (relativo a 01-gather).' },
@@ -3099,12 +3925,20 @@ export function apply(ctx, config) {
     destinoFamilia: { type: 'string', description: 'No move: família de destino quando não houver arquivo.' },
     origem: { type: 'string', description: 'No move: arquivo de origem do card, quando o id aparece em mais de um lugar.' },
     dry_run: { type: 'boolean', description: 'Devolve o diff sem gravar.' },
+    excecao: { type: 'boolean', description: 'Confirma a exceção explícita; só para tmp/01-gather/MAP.md.' },
     raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
     const op = normKey(args.operacao)
     if (!['set', 'add', 'remove', 'move'].includes(op)) throw new Error(`operação inválida: ${args.operacao}. Use set, add, remove ou move.`)
     assertId(args.id)
+    if (args.excecao !== true) {
+      throw new Error('o mapa da família é derivado dos cards; não edite tabela em documento. Use req_mapa para ver/gravar tmp/01-gather/MAP.md. Para uma correção manual excepcional em tmp/01-gather/MAP.md, repita com {"excecao":true,"arquivo":"tmp/01-gather/MAP.md"}.')
+    }
+    const stateMapValue = `${STATE_REL}/${MAP_FILE}`
+    if (!clean(args.arquivo) || clean(args.arquivo).replace(/^\.\//, '') !== stateMapValue) {
+      throw new Error(`req_map_row só aceita exceção explícita em ${stateMapValue}; para o mapa normal use req_mapa.`)
+    }
     const data = await load(root, true)
 
     if (op === 'move') {
@@ -3118,7 +3952,8 @@ export function apply(ctx, config) {
     }
 
     let file = null
-    if (args.arquivo) file = safeInside(root, clean(args.arquivo))
+    if (args.arquivo === stateMapValue) file = await statePath(root, MAP_FILE)
+    else if (args.arquivo) file = safeInside(root, clean(args.arquivo))
     else if (args.familia) file = await familyPath(root, args.familia)
     else {
       const hits = mapRows(data).filter(item => item.feature === args.id)
@@ -3279,7 +4114,7 @@ export function apply(ctx, config) {
     return ok(await withValidation(root, result))
   })
 
-  tool('req_doc_edit', 'Edita prosa fora de card (product/**, features/**.md e README de família) por âncora de seção: replace de trecho exato, append ao fim da seção ou delete da seção. Exige trecho único, devolve diff e não toca em card.', {
+  tool('req_doc_edit', 'Edita prosa fora de card em product/, criteria/, rules/, domain/ e features/ por âncora de seção: replace, append ou delete. Exige trecho único, devolve diff e não toca em card.', {
     arquivo: { type: 'string', required: true, description: 'Arquivo .md relativo a 01-gather.' },
     ancora: { type: 'string', required: true, description: 'Título da seção, com ou sem ##.' },
     operacao: { type: 'string', required: true, description: 'replace, append ou delete.' },
@@ -3295,8 +4130,8 @@ export function apply(ctx, config) {
     const file = safeInside(root, clean(args.arquivo))
     const rel = relOf(root, file)
     const relPosix = rel.split(path.sep).join('/')
-    const allowed = /^(product\/|features\/)/.test(relPosix) && relPosix.endsWith('.md')
-    if (!allowed) throw new Error(`${rel}: req_doc_edit edita prosa em product/** e features/*.md. Para card use req_feature_update; para arquivo fora dessas camadas, informe o caminho correto.`)
+    const allowed = /^(product\/|criteria\/|rules\/|domain\/|features\/)/.test(relPosix) && relPosix.endsWith('.md') && !relPosix.endsWith('/README.md')
+    if (!allowed) throw new Error(`${rel}: req_doc_edit edita prosa em product/, criteria/, rules/, domain/ e features/. Para card use req_card_edit; README de índice não é permitido.`)
     if (!existsSync(file)) throw new Error(`${rel}: arquivo não encontrado. Confira o caminho relativo a 01-gather.`)
     const data = await load(root, true)
     const split = splitText(await readFile(file, 'utf8'))
@@ -3509,7 +4344,7 @@ export function apply(ctx, config) {
     }, data))
   })
 
-  tool('req_scenario_create', 'Cria um cenário em domain/cenarios, no arquivo da persona.', {
+  tool('req_scenario_create', 'Cria um cenário em domain/scenarios, no arquivo da persona.', {
     id: { type: 'string', required: true, description: 'Identificador do cenário.' },
     quem: { type: 'string', required: true, description: 'Persona, com crase.' },
     onde: { type: 'string', required: true, description: 'Lugar concreto.' },
@@ -3525,7 +4360,7 @@ export function apply(ctx, config) {
     const data = await load(root, true)
     if (data.blocks.some(b => b.id === args.id)) throw new Error(`identificador já existe: ${args.id}`)
     const persona = clean(args.quem).replace(/`/g, '') || 'geral'
-    const dir = path.join(root, 'domain', 'cenarios')
+    const dir = path.join(root, 'domain', 'scenarios')
     await mkdir(dir, { recursive: true })
     const file = path.join(dir, `${persona}.md`)
     const block = [
@@ -3537,7 +4372,7 @@ export function apply(ctx, config) {
       ...(args.features ? [`**features.** ${args.features}`] : []),
       '**deriva de.** —', '',
     ].join('\n')
-    const text = existsSync(file) ? await readFile(file, 'utf8') : `# ${persona}\n\n`
+    const text = existsSync(file) ? await readFile(file, 'utf8') : `# ${persona}\n\n> cenários de ${persona}.\n\n`
     await writeAtomic(file, text.trimEnd() + '\n\n' + block)
     invalidate(root)
     return ok({ criado: args.id, arquivo: relative(root, file) })
@@ -3561,9 +4396,9 @@ export function apply(ctx, config) {
     const dir = path.join(root, 'domain', 'test-cases')
     await mkdir(dir, { recursive: true })
     const file = path.join(dir, `${slug(args.tema) || 'geral'}.md`)
-    const block = [`## \`${args.id}\``, '', `cenário: \`${args.cenario}\``, `feature: \`${args.feature}\``, '',
+    const block = [`## \`${args.id}\``, '', '> caso de teste do comportamento.', '> Importância: 1 Prioridade: 1', '', `cenário: \`${args.cenario}\``, `feature: \`${args.feature}\``, '',
       `dado que ${clean(args.dado)}`, `quando ${clean(args.quando)}`, `então ${clean(args.entao)}`, ''].join('\n')
-    const text = existsSync(file) ? await readFile(file, 'utf8') : `# test-cases — ${slug(args.tema) || 'geral'}\n\n`
+    const text = existsSync(file) ? await readFile(file, 'utf8') : `# test-cases — ${slug(args.tema) || 'geral'}\n\n> casos de teste de ${slug(args.tema) || 'geral'}.\n\n`
     await writeAtomic(file, text.trimEnd() + '\n\n' + block)
     invalidate(root)
     return ok({ criado: args.id, arquivo: relative(root, file) })
@@ -3603,11 +4438,11 @@ export function apply(ctx, config) {
       casos.forEach((id, index) => {
         const cenario = clean(args.cenario) || (cenarios.length === 1 ? cenarios[0] : (cenarios[index] ?? ''))
         const feature = clean(args.feature) || (features.length === 1 ? features[0] : (features[index] ?? ''))
-        work.push({ id, tipo: 'caso', cenario, feature })
+        work.push({ id, tipo: 'test-case', cenario, feature })
       })
       cenarios.forEach((id, index) => {
         const target = clean(args.feature) || (features.length === 1 ? features[0] : (features[index] ?? ''))
-        work.push({ id, tipo: 'cenario', cenario: '', feature: target })
+        work.push({ id, tipo: 'scenario', cenario: '', feature: target })
       })
     }
 
@@ -3629,15 +4464,15 @@ export function apply(ctx, config) {
       try {
         const block = byId.get(item.id)
         if (!block) throw new Error(`\`${item.id}\` não encontrado no índice. Confira o identificador.`)
-        if (item.tipo === 'caso') {
-          if (block.type !== 'caso') throw new Error(`${relOf(root, block.file)}:${block.start}: \`${item.id}\` é ${block.type}, não caso. Use a lista correta.`)
+        if (item.tipo === 'test-case') {
+          if (block.type !== 'test-case') throw new Error(`${relOf(root, block.file)}:${block.start}: \`${item.id}\` é ${block.type}, não test-case. Use a lista correta.`)
           if (!item.cenario && !item.feature) {
-            results.push({ id: item.id, tipo: 'caso', resultado: 'ignorado', motivo: 'sem cenário ou feature informado; nada a ligar.' })
+            results.push({ id: item.id, tipo: 'test-case', resultado: 'ignorado', motivo: 'sem cenário ou feature informado; nada a ligar.' })
             continue
           }
           if (item.cenario) {
             const c = byId.get(item.cenario)
-            if (!c || c.type !== 'cenario') throw new Error(`cenário \`${item.cenario}\` não existe${c ? ` (é ${c.type})` : ''}. Crie o cenário ou corrija o id.`)
+            if (!c || c.type !== 'scenario') throw new Error(`cenário \`${item.cenario}\` não existe${c ? ` (é ${c.type})` : ''}. Crie o cenário ou corrija o id.`)
           }
           if (item.feature) {
             const f = byId.get(item.feature)
@@ -3662,15 +4497,15 @@ export function apply(ctx, config) {
           if (item.cenario) changed = set('cenário', item.cenario) || changed
           if (item.feature) changed = set('feature', item.feature) || changed
           if (!changed) {
-            results.push({ id: item.id, tipo: 'caso', resultado: 'ignorado', motivo: 'já ligado a esses valores.', arquivo: relOf(root, block.file), linha: now.start })
+            results.push({ id: item.id, tipo: 'test-case', resultado: 'ignorado', motivo: 'já ligado a esses valores.', arquivo: relOf(root, block.file), linha: now.start })
             continue
           }
           ov.lines.splice(now.start - 1, now.end - now.start + 1, ...card)
-          results.push({ id: item.id, tipo: 'caso', resultado: 'ligado', arquivo: relOf(root, block.file), linha: now.start, cenario: item.cenario || undefined, feature: item.feature || undefined })
-        } else if (item.tipo === 'cenario') {
-          if (block.type !== 'cenario') throw new Error(`${relOf(root, block.file)}:${block.start}: \`${item.id}\` é ${block.type}, não cenário. Use a lista correta.`)
+          results.push({ id: item.id, tipo: 'test-case', resultado: 'ligado', arquivo: relOf(root, block.file), linha: now.start, cenario: item.cenario || undefined, feature: item.feature || undefined })
+        } else if (item.tipo === 'scenario') {
+          if (block.type !== 'scenario') throw new Error(`${relOf(root, block.file)}:${block.start}: \`${item.id}\` é ${block.type}, não cenário. Use a lista correta.`)
           if (!item.feature) {
-            results.push({ id: item.id, tipo: 'cenario', resultado: 'ignorado', motivo: 'sem feature informada para o cenário.', arquivo: relOf(root, block.file), linha: block.start })
+            results.push({ id: item.id, tipo: 'scenario', resultado: 'ignorado', motivo: 'sem feature informada para o cenário.', arquivo: relOf(root, block.file), linha: block.start })
             continue
           }
           const f = byId.get(item.feature)
@@ -3682,7 +4517,7 @@ export function apply(ctx, config) {
           const at = card.findIndex(line => /^\*\*features\.\*\*/.test(line))
           const current = at >= 0 ? parseIds(card[at].replace(/^\*\*features\.\*\*/, '')) : []
           if (current.includes(item.feature)) {
-            results.push({ id: item.id, tipo: 'cenario', resultado: 'ignorado', motivo: `já cita \`${item.feature}\` em **features.**.`, arquivo: relOf(root, block.file), linha: now.start })
+            results.push({ id: item.id, tipo: 'scenario', resultado: 'ignorado', motivo: `já cita \`${item.feature}\` em **features.**.`, arquivo: relOf(root, block.file), linha: now.start })
             continue
           }
           const next = formatIds([...current, item.feature])
@@ -3693,7 +4528,7 @@ export function apply(ctx, config) {
             card.splice(insertAt, 0, `**features.** ${next}`)
           }
           ov.lines.splice(now.start - 1, now.end - now.start + 1, ...card)
-          results.push({ id: item.id, tipo: 'cenario', resultado: 'ligado', arquivo: relOf(root, block.file), linha: now.start, feature: item.feature })
+          results.push({ id: item.id, tipo: 'scenario', resultado: 'ligado', arquivo: relOf(root, block.file), linha: now.start, feature: item.feature })
         } else {
           results.push({ id: item.id, tipo: item.tipo ?? '?', resultado: 'ignorado', motivo: `tipo ${item.tipo ?? '?'} não recebe vínculo por esta ferramenta; use casos ou cenarios.` })
         }
@@ -3858,7 +4693,7 @@ export function apply(ctx, config) {
     return ok(await withValidation(root, result))
   })
 
-  tool('req_delete', 'Remove um arquivo de documento com confirmação explícita, backup em .req-backup/ e recusa se cenário, caso ou integração o referenciar.', {
+  tool('req_delete', 'Remove um arquivo de documento com confirmação explícita, backup em tmp/01-gather/backup/ e recusa se cenário, caso ou integração o referenciar.', {
     arquivo: { type: 'string', required: true, description: 'Arquivo .md relativo a 01-gather.' },
     confirmar: { type: 'boolean', required: true, description: 'Precisa ser true; confirma a remoção.' },
     dry_run: { type: 'boolean', description: 'Devolve o diff sem gravar.' },
@@ -3871,7 +4706,7 @@ export function apply(ctx, config) {
     if (!rel.endsWith('.md')) throw new Error(`${rel}: req_delete remove documentos .md. Informe o arquivo com extensão.`)
     if (!existsSync(file)) throw new Error(`${rel}: arquivo não encontrado. Confira o caminho relativo a 01-gather.`)
     const data = await load(root, true)
-    const cards = data.blocks.filter(b => b.file === file && ['feature', 'cenario', 'caso'].includes(b.type))
+    const cards = data.blocks.filter(b => b.file === file && ['feature', 'scenario', 'test-case'].includes(b.type))
     if (cards.length) {
       throw new Error(`${rel}:${cards[0].start}: req_delete remove documentos, não cards. O arquivo contém ${cards.length > 1 ? `${cards.length} cards` : `o card \`${cards[0].id}\``}. Use req_archive para aposentar uma feature ou req_merge para absorver um identificador; depois remova o arquivo vazio.`)
     }
@@ -3883,11 +4718,11 @@ export function apply(ctx, config) {
     const warnings = refs.filter(ref => !ref.critico).map(ref => `${ref.arquivo}:${ref.linha}: ${ref.tipo}${ref.id ? ` \`${ref.id}\`` : ''} referencia o arquivo por ${ref.motivo}; o link ficará quebrado após a remoção.`)
     const text = await readFile(file, 'utf8')
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-    const backup = path.join(root, '.req-backup', stamp, rel)
+    const backup = path.join(await statePath(root, 'backup'), stamp, rel)
     const result = {
       acao: 'removido',
       arquivo: rel,
-      backup: relOf(root, backup),
+      backup: stateLabel(root, backup),
       dry_run: args.dry_run === true,
       avisos: warnings,
       diff: computeDiff(splitText(text).lines, []),
@@ -4011,14 +4846,7 @@ export function apply(ctx, config) {
       const ov = overlayFor(file)
       const text = joinText(ov.lines, ov.eol)
       const parsed = parseMap(text)
-      if (!parsed.range) {
-        if (file === target.file && target.type === 'feature') {
-          const cells = MAP_DEFAULT_COLUMNS.map(name => name === 'feature' ? `\`${destino}\`` : (mergedRow[name] ?? '—'))
-          const next = addMapRow(text, joinTableRow(cells))
-          ov.lines = splitText(next).lines
-        }
-        continue
-      }
+      if (!parsed.range) continue
       const rows = parsed.rows.filter(row => row.feature === destino)
       if (file !== target.file) {
         for (const row of [...rows].sort((a, b) => b.line - a.line)) ov.lines.splice(row.line, 1)
@@ -4071,7 +4899,7 @@ export function apply(ctx, config) {
         const before = data.texts.get(file) ?? ''
         if (next === before) continue
         if (next.trim() === '' && file === source.file) {
-          const backup = path.join(root, '.req-backup', `mescla-${Date.now()}`, relOf(root, file))
+          const backup = path.join(await statePath(root, 'backup'), `mescla-${Date.now()}`, relOf(root, file))
           await mkdir(path.dirname(backup), { recursive: true })
           await rename(file, backup)
           continue
@@ -4111,14 +4939,199 @@ export function apply(ctx, config) {
     return ok({ de: args.id, para: args.novo, ocorrencias: total, arquivos: files })
   })
 
-  tool('req_diff', 'Mostra o que mudou no workspace em relação ao HEAD, sem alterar nada.', {
+  tool('req_todo', 'Lê ou limpa o TODO.md como texto livre e opcional. limpar remove duplicata exata e linha cujo arquivo:linha deixou de existir; nunca exige o arquivo.', {
+    acao: { type: 'string', description: 'listar (padrão) ou limpar.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
+  }, async (args, exec) => {
+    const root = rootOf(args, exec)
+    const file = path.join(root, 'TODO.md')
+    if (!existsSync(file)) return ok({ existe: false, itens: [], removidos: [] })
+    const action = accentless(args.acao || 'listar')
+    const text = normalizeTodoText(await readFile(file, 'utf8'))
+    if (action === 'listar') return ok({ existe: true, itens: await readTodoReview(root) })
+    if (action !== 'limpar') throw new Error(`ação inválida: ${args.acao}`)
+    const lines = text.split('\n')
+    const seen = new Set()
+    const removidos = []
+    const out = []
+    for (const line of lines) {
+      if (/^\s*-\s+\S/.test(line)) {
+        const key = accentless(line.replace(/^\s*-\s*/, '')).replace(/[^a-z0-9]+/g, ' ')
+        if (seen.has(key)) { removidos.push({ motivo: 'duplicata exata', linha: line.trim() }); continue }
+        const ref = /([^\s:()]+\.md):(\d+)/.exec(line)
+        if (ref) {
+          const target = path.join(root, ref[1].replace(new RegExp(`^${GATHER_DIR}/`), ''))
+          if (!existsSync(target)) { removidos.push({ motivo: `${ref[1]}:${ref[2]} não existe`, linha: line.trim() }); continue }
+          const count = (await readFile(target, 'utf8')).split('\n').length
+          if (Number(ref[2]) > count) { removidos.push({ motivo: `${ref[1]}:${ref[2]} passou do fim do arquivo`, linha: line.trim() }); continue }
+        }
+        seen.add(key)
+      }
+      out.push(line)
+    }
+    const next = out.join('\n').replace(/\n{3,}/g, '\n\n').replace(/\s+$/, '') + '\n'
+    await writeAtomic(file, next)
+    invalidate(root)
+    return ok({ existe: true, removidos, totalRemovidos: removidos.length, itens: await readTodoReview(root) })
+  })
+
+  const TYPE_GRAMMAR = {
+    feature: 'Card de feature: **história.**, **quem usa.**, **entra.**, **sai.**, **bordas.**, **usa critério.**, **depende de.**, **variacao-de.**. Só feature e test-case têm Importância/Prioridade inteiras ≥ 0.',
+    criterion: 'Card de critério: **o que decide.**, **entradas consideradas.**, **resultado.**, **desempate.**, **perguntas abertas**. Não tem quem/entra/sai; a feature o cita com **usa critério.**.',
+    rule: 'Card de regra: **enunciado.**, **escopo.**, **origem.**, **como verificar.**. Vale acima de qualquer feature; não ordena resultado.',
+    journey: 'Card de jornada: **objetivo.**, **começa onde.**, **termina onde.**, **cenários.**, **o que faria a pessoa desistir.**. Atravessa features; não é cenário nem caso.',
+    scenario: 'Cenário em domain/scenarios: **quem.**, **onde.**, **o que acontece.**, **o que se espera.**, **features.**, **deriva de.**.',
+    'test-case': 'Caso em domain/test-cases: cenário: `...`, feature: `...`, dado, quando, então. O cenário é obrigatório.',
+    persona: 'Persona em domain/personas: quem é, motivação e restrição. Sem peso próprio.',
+    entity: 'Entidade, lugar ou evento em domain/entities, places ou events: o que é. Sem peso próprio.',
+    term: 'Termo em product/glossary.md: **rótulo.**, **definição.**, **sinônimos.**, **especializa.**. Id minúsculo kebab-case; o rótulo é livre.',
+    integration: 'Integração em features/integrations: descrição, url, pricing, licenciamento, features relacionadas e **camada.** frontend|backend|ambos. É o único campo de decisão de arquitetura.',
+  }
+  const COMMANDS = [
+    { comando: '/status', ferramenta: 'req_status', quando: 'resumo, contagens e cobertura' },
+    { comando: '/buscar', ferramenta: 'req_find', quando: 'procura id ou texto' },
+    { comando: '/mapa', ferramenta: 'req_mapa', quando: 'calcula o mapa da família' },
+    { comando: '/gravar-mapa', ferramenta: 'req_mapa {gravar:true}', quando: 'grava só tmp/01-gather/MAP.md' },
+    { comando: '/mapa-excecao', ferramenta: 'req_map_row', quando: 'exceção explícita em tmp/01-gather/MAP.md' },
+    { comando: '/ajuda', ferramenta: 'req_ajuda', quando: 'gramática por tipo' },
+    { comando: '/gravar-agents', ferramenta: 'req_ajuda {gravar:true}', quando: 'gera AGENTS.md' },
+    { comando: '/validar', ferramenta: 'req_validate', quando: 'erros, avisos e cobertura' },
+    { comando: '/portao', ferramenta: 'req_validate {portao:true}', quando: 'falha só se a cobertura piorar' },
+    { comando: '/marcas', ferramenta: 'req_marca', quando: 'lista marcas inline !! @@ ##' },
+    { comando: '/todo', ferramenta: 'req_todo', quando: 'lista o TODO livre' },
+    { comando: '/concluir-marca', ferramenta: 'req_marca {acao:"concluir"}', quando: 'remove a marca cumprida' },
+    { comando: '/revisar', ferramenta: 'req_review {acao:"diagnostico"}', quando: 'diagnóstico e lotes' },
+    { comando: '/revisar-arquivo', ferramenta: 'req_review {acao:"arquivo"}', quando: 'lê um arquivo por faixa' },
+    { comando: '/registrar', ferramenta: 'req_review {acao:"registrar"}', quando: 'anexa achado ao TODO' },
+    { comando: '/revisar-prioridades', ferramenta: 'req_identificadores', quando: 'abre tmp/01-gather/tmp-revisao.txt' },
+    { comando: '/aplicar', ferramenta: 'req_identificadores {acao:"aplicar"}', quando: 'grava a revisão de prioridades' },
+    { comando: '/revisar-tudo', ferramenta: 'req_revisao {acao:"iniciar"}', quando: 'inicia journal por hash' },
+    { comando: '/diff-revisao', ferramenta: 'req_revisao {acao:"diff"}', quando: 'revisa só o que mudou' },
+    { comando: '/concluir-revisao', ferramenta: 'req_revisao {acao:"concluir"}', quando: 'fecha o journal e lista o diff' },
+    { comando: '/diff', ferramenta: 'req_diff', quando: 'confere o workspace ou um arquivo' },
+    { comando: '/criar-feature', ferramenta: 'req_feature_create', quando: 'cria card de feature' },
+    { comando: '/criar-integracao', ferramenta: 'req_integration_create', quando: 'cria card de integração' },
+    { comando: '/criar-cenario', ferramenta: 'req_scenario_create', quando: 'cria cenário' },
+    { comando: '/criar-caso', ferramenta: 'req_case_create', quando: 'cria test-case' },
+    { comando: '/editar-card', ferramenta: 'req_card_edit', quando: 'edita bloco dentro do card' },
+    { comando: '/editar-prosa', ferramenta: 'req_doc_edit', quando: 'edita prosa fora do card' },
+    { comando: '/aplicar-correcao', ferramenta: 'req_aplicar', quando: 'aplica correção em um arquivo' },
+    { comando: '/mover-card', ferramenta: 'req_feature_move', quando: 'move card na família' },
+    { comando: '/mesclar', ferramenta: 'req_merge', quando: 'funde dois ids do mesmo tipo' },
+    { comando: '/aposentar', ferramenta: 'req_archive', quando: 'aposenta feature' },
+    { comando: '/apagar', ferramenta: 'req_delete', quando: 'remove documento com confirmação' },
+    { comando: '/limpar-todo', ferramenta: 'req_todo {acao:"limpar"}', quando: 'limpa duplicata e referência morta' },
+    { comando: '/abrir', ferramenta: 'req_get', quando: 'lê um card pelo id' },
+    { comando: '/referencias', ferramenta: 'req_references', quando: 'lista quem cita um id' },
+    { comando: '/normalizar', ferramenta: 'req_meta {acao:"normalizar"}', quando: 'remove peso indevido e preenche o que falta' },
+    { comando: '/peso', ferramenta: 'req_meta {acao:"definir"}', quando: 'define peso de feature/test-case' },
+    { comando: '/resumo', ferramenta: 'req_meta {acao:"resumo"}', quando: 'grava o resumo do arquivo' },
+    { comando: '/grafo', ferramenta: 'req_graph', quando: 'dependências e ofertas' },
+    { comando: '/comparar', ferramenta: 'req_compare', quando: 'compara revisões antigas' },
+    { comando: '/duplicatas', ferramenta: 'req_find_duplicates', quando: 'aponta cards parecidos' },
+    { comando: '/sugerir-nome', ferramenta: 'req_suggest_name', quando: 'sugere identificador' },
+    { comando: '/pergunta', ferramenta: 'req_question_add', quando: 'abre pergunta com impacto' },
+    { comando: '/responder', ferramenta: 'req_question_resolve', quando: 'resolve pergunta' },
+    { comando: '/editar-feature', ferramenta: 'req_feature_update', quando: 'atualiza um campo de feature/integração' },
+    { comando: '/atualizar-lote', ferramenta: 'req_feature_update_lote', quando: 'atualiza vários cards' },
+    { comando: '/ligar-casos', ferramenta: 'req_case_link', quando: 'liga casos e cenários em lote' },
+    { comando: '/renomear', ferramenta: 'req_rename', quando: 'renomeia id em todos os arquivos' },
+    { comando: '/absorver', ferramenta: 'req_absorb_plan', quando: 'propõe destino para documento legado' },
+  ]
+  const HELP_RULES = [
+    GENERATED_AGENTS_MARK,
+    '# 01-gather',
+    '',
+    '> regras de escrita; para índice use /status, /buscar, /mapa ou /ajuda.',
+    '',
+    '- Escreva o problema, nunca a solução; integração é feature `integracao-*` e o único campo de arquitetura é `camada`.',
+    '- Uma pasta por tipo, com nome em inglês; id de card em kebab-case minúsculo.',
+    '- Ordem do card: descrição, peso só em feature/test-case, seções do tipo; use `/ajuda tipo=<tipo>`.',
+    '- Importância/Prioridade são inteiras ≥ 0 e só existem em feature e test-case; nos outros tipos a ordem é derivada.',
+    '- Feature cita critério com `usa critério`; variação usa `variacao-de`; regra e termo têm card próprio.',
+    '- Todo cenário tem cenário declarado no caso e toda pessoa/lugar citado existe no domínio.',
+    '- Use os comandos com `/` (catálogo em `/ajuda`); não crie README, índice, tabela de mapa ou arquivo derivado.',
+    '- O mapa é derivado por `/mapa`; `req_map_row` é exceção explícita. `!!`, `@@` e `##` são marcas inline, depois de texto na mesma linha.',
+    '- Comandos de leitura: /status /buscar /abrir /referencias /mapa /ajuda /validar /portao /marcas /concluir-marca /todo /diff /grafo /comparar /duplicatas /sugerir-nome.',
+    '- Comandos de revisão: /revisar /revisar-arquivo /registrar /revisar-prioridades /aplicar /revisar-tudo /diff-revisao /concluir-revisao.',
+    '- Comandos de escrita: /criar-feature /criar-integracao /criar-cenario /criar-caso /editar-card /editar-feature /atualizar-lote /editar-prosa /aplicar-correcao /mover-card /ligar-casos /renomear /mesclar /aposentar /apagar /pergunta /responder /normalizar /peso /resumo /absorver /limpar-todo /gravar-agents /gravar-mapa /mapa-excecao.',
+    '- `req_validate` e `/portao` decidem o que pode avançar; `req_revisao` guarda hashes em `tmp/01-gather/revisao.json`.',
+    '- Corrija com `/editar-card`, `/editar-prosa` ou `/aplicar-correcao`, um arquivo por vez e com `/diff`.',
+    'Tipos: feature, criterion, rule, journey, scenario, test-case, persona, entity, term, integration.',
+  ]
+  tool('req_ajuda', 'Imprime a gramática por tipo. Com gravar, gera 01-gather/AGENTS.md (no máximo ~20 linhas, só regra, sem índice).', {
+    tipo: { type: 'string', description: 'Tipo do card; omitido imprime todas as regras.' },
+    gravar: { type: 'boolean', description: 'Gera 01-gather/AGENTS.md a partir da mesma fonte da validação.' },
+    acao: { type: 'string', description: 'Opcional: "gravar" equivale a gravar:true.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
+  }, async (args, exec) => {
+    const root = rootOf(args, exec)
+    const tipo = accentless(args.tipo || '').replace(/\s+/g, '-')
+    const aliases = { caso: 'test-case', 'test-case': 'test-case', cenario: 'scenario', criterio: 'criterion', regra: 'rule', jornada: 'journey', termo: 'term', entidade: 'entity', persona: 'persona', integracao: 'integration', feature: 'feature' }
+    const key = aliases[tipo] ?? tipo
+    let text
+    if (key) {
+      if (!TYPE_GRAMMAR[key]) throw new Error(`tipo inválido: ${args.tipo}; use ${Object.keys(TYPE_GRAMMAR).join(', ')}`)
+      text = TYPE_GRAMMAR[key]
+    } else {
+      text = [...HELP_RULES, '', '## Comandos', '', ...COMMANDS.map(item => `- \`${item.comando}\` — ${item.quando}; usa \`${item.ferramenta}\`.`)].join('\n')
+    }
+    let arquivo = null
+    if (args.gravar === true || accentless(args.acao || '').replace(/^--/, '') === 'gravar') {
+      if (HELP_RULES.length > 20) throw new Error('AGENTS.md gerado passaria de 20 linhas; ajuste HELP_RULES')
+      const file = path.join(root, 'AGENTS.md')
+      await writeAtomic(file, HELP_RULES.join('\n') + '\n')
+      arquivo = relative(root, file)
+    }
+    return ok({ tipo: key || null, texto: text, arquivo, comandos: COMMANDS, linhas: text.split('\n').length })
+  })
+
+  tool('req_aplicar', 'Aplica uma correção ou recomendação pontual em um único arquivo, de forma atômica, sem tocar em mais nada. Exige trecho único; devolve diff e validação.', {
+    arquivo: { type: 'string', required: true, description: 'Arquivo .md em product/, criteria/, rules/, domain/ ou features/.' },
+    antigo: { type: 'string', required: true, description: 'Trecho exato a substituir.' },
+    novo: { type: 'string', required: true, description: 'Texto da correção ou recomendação.' },
+    dry_run: { type: 'boolean', description: 'Devolve o diff sem gravar.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
+  }, async (args, exec) => {
+    const root = rootOf(args, exec)
+    const file = safeInside(root, clean(args.arquivo))
+    const rel = relative(root, file).split(path.sep).join('/')
+    if (!/^(product|criteria|rules|domain|features)\//.test(rel) || !rel.endsWith('.md')) throw new Error(`${rel}: req_aplicar só aceita documentos de requisito (.md) nas camadas permitidas.`)
+    if (!existsSync(file)) throw new Error(`${rel}: arquivo não encontrado.`)
+    const antigo = String(args.antigo ?? '')
+    if (!antigo) throw new Error(`${rel}: informe "antigo" não vazio.`)
+    const split = splitText(await readFile(file, 'utf8'))
+    const oldText = split.lines.join('\n')
+    const occurrences = occurrencesOf(oldText, antigo)
+    if (occurrences.length !== 1) {
+      const lineOf = (at) => oldText.slice(0, at).split('\n').length
+      throw new Error(occurrences.length === 0
+        ? `${rel}: trecho não encontrado; o replace exige casamento exato.`
+        : `${rel}: trecho ambíguo (${occurrences.length} ocorrências em ${occurrences.map(at => `${rel}:${lineOf(at)}`).join(', ')}).`)
+    }
+    const next = oldText.slice(0, occurrences[0]) + String(args.novo ?? '') + oldText.slice(occurrences[0] + antigo.length)
+    const newLines = next.split('\n')
+    const diff = computeDiff(split.lines, newLines)
+    const result = { acao: 'aplicado', arquivo: rel, dry_run: args.dry_run === true, diff }
+    if (args.dry_run === true) return ok(result)
+    await writeAtomic(file, next)
+    return ok(await withValidation(root, result))
+  })
+
+  tool('req_diff', 'Mostra o que mudou no workspace em relação ao HEAD, sem alterar nada. Aceita arquivo para conferir uma correção por vez.', {
+    arquivo: { type: 'string', description: 'Arquivo ou pasta relativa a 01-gather.' },
     raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
     try {
-      const status = execFileSync('git', ['-C', root, 'status', '--short'], { encoding: 'utf8' })
-      const stat = execFileSync('git', ['-C', root, 'diff', '--stat'], { encoding: 'utf8' })
-      return ok({ status: status.trim().split('\n').slice(0, 40), diffstat: stat.trim().split('\n').slice(0, 40) })
+      const paths = ['product', 'criteria', 'rules', 'domain', 'features', 'AGENTS.md', 'TODO.md', 'tmp']
+      const scope = clean(args.arquivo) ? [normalizeRel(root, args.arquivo)] : paths
+      const status = execFileSync('git', ['-C', root, 'status', '--short', '--', ...scope], { encoding: 'utf8' })
+      const patch = execFileSync('git', ['-C', root, 'diff', '--no-color', '--', ...scope], { encoding: 'utf8' })
+      const stat = execFileSync('git', ['-C', root, 'diff', '--stat', '--', ...scope], { encoding: 'utf8' })
+      const lines = patch.split('\n')
+      const diff = lines.length > 600 ? `${lines.slice(0, 600).join('\n')}\n… ${lines.length - 600} linha(s) omitida(s); refine com arquivo` : patch
+      return ok({ status: status.trim().split('\n').filter(Boolean).slice(0, 40), diffstat: stat.trim().split('\n').slice(0, 40), diff, truncado: lines.length > 600 })
     } catch (error) { return ok({ erro: 'git indisponível ou repositório sem HEAD', detalhe: String(error.message) }) }
   })
 
@@ -4207,7 +5220,8 @@ export function apply(ctx, config) {
     body = body.replace(/^---[\s\S]*?---\s*/, '')
     ctx.skills.register({
       name: '01-gather',
-      description: 'Fase 01-gather do levantamento de requisitos: product/, features/ e domain/ em 01-gather/, com integrações como feature.',
+      description: 'Fase 01-gather do levantamento de requisitos: product/, features/, criteria/, rules/ e domain/ em 01-gather/.',
+      source: body,
       content: body,
     })
   } catch (error) {

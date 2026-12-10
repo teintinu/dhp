@@ -1,7 +1,8 @@
 # `integracao-<provedor>`
 
 > <o que a integração entrega e o que não entrega>
-> Importância: 1 Prioridade: 1
+
+**camada.** ambos
 
 ## descrição
 
@@ -40,14 +41,13 @@
 ## features relacionadas
 
 - `<feature>` — <o que a integração entrega para ela>
-- `<feature>` — <o que não entrega>
 
 ## variações
 
 | variação | efeito |
 |---|---|
-| `<feature>` desligada | <como o produto muda e por quê, por exemplo custo> |
-| <região> | <como muda a cobertura> |
+| `camada` frontend | <como muda> |
+| `camada` backend | <como muda> |
 
 ## bordas
 
@@ -63,9 +63,3 @@
 ## Perguntas abertas
 
 - `estudar-pricing-<integracao>` — <texto>. impacto: médio.
-
-## Mapa da família
-
-| feature | quem | flags | depende |
-|---|---|---|---|
-| `integracao-<provedor>` | — | — | — |

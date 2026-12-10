@@ -10,12 +10,14 @@ A capacidade continua sendo feature própria: `mapa-vetorial`, `mapa-satelite`, 
 
 ## Card de integração
 
-Arquivo próprio em `features/integracoes/<provedor>.md`:
+Arquivo próprio em `features/integrations/<provedor>.md`:
 
 ```markdown
 # `integracao-google-maps`
 
 > ...
+
+**camada.** ambos
 
 ## história
 ## descrição
@@ -28,10 +30,9 @@ Arquivo próprio em `features/integracoes/<provedor>.md`:
 ## bordas
 ## fora de escopo
 ## Perguntas abertas
-## Mapa da família
 ```
 
-Obrigatórios: `descrição`, `url`, `pricing`, `licenciamento` e `features relacionadas`. `história`, `variações` e `bordas` completam o comportamento. `sdk` só existe quando a integração oferece SDK.
+Obrigatórios: `descrição`, `url`, `pricing`, `licenciamento` e `features relacionadas`. `camada` aceita `frontend`, `backend` ou `ambos` e é o único campo de arquitetura. `história`, `variações` e `bordas` completam o comportamento. `sdk` só existe quando a integração oferece SDK.
 
 ## Descrição
 
@@ -123,7 +124,7 @@ Lista as features que a integração consegue atender:
 
 ## Várias integrações
 
-Se `planejar-rota` pode ser atendida por duas integrações, cada uma tem seu card. `planejar-rota` continua uma feature. O comportamento quando uma falha ou quando as duas discordam fica nas bordas da feature ou no card de integração correspondente, sem duplicar a mesma frase nos dois.
+Uma integração pode ter duas camadas (frontend/backend) no mesmo card, com variações; não crie dois cards só porque a camada muda. `planejar-rota` continua uma feature. O comportamento quando uma falha ou quando as duas discordam fica nas bordas da feature ou no card de integração correspondente, sem duplicar a mesma frase nos dois.
 
 ## Licença e privacidade
 
@@ -136,6 +137,7 @@ Licença, privacidade e redistribuição são regra de produto. O card registra 
 - `## pricing` e `## licenciamento` não estão vazios
 - `## sdk`, quando existe, não está vazio e declara as linguagens suportadas
 - toda feature relacionada existe e é feature
+- `camada`, quando existe, é frontend, backend ou ambos
 - integração não se relaciona consigo mesma
 
 ## Perguntas que o levantamento deve responder

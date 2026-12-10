@@ -1,54 +1,49 @@
 # Gramática
 
-O validador confere títulos, campos e marcadores. Use exatamente estas formas.
+O validador confere títulos, campos, vínculos e cobertura. Use exatamente estas formas.
 
-## Topo de todo arquivo
+## Topo de arquivo
 
-Todo arquivo de `01-gather/`, inclusive README, AGENTS, TODO e `bands/`, começa assim:
+Todo documento de `product/`, `criteria/`, `rules/`, `features/` e `domain/` começa com título e resumo:
 
-````markdown
-# `identificador` ou # título
+```markdown
+# título
 
 > o que este arquivo é, em uma frase
-````
+```
 
-- o resumo `>` é a segunda linha não vazia e diz o que o arquivo faz
-- arquivo **não tem prioridade própria**: a prioridade vive nos identificadores
-- `Importância` e `Prioridade` são números maiores ou iguais a zero; o padrão é 1
-- `produto = prioridade × importância` ordena o trabalho; 0 significa sem prioridade
+`TODO.md` é texto livre e não tem schema. `AGENTS.md` é gerado por `req_ajuda --gravar`. README de pasta é proibido.
 
-## Prioridade por identificador
+## Peso
 
-Cada bloco com identificador (`# \`id\`` ou `## \`id\``) tem descrição e prioridade logo abaixo do título:
+`Importância` e `Prioridade` são inteiras ≥ 0, sem teto, e existem **apenas** em feature e test-case:
 
-````md
+```markdown
 ## `caso-lider-ve-todos`
-> O líder do comboio pode ver todos os veículos, participantes e a localização de cada veículo.
+> O líder do comboio vê todos os veículos e a localização de cada um.
 > Importância: 1 Prioridade: 1
+```
 
-dado que ...
-````
+`produto = importância × prioridade`. Os demais tipos têm ordem derivada e nunca escrevem peso:
 
-- a primeira linha `>` é a descrição; a segunda é `Importância` e `Prioridade`
-- a descrição conta resumidamente **por que o identificador existe** (o problema que resolve ou o uso que habilita), de forma ampla; não cita persona nem cenário
-- persona: o uso do produto (`usa o navegador de GPS para viagens longas`) ou o papel (`Exemplo de usuário guia de turismo.`)
-- o identificador é a unidade de prioridade; arquivos sem identificador não têm prioridade
-- `req_meta` lista e define por `id`; `normalizar` preenche o padrão 1 e deriva a descrição quando consegue
-- falta de descrição ou de prioridade no card é aviso
+| Tipo | Ordem derivada |
+|---|---|
+| scenario | importância da feature mais importante que cobre |
+| journey | importância da feature (ou jornada) mais importante que cobre |
+| criterion | prioridade da feature que mais o usa; sem uso, arquivo |
+| rule, persona | ordem de arquivo |
+| term | rótulo alfabético |
 
-## Card completo
+Os ids de card continuam em português kebab-case. Nomes de tipo e de pasta são em inglês.
 
-Arquivo próprio, começa com `#` e usa seções:
+## Feature
 
-````markdown
-# `pesquisar-localizacao`
+```markdown
+# `planejar-rota`
 
 > frase curta que diz o que a feature resolve
 
-```
-Importância: 1
-Prioridade : 1
-```
+> Importância: 1 Prioridade: 1
 
 ## história
 ## quem usa
@@ -56,62 +51,65 @@ Prioridade : 1
 ## sai
 ## variações
 ## bordas
+## usa critério
 ## depende de
+## variacao-de
 ## fora de escopo
 ## Perguntas abertas
-````
-
-Obrigatórios: `história`, `quem usa`, `entra`, `sai`.
-
-## Card de integração
-
-Arquivo próprio em `features/integracoes/`, começa com `#` e usa seções:
-
-````markdown
-# `integracao-<provedor>`
-
-> o que a integração entrega e o que não entrega
-
-```
-Importância: 1
-Prioridade : 1
 ```
 
-## descrição
-## história
-## url
-## pricing
-## licenciamento
-## sdk
-## features relacionadas
-## variações
-## bordas
-## fora de escopo
-## Perguntas abertas
-````
+Obrigatórios: `história`, `quem usa`, `entra`, `sai`. `usa critério` cita critério em `criteria/`; `depende de` cita feature; `variacao-de` cita a feature base e tira o card da contagem de features.
 
-Obrigatórios: `descrição`, `url`, `pricing`, `licenciamento` e `features relacionadas`. `história`, `variações` e `bordas` completam o comportamento. `sdk` só existe quando a integração oferece SDK.
-
-`## url` contém pelo menos um link `http(s)`. `## pricing` pode ter texto livre e tabela; não fica vazio. Agrupe o pricing com `###`, nunca com `##`, porque `##` abre outra seção. `## licenciamento` responde o que os termos permitem guardar, cachear, redistribuir e atribuir; não fica vazio. `## sdk`, quando existir, declara as linguagens suportadas. `## features relacionadas` tem uma feature por linha, com identificador em crase; toda feature citada existe e é feature.
-
-O arquivo da integração carrega o próprio `## Mapa da família`, com uma linha para o identificador.
-
-## Card compacto
-
-Dentro do arquivo da família, começa com `##` e usa rótulos em negrito:
+## Critério
 
 ```markdown
-## `registrar-abastecimento`
+## `mais-barato`
 
-**história.** ...
-**entra.** ...
-**sai.** ...
-**bordas.** ...
+> por que este critério existe
+
+## o que decide
+
+## entradas consideradas
+
+## resultado
+
+## desempate
+
+## Perguntas abertas
 ```
 
-Obrigatórios: `**história.**` e `**sai.**`. Recomendados: `**entra.**` e `**bordas.**`.
+Critério decide, ordena ou classifica o resultado de uma feature. Não tem `quem usa`, `entra` nem `sai`. Uma feature o cita com `**usa critério.** \`mais-barato\``. Critério sem dono (feature que o usa ou documento de produto que o fixa) gera aviso; citado sem card gera erro; definido em dois arquivos gera erro.
 
-Rótulos são literais: minúsculos, com ponto final.
+## Regra
+
+```markdown
+## `sem-sdk-de-advertising`
+
+> restrição que vale acima de qualquer feature
+
+## enunciado
+## escopo
+## origem
+## como verificar
+```
+
+Regra não é feature nem critério. Regra duplicada em duas fontes é erro; documento que a contradiz gera aviso com `arquivo:linha`.
+
+## Jornada
+
+```markdown
+## `sair-de-casa-e-chegar-ao-destino`
+
+> objetivo ponta a ponta
+
+## objetivo
+## começa onde
+## termina onde
+## cenários
+## o que faria a pessoa desistir
+```
+
+Jornada atravessa várias features. Não existe tipo `use case` nem `processo`.
 
 ## Cenário
 
@@ -128,9 +126,11 @@ Rótulos são literais: minúsculos, com ponto final.
 **deriva de.** `maria-planeja-umuarama-niteroi` | —
 ```
 
-Obrigatórios: `quem`, `onde`, `o que acontece`, `o que se espera`. `deriva de` é obrigatório quando o cenário não é base.
+Obrigatórios: `quem`, `onde`, `o que acontece`, `o que se espera`, `deriva de`. Em `quem`, o id pode ser persona, entidade, lugar ou evento; só é erro quando não casa com nenhum tipo.
 
 ## Caso de teste
+
+Pasta `domain/test-cases/`, tipo `test-case`:
 
 ```markdown
 ## `caso-desvio-por-granada`
@@ -138,62 +138,77 @@ Obrigatórios: `quem`, `onde`, `o que acontece`, `o que se espera`. `deriva de` 
 cenário: `pr-444-fechada-no-km-21`
 feature: `rota-alternativa`
 
-dado que `maria-planeja-umuarama-niteroi`
-quando `pr-444-fechada-no-km-21`
-então recomendar a rota por `granada`
-e mostrar o custo do desvio
+dado que ...
+quando ...
+então ...
 ```
 
-Obrigatórios: `dado`, `quando`, `então`. `cenário` e `feature` são recomendados e alimentam a matriz de rastreabilidade.
+Obrigatórios: `dado`, `quando`, `então`, `cenário:`. `feature:` é recomendado. Caso sem cenário é erro.
 
-## Perguntas abertas
+## Persona e entidade
+
+`domain/personas/` e `domain/entities/` (ou `places/` e `events/`). Sem peso. Pessoa, lugar e veículo citados precisam existir.
+
+## Termo
+
+`product/glossary.md`, tipo `term`:
 
 ```markdown
-## Perguntas abertas
+## `ear`
 
-- `revisar-duplicacao-de-relevancia` — decidir se o card de busca absorve o critério. impacto: médio.
+**rótulo.** EAR
+**definição.** condutor que transporta por dinheiro, pessoas ou mercadorias.
+**sinônimos.** motorista de aplicativo
+**especializa.** `condutor`
 ```
 
-Um item por linha: `-` + identificador em crase + travessão + texto + `impacto:` (`alto`, `médio`, `baixo`).
+Id minúsculo kebab-case; rótulo livre. Hierarquia: `condutor` → `ear` → `chofer` e `entregador`. "motorista", "piloto", "ciclista", "motociclista" e "camioneiro" geram aviso para normalizar como `condutor`; "motorista de aplicativo" para `chofer` ou `entregador`. Termo citado sem card gera aviso `termo não definido`; id que colide com outro tipo gera erro.
 
-Resolvida vira `## Perguntas resolvidas` com `- \`id\` — resposta`.
+## Integração
 
+`features/integrations/<provedor>.md`, tipo `integration`:
+
+```markdown
+# `integracao-google-maps`
+
+> o que a integração entrega e o que não entrega
+
+**camada.** ambos
+
+## descrição
+## história
+## url
+## pricing
+## licenciamento
+## sdk
+## features relacionadas
+## variações
+## bordas
 ## fora de escopo
-
-```markdown
-## fora de escopo
-
-- item que não será feito nesta família ou release
 ```
 
-## Flags
+Obrigatórios: `descrição`, `url`, `pricing`, `licenciamento`, `features relacionadas`. `camada` aceita `frontend`, `backend` ou `ambos`; é o único campo de arquitetura. `sdk`, quando existe, declara linguagens. Duas camadas do mesmo provedor são variações de um card, não dois.
 
-```markdown
-| Flag | Efeito | Onde aparece |
-|---|---|---|
-| `mapas-offline` | permite baixar região | `baixar-mapa` |
-```
+## Mapa derivado
 
-Toda flag citada no card precisa existir em `features/flags.md`.
-
-## Mapa da família
-
-```markdown
-## Mapa da família
+Não escreva `## Mapa da família` em documento. `req_mapa` calcula:
 
 | feature | quem | flags | depende |
 |---|---|---|---|
-| `planejar-rota` | maria, joao | — | `pesquisar-localizacao` |
+| `planejar-rota` | `maria`, `joao` | — | `pesquisar-localizacao` |
+
+`quem` vem de `quem usa` (ou dos cenários que cobrem a feature); `flags` de `flags`; `depende` de `depende de`. O provedor vem de `features relacionadas` no card `integracao-*`; a coluna `fontes` não existe. `req_mapa {gravar:true}` escreve somente `tmp/01-gather/MAP.md`; `req_map_row` é exceção explícita.
+
+## Marcadores
+
+`!!`, `@@` e `##` são marcas **inline**: ficam no fim de uma linha que já tem texto antes. O que vem depois do marcador comenta o que vem antes dele na mesma linha. Marcador no início da linha não é marca. Exemplo: `a rota precisa funcionar offline @@ decidir cache`. `##` com espaço é título; `##` sem espaço depois de texto é marca. `@@` também funciona como allowlist de linguagem de solução.
+
+## Perguntas abertas
+
+```markdown
+## Perguntas abertas
+
+- `revisar-duplicacao` — decidir se o card absorve o critério. impacto: médio.
 ```
 
-- `depende` é feature → feature
-- relação entre integração e feature não entra em `depende`: vai em `## features relacionadas` do card de integração
-- toda feature do arquivo tem linha no mapa
-
-## Marcadores inline
-
-Em linha própria: `TODO:`, `REVIEW:`, `FIXME:`.
-
-## Blocos de código
-
-Blocos cercados são ignorados na validação: servem de exemplo e não definem identificadores.
+Formato: `-` + id em crase + travessão + texto + `impacto:` (`alto`, `médio`, `baixo`).

@@ -30,14 +30,17 @@ export async function fixture(files, options = {}) {
       const output = await def.execute({ raiz: base, ...args }, {})
       return JSON.parse(output)
     },
+    pathOf(rel) {
+      return String(rel).startsWith('tmp/01-gather/') ? path.join(base, rel) : path.join(root, rel)
+    },
     read(rel) {
-      return readFile(path.join(root, rel), 'utf8')
+      return readFile(this.pathOf(rel), 'utf8')
     },
     write(rel, content) {
-      return writeFile(path.join(root, rel), content, 'utf8')
+      return writeFile(this.pathOf(rel), content, 'utf8')
     },
     exists(rel) {
-      return readFile(path.join(root, rel), 'utf8').then(() => true, () => false)
+      return readFile(this.pathOf(rel), 'utf8').then(() => true, () => false)
     },
     cleanup() {
       return rm(base, { recursive: true, force: true })

@@ -9,3 +9,5 @@
 **sai.** <o que muda, com o que se vê e o que se guarda>.
 
 **bordas.** <sem dado>, <dado velho>, <falha>, <ambiguidade>.
+
+**usa critério.** `criterio-que-decide`

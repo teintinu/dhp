@@ -10,7 +10,7 @@ Um levantamento está pronto para uso quando:
 - [ ] toda feature relacionada existe e é feature
 - [ ] todo identificador citado existe e é único
 - [ ] todo link relativo abre
-- [ ] toda família tem mapa e `fora de escopo`
+- [ ] o mapa é derivado por `req_mapa` e nenhuma tabela manual ficou no documento
 - [ ] logomarca e paleta ficam em `bands/`, fora do mapa e do validador
 - [ ] todo cenário tem `quem`, `onde`, `o que acontece`, `o que se espera`
 - [ ] todo caso tem `dado`, `quando`, `então`
@@ -18,11 +18,11 @@ Um levantamento está pronto para uso quando:
 - [ ] nenhum documento descreve mudança, versão ou data
 - [ ] nenhum card decide tecnologia, arquitetura ou prazo
 - [ ] nenhuma persona, lugar ou veículo é citado sem definição
-- [ ] nenhum catálogo de provedores ou coluna `fontes` fora das features
+- [ ] nenhum catálogo de provedores, coluna `fontes` ou README de índice
 - [ ] material legado absorvido foi apagado, sem lápide
-- [ ] todo arquivo tem resumo `>`; todo identificador tem descrição e `Importância`/`Prioridade` com padrão 1
-- [ ] nenhum pedido `!!`, `@@` ou `##` ficou sem cumprir
-- [ ] revisão em lote concluída: `req_revisao` ação `concluir` sem arquivo esquecido
+- [ ] todo documento tem resumo `>`; feature e test-case têm descrição e peso inteiro ≥ 0
+- [ ] nenhum pedido `!!`, `@@` ou `##` inline ficou sem cumprir
+- [ ] revisão incremental concluída com `/diff-revisao` e `/concluir-revisao`
 - [ ] `req_validate` ou `01-gather/scripts/validar.py` termina sem erro
 
 ## Rubrica de revisão
@@ -46,7 +46,7 @@ Dê nota de 0 a 2 por item; abaixo de 1,5 corrija antes de seguir:
 | card que lista tela e botão | descreve solução | descrever comportamento |
 | critério copiado no card e no caso | duas verdades | caso é o dono da verificação |
 | contador de features no README | envelhece e não decide nada | remover; varrer quando precisar |
-| índice manual de tudo | vira segunda fonte | mapa por família + `index.csv` gerado |
+| índice manual ou README de pasta | vira segunda fonte | `req_status`, `req_find`, `req_mapa` |
 | "RF-01" como identificador | código paralelo ao nome | identificador da feature |
 | flag inventada no card | quebra o vocabulário | registrar em `flags.md` |
 | provedor como dependência de feature | a capacidade passa a depender de um fornecedor | `features relacionadas` no card de integração |

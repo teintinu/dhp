@@ -34,9 +34,9 @@ window.__ModuleLoader__.load({
     /** Lista de pendências do levantamento. */
     const TODO_FILE = 'TODO.md'
     /** Camadas varridas em busca de cards, cenários, casos e marcadores. */
-    const ROOTS = ['features', 'domain', 'product']
+    const ROOTS = ['features', 'criteria', 'rules', 'domain', 'product']
     /** Arquivos de raiz que completam o conjunto de links conhecidos. */
-    const EXTRA_FILES = ['README.md', 'AGENTS.md']
+    const EXTRA_FILES = ['AGENTS.md']
     /** Ritmo do relógio; o contador se atualiza sozinho enquanto a aba está visível. */
     const REFRESH_MS = 15_000
     /** Linhas por página de leitura. */
@@ -161,10 +161,17 @@ window.__ModuleLoader__.load({
      * @returns {'feature' | 'cenario' | 'caso' | 'outro'} tipo.
      */
     function typeOf(file) {
-      if (file.startsWith('domain/cenarios/')) return 'cenario'
-      if (file.startsWith('domain/test-cases/')) return 'caso'
+      if (file.startsWith('product/glossary.md')) return 'term'
+      if (file.startsWith('criteria/')) return 'criterion'
+      if (file.startsWith('rules/')) return 'rule'
+      if (file.startsWith('domain/journeys/')) return 'journey'
+      if (file.startsWith('domain/scenarios/') || file.startsWith('domain/cenarios/')) return 'scenario'
+      if (file.startsWith('domain/test-cases/')) return 'test-case'
+      if (file.startsWith('domain/personas/')) return 'persona'
+      if (file.startsWith('domain/entities/') || file.startsWith('domain/places/') || file.startsWith('domain/events/')) return 'entity'
+      if (file.startsWith('features/integrations/') || file.startsWith('features/integracoes/')) return 'integration'
       if (file.startsWith('features/')) return 'feature'
-      return 'outro'
+      return 'other'
     }
 
     /**
@@ -174,7 +181,7 @@ window.__ModuleLoader__.load({
      * @returns {boolean} verdadeiro para integração.
      */
     function isIntegration(file, block) {
-      return block.type === 'feature' && (block.id.startsWith('integracao-') || file.startsWith('features/integracoes/'))
+      return block.type === 'integration' || (block.type === 'feature' && (block.id.startsWith('integracao-') || file.startsWith('features/integrations/') || file.startsWith('features/integracoes/')))
     }
 
     /**
@@ -314,14 +321,14 @@ window.__ModuleLoader__.load({
         for (const b of fileBlocks) {
           if (seen.has(b.id) && seen.get(b.id) !== file) push(file, b.start, `identificador duplicado \`${b.id}\``)
           else seen.set(b.id, file)
-          if (b.type === 'cenario' && b.level === 2) {
+          if (b.type === 'scenario' && b.level === 2) {
             for (const label of ['**quem.**', '**onde.**', '**o que acontece.**', '**o que se espera.**']) {
               if (!b.body.includes(label)) push(file, b.start, `cenário \`${b.id}\` sem ${label}`)
             }
           }
-          if (b.type === 'caso' && b.level === 2) {
+          if (b.type === 'test-case' && b.level === 2) {
             for (const verb of ['dado', 'quando', 'então']) {
-              if (!new RegExp(`^${verb}\\b`, 'm').test(b.body)) push(file, b.start, `caso \`${b.id}\` sem ${verb}`)
+              if (!new RegExp(`^${verb}\\b`, 'm').test(b.body)) push(file, b.start, `test-case \`${b.id}\` sem ${verb}`)
             }
           }
           if (isIntegration(file, b) && b.level === 1) {
@@ -360,14 +367,8 @@ window.__ModuleLoader__.load({
             if (!known.has(resolved)) push(file, i + 1, `link quebrado ${raw}`)
           }
         }
-        // Mapa da família: toda feature do arquivo precisa de linha.
-        const at = text.indexOf('## Mapa da família')
-        if (at >= 0) {
-          const mapped = new Set([...text.slice(at).matchAll(/^\|\s*`([a-z0-9][a-z0-9-]*)`\s*\|/gm)].map(m => m[1]))
-          for (const b of fileBlocks) {
-            if (b.level <= 2 && !mapped.has(b.id)) push(file, b.start, `\`${b.id}\` sem linha no mapa da família`)
-          }
-        }
+        // A tabela de mapa é derivada; tabela manual em documento é erro de higiene.
+        if (/^##\s+Mapa da família/m.test(text)) push(file, 1, 'mapa manual no documento; use req_mapa e remova a tabela')
       }
       return errors
     }

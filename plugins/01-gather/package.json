@@ -3,7 +3,7 @@
   "version": "0.13.0",
   "private": true,
   "type": "module",
-  "description": "Fase 01-gather: levantamento de requisitos com índice em memória, validação, revisão geral em lotes, edição segura de cards, mapas e prosa, mescla de identificadores e ciclo de vida de features.",
+  "description": "Fase 01-gather: tipos feature, criterion, rule, journey, scenario, test-case, persona, entity, term e integration; validação por cobertura, mapa derivado, revisão incremental e edição segura.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

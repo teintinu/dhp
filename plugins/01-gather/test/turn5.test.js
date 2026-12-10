@@ -163,7 +163,7 @@ test('mapa aceita card da mesma família e acusa só card inexistente na famíli
     const result = await repo.call('req_validate', {})
     const errors = result.erros.join('\n')
     assert.doesNotMatch(errors, /linha `apurar-custo-por-km` sem card/)
-    assert.match(errors, /linha `sem-card` sem card na família/)
+    assert.match(errors, /card ausente `sem-card`/)
   } finally {
     await repo.cleanup()
   }
@@ -199,23 +199,16 @@ test('família sem arquivo único com README de família não acusa Fora de esco
   }
 })
 
-test('req_map_row localiza mapa pelo id, mas falha listando ocorrências se repetido', async () => {
+test('req_map_row em documento é recusado e aponta req_mapa', async () => {
   const repo = await fixture({
-    'features/a/familia.md': '# a\n\n## `unico`\n\n**história.** u.\n**sai.** u.\n\n## Mapa da família\n\n| feature | quem | flags | depende |\n|---|---|---|---|\n| `unico` | maria | — | — |\n| `repetido` | joao | — | — |\n',
-    'features/a/outro.md': '# a\n\n## Mapa da família\n\n| feature | quem | flags | depende |\n|---|---|---|---|\n| `repetido` | ana | — | — |\n',
+    'features/a/familia.md': '# a\n\n## `unico`\n\n**história.** u.\n**sai.** u.\n',
   })
   try {
-    const ok = await repo.call('req_map_row', { operacao: 'set', id: 'unico', campo: 'quem', valor: 'maria e joao' })
-    assert.equal(ok.acao, 'atualizada')
     await assert.rejects(
-      repo.call('req_map_row', { operacao: 'set', id: 'repetido', campo: 'quem', valor: 'ana' }),
-      (error) => {
-        assert.match(error.message, /2 mapas/)
-        assert.match(error.message, /features\/a\/familia\.md:\d+/)
-        assert.match(error.message, /features\/a\/outro\.md:\d+/)
-        return true
-      },
+      repo.call('req_map_row', { operacao: 'set', id: 'unico', campo: 'quem', valor: 'maria' }),
+      /derivado.*req_mapa/s,
     )
+    assert.doesNotMatch(await repo.read('features/a/familia.md'), /## Mapa da família/)
   } finally {
     await repo.cleanup()
   }

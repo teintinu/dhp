@@ -86,16 +86,17 @@ test('req_meta escreve o resumo como segunda linha', async () => {
   }
 })
 
-test('req_marca lista !! e @@ por peso e conclui removendo a linha', async () => {
+test('req_marca lista marcas inline por peso e conclui preservando o texto anterior', async () => {
   const repo = await fixture({
-    'features/a/a.md': `# a\n\n> a\n\n${META}\n\n!! trocar a lista por mapa\n`,
-    'features/b/b.md': '# b\n\n> b\n\n```\nImportância: 2\nPrioridade : 5\n```\n\n@@ conferir permissão\n## texto com espaço não é marca\n',
+    'features/a/a.md': '# a\n\n> a\n\n## `baixa`\n> baixa\n> Importância: 1 Prioridade: 1\n\nA lista precisa virar mapa !! trocar a lista por mapa\n',
+    'features/b/b.md': '# b\n\n> b\n\n## `alta`\n> alta\n> Importância: 2 Prioridade: 5\n\nA permissão está correta @@ conferir permissão\n## texto com espaço não é marca\n',
   })
   try {
     const listed = await repo.call('req_marca')
     assert.equal(listed.total, 2)
     assert.equal(listed.itens[0].marca, 'conferir permissão')
     assert.equal(listed.itens[0].peso, 10)
+    assert.equal(listed.itens[0].origemPeso, 'importância × prioridade')
 
     const done = await repo.call('req_marca', { acao: 'concluir', arquivo: 'features/b/b.md', linha: listed.itens[0].linha })
     assert.equal(done.cumprida, 'conferir permissão')
@@ -104,15 +105,16 @@ test('req_marca lista !! e @@ por peso e conclui removendo a linha', async () =>
     assert.equal(remaining.total, 1)
     const text = await repo.read('features/b/b.md')
     assert.equal(text.includes('@@'), false)
+    assert.match(text, /A permissão está correta/)
     assert.match(text, /## texto com espaço não é marca/)
   } finally {
     await repo.cleanup()
   }
 })
 
-test('## sem espaço é marca e ### não é', async () => {
+test('## sem espaço depois de texto é marca e ### não é', async () => {
   const repo = await fixture({
-    'features/a/a.md': '# a\n\n> a\n\n##revisar preço\n### título\n',
+    'features/a/a.md': '# a\n\n> a\n\nO preço precisa subir ##revisar preço\n### título\n',
   })
   try {
     const listed = await repo.call('req_marca')
@@ -123,40 +125,33 @@ test('## sem espaço é marca e ### não é', async () => {
   }
 })
 
-test('req_revisao marca todos, descarta marcas sem alteração e lista os alterados', async () => {
+test('req_revisao grava hash, não toca documento e lista diff real', async () => {
   const repo = await fixture({
     'features/a/a.md': `# a\n\n> a\n\n${META}\n`,
     'features/b/b.md': `# b\n\n> b\n\n${META}\n`,
   })
   try {
+    const before = await repo.read('features/a/a.md')
     const started = await repo.call('req_revisao', { acao: 'iniciar' })
     assert.equal(started.iniciada, true)
     assert.equal(started.total, 2)
-    const marked = await repo.read('features/a/a.md')
-    assert.ok(marked.endsWith('\n\n'))
+    assert.equal(await repo.read('features/a/a.md'), before)
+    assert.equal(await repo.exists('tmp/01-gather/revisao.json'), true)
 
-    await repo.write('features/a/a.md', marked.replace('> a', '> a revisado'))
+    await repo.write('features/a/a.md', before.replace('> a', '> a revisado'))
 
-    const estado = await repo.call('req_revisao', { acao: 'estado' })
-    assert.deepEqual(estado.alterados, ['features/a/a.md'])
+    const estado = await repo.call('req_revisao', { acao: 'diff' })
+    assert.deepEqual(estado.alterados.map(item => item.arquivo), ['features/a/a.md'])
     assert.ok(estado.semAlteracao.includes('features/b/b.md'))
 
     const concluded = await repo.call('req_revisao', { acao: 'concluir' })
     assert.equal(concluded.concluida, true)
-    assert.deepEqual(concluded.alterados, ['features/a/a.md'])
+    assert.deepEqual(concluded.alterados.map(item => item.arquivo), ['features/a/a.md'])
     assert.ok(concluded.semAlteracao.includes('features/b/b.md'))
+    assert.match(await repo.read('features/a/a.md'), /> a revisado/)
 
-    const afterA = await repo.read('features/a/a.md')
-    assert.match(afterA, /> a revisado/)
-    assert.equal(afterA.endsWith('\n\n'), false)
-
-    const afterB = await repo.read('features/b/b.md')
-    assert.equal(afterB.endsWith('\n\n'), false)
-    assert.match(afterB, /Importância: 1\nPrioridade : 1/)
-
-    const again = await repo.call('req_revisao', { acao: 'iniciar' })
-    assert.equal(again.iniciada, true)
-    await repo.call('req_revisao', { acao: 'concluir' })
+    const after = await repo.call('req_revisao', { acao: 'diff' })
+    assert.deepEqual(after.alterados, [])
   } finally {
     await repo.cleanup()
   }
@@ -185,7 +180,7 @@ test('req_meta lista e define prioridade por identificador', async () => {
   try {
     const listed = await repo.call('req_meta')
     const card = listed.itens.find((item) => item.id === 'x')
-    assert.equal(card.tipo, 'card')
+    assert.equal(card.tipo, 'feature')
     assert.equal(card.descricao, 'descrição inicial')
 
     await repo.call('req_meta', { acao: 'definir', arquivo: 'features/a/f.md', id: 'x', prioridade: 4, importancia: 2, descricao: 'nova descrição' })
@@ -203,21 +198,21 @@ test('req_identificadores gera tmp-revisao.txt, aplica e apaga o arquivo', async
   try {
     const opened = await repo.call('req_identificadores')
     assert.equal(opened.identificadores, 2)
-    const file = await repo.read('tmp-revisao.txt')
+    const file = await repo.read('tmp/01-gather/tmp-revisao.txt')
     assert.match(file, /## Problemas encontrados/)
     assert.match(file, /## O que eu recomendo/)
     assert.match(file, /^importancia,prioridade,tipo,identificador,descricao-identificador$/m)
     assert.match(file, /^ +1, +1,feature *,x +,descrição x$/m)
     assert.match(file, /^ +1, +1,feature *,yy +,descrição y$/m)
 
-    await repo.write('tmp-revisao.txt', file.replace(/^ +1, +1,feature *,x +,.*$/m, '   2,   4,feature,x ,descrição nova'))
+    await repo.write('tmp/01-gather/tmp-revisao.txt', file.replace(/^ +1, +1,feature *,x +,.*$/m, '   2,   4,feature,x ,descrição nova'))
     const applied = await repo.call('req_identificadores', { acao: 'aplicar' })
     assert.equal(applied.aplicados, 2)
     assert.equal(applied.naoEncontrados, 0)
 
     const text = await repo.read('features/a/f.md')
     assert.match(text, /> descrição nova\n> Importância: 2 Prioridade: 4/)
-    assert.equal(await repo.exists('tmp-revisao.txt'), false)
+    assert.equal(await repo.exists('tmp/01-gather/tmp-revisao.txt'), false)
     await assert.rejects(() => repo.call('req_identificadores', { acao: 'aplicar' }))
   } finally {
     await repo.cleanup()
@@ -230,8 +225,8 @@ test('req_identificadores aponta identificador inexistente', async () => {
   })
   try {
     await repo.call('req_identificadores')
-    const file = await repo.read('tmp-revisao.txt')
-    await repo.write('tmp-revisao.txt', `${file}   1,   1,feature,nao-existe,nada\n`)
+    const file = await repo.read('tmp/01-gather/tmp-revisao.txt')
+    await repo.write('tmp/01-gather/tmp-revisao.txt', file.replace('\n## Identificadores sem peso', '   1,   1,feature,nao-existe,nada\n\n## Identificadores sem peso'))
     const applied = await repo.call('req_identificadores', { acao: 'aplicar' })
     assert.equal(applied.naoEncontrados, 1)
     assert.ok(applied.erros.some((error) => error.id === 'nao-existe'))
@@ -258,14 +253,14 @@ test('req_identificadores revisa todos por padrão e aceita filtro de tipo', asy
   try {
     const padrao = await repo.call('req_identificadores')
     assert.equal(padrao.identificadores, 3)
-    const file = await repo.read('tmp-revisao.txt')
+    const file = await repo.read('tmp/01-gather/tmp-revisao.txt')
     assert.match(file, /feature-x/)
     assert.match(file, /caso-x/)
     assert.match(file, /cenario-x/)
 
     const cenario = await repo.call('req_identificadores', { tipos: ['cenario'] })
     assert.equal(cenario.identificadores, 1)
-    const fileCenario = await repo.read('tmp-revisao.txt')
+    const fileCenario = await repo.read('tmp/01-gather/tmp-revisao.txt')
     assert.match(fileCenario, /cenario-x/)
     assert.equal(fileCenario.includes('feature-x'), false)
   } finally {
@@ -283,7 +278,7 @@ test('req_identificadores coloca problemas no topo e recomenda o que fazer', asy
     const opened = await repo.call('req_identificadores')
     assert.ok(opened.comProblema >= 2)
     assert.equal(opened.personasRepetidas, 1)
-    const file = await repo.read('tmp-revisao.txt')
+    const file = await repo.read('tmp/01-gather/tmp-revisao.txt')
     assert.match(file, /## Problemas encontrados/)
     assert.match(file, /sem descrição/)
     assert.match(file, /papel parecido/)

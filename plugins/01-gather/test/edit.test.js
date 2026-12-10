@@ -134,7 +134,7 @@ test('req_map_row rejeita dependência que cria ciclo e aponta o ciclo', async (
   try {
     await assert.rejects(
       repo.call('req_map_row', { operacao: 'set', id: 'c', arquivo: 'features/carros/carros.md', campo: 'depende', valor: 'a' }),
-      /ciclo: a → b → c → a/,
+      /derivado|exceção explícita/,
     )
     const text = await repo.read('features/carros/carros.md')
     assert.match(text, /\| `c` \| — \| — \| — \|/)
@@ -164,7 +164,7 @@ test('req_map_row rejeita curinga', async () => {
   try {
     await assert.rejects(
       repo.call('req_map_row', { operacao: 'set', id: 'a', arquivo: 'features/carros/carros.md', campo: 'depende', valor: 'registrar-*' }),
-      /curinga/,
+      /derivado|exceção explícita/,
     )
   } finally {
     await repo.cleanup()
@@ -265,44 +265,17 @@ test('req_doc_edit exige trecho único e devolve linha das ocorrências', async 
   }
 })
 
-test('req_map_row faz set, add e remove preservando o resto do mapa', async () => {
+test('req_map_row recusa edição de mapa em documento e aponta req_mapa', async () => {
   const repo = await fixture({
-    'features/carros/carros.md': [
-      '# carros',
-      '',
-      '## `a`',
-      '',
-      '**história.** a.',
-      '**sai.** a.',
-      '',
-      '## Mapa da família',
-      '',
-      '| feature | quem | flags | depende |',
-      '|---|---|---|---|',
-      '| `a` | — | — | — |',
-      '',
-      '## fora de escopo',
-      '',
-      '- nada',
-      '',
-    ].join('\n'),
+    'features/carros/carros.md': '# carros\n\n## `a`\n\n**história.** a.\n**sai.** a.\n',
   })
   try {
-    const set = await repo.call('req_map_row', { operacao: 'set', id: 'a', arquivo: 'features/carros/carros.md', campo: 'flags', valor: 'offline, mapas' })
-    assert.equal(set.acao, 'atualizada')
-    let text = await repo.read('features/carros/carros.md')
-    assert.match(text, /\| `a` \| — \| `offline`, `mapas` \| — \|/)
-
-    const add = await repo.call('req_map_row', { operacao: 'add', id: 'b', arquivo: 'features/carros/carros.md', quem: 'maria', depende: 'a' })
-    assert.equal(add.acao, 'adicionada')
-    text = await repo.read('features/carros/carros.md')
-    assert.match(text, /\| `b` \| maria \| — \| `a` \|/)
-
-    const remove = await repo.call('req_map_row', { operacao: 'remove', id: 'b', arquivo: 'features/carros/carros.md' })
-    assert.equal(remove.acao, 'removida')
-    text = await repo.read('features/carros/carros.md')
-    assert.doesNotMatch(text, /\| `b` \|/)
-    assert.match(text, /## fora de escopo/)
+    const before = await repo.read('features/carros/carros.md')
+    await assert.rejects(
+      repo.call('req_map_row', { operacao: 'set', id: 'a', arquivo: 'features/carros/carros.md', campo: 'flags', valor: 'offline' }),
+      /derivado.*req_mapa/s,
+    )
+    assert.equal(await repo.read('features/carros/carros.md'), before)
   } finally {
     await repo.cleanup()
   }
@@ -400,7 +373,7 @@ test('req_delete recusa referência e faz backup quando liberado', async () => {
     const result = await repo.call('req_delete', { arquivo: 'product/livre.md', confirmar: true })
     assert.equal(result.acao, 'removido')
     assert.equal(await repo.exists('product/livre.md'), false)
-    assert.match(result.backup, /\.req-backup\//)
+    assert.match(result.backup, /tmp\/01-gather\/backup\//)
     assert.equal(await repo.exists(result.backup), true)
   } finally {
     await repo.cleanup()

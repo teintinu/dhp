@@ -1,31 +1,28 @@
 # <família>
 
-> "<frase que resume a família>"
+> <frase que resume a família>
 
 ## `primeira-feature`
 > <por que esta feature existe, em uma linha>
 > Importância: 1 Prioridade: 1
 
 **história.** ...
+**quem usa.** ...
 **entra.** ...
 **sai.** ...
 **bordas.** ...
+**usa critério.** `criterio-que-decide`
+**depende de.** —
 
 ## `segunda-feature`
 > <por que esta feature existe, em uma linha>
 > Importância: 1 Prioridade: 1
 
 **história.** ...
+**quem usa.** ...
 **entra.** ...
 **sai.** ...
 **bordas.** ...
-
-## Mapa da família
-
-| feature | quem | flags | depende |
-|---|---|---|---|
-| `primeira-feature` | <persona> | — | — |
-| `segunda-feature` | <persona> | — | `primeira-feature` |
 
 ## fora de escopo
 

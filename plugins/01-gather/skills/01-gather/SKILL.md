@@ -1,214 +1,176 @@
 ---
 name: 01-gather
-description: Use quando for preciso criar, revisar ou expandir um levantamento de requisitos de produto — descobrir o problema, estruturar `01-gather/product/`, `01-gather/features/` e `01-gather/domain/`, escrever cards de feature, cenários e casos de teste, absorver PRD ou documento legado, revisar coerência e validar a gramática. Também use quando o pedido for "levantar requisitos", "escrever as features", "transformar este PRD em requisitos" ou "organizar o escopo do produto" sem decidir tecnologia.
+description: Use quando for preciso criar, revisar ou expandir um levantamento de requisitos de produto — descobrir o problema, estruturar product/, criteria/, rules/, features/ e domain/, escrever cards de feature, critério, regra, jornada, cenário, caso e termo, absorver PRD ou documento legado, revisar coerência e validar a gramática. Também use para "levantar requisitos", "escrever as features", "transformar este PRD em requisitos" ou "organizar o escopo do produto" sem decidir tecnologia.
 whenToUse: O usuário pede para levantar, organizar, revisar ou expandir requisitos de um produto; quer transformar um PRD, proposta ou conversa em estrutura navegável; ou quer um repositório de requisitos que uma LLM consiga manter sem inventar.
 ---
 
 # 01-gather
 
-> como escrever e revisar o levantamento de requisitos em `01-gather/`: camadas, gramática, fluxo e ferramentas `req_*`.
+> como escrever e revisar o levantamento em `01-gather/`: tipos, gramática, fluxo, revisão incremental e ferramentas `req_*`.
 
 Você atua como engenheiro de requisitos sênior. A fase 01-gather é um **repositório de requisitos legível por pessoa e validável por máquina** — não código, não arquitetura, não cronograma.
 
-## Contrato de saída
+## Contrato
 
-Ao terminar uma rodada, existem arquivos alterados que descrevem **o problema** com precisão. Não existe relato do que mudou, comparação com versão anterior nem justificativa de decisão.
+- `product/` responde **por quê, para quem, o que está fora**; inclui `glossary.md` (`term`).
+- `criteria/` responde **o que decide, ordena ou classifica** o resultado de uma feature (`criterion`).
+- `rules/` responde **que restrição ou política vale acima de qualquer feature** (`rule`).
+- `features/` responde **o que o produto faz**; integração fica em `features/integrations/` (`integration`).
+- `domain/` responde **quem, onde, a jornada, o episódio e como se verifica**: `journeys/`, `scenarios/`, `test-cases/`, `personas/` e `entities/`.
+- `bands/` guarda a marca: logomarca, `paleta.md` e regras de uso.
+- `AGENTS.md` é **gerado** por `req_ajuda --gravar`; `TODO.md` é texto livre e opcional.
 
-- `01-gather/product/` responde **por quê, para quem, o que está fora**.
-- `01-gather/features/` responde **o que o produto faz**, em cards de comportamento.
-- `01-gather/domain/` responde **quem, onde, o que acontece e como se verifica**.
-- `01-gather/AGENTS.md` guarda a gramática e as regras; `01-gather/README.md` orienta a leitura; `01-gather/TODO.md` guarda o que falta.
-- `01-gather/bands/` guarda a marca: logomarca, `paleta.md` e regras de uso.
+Tipos de primeira classe: `feature`, `criterion`, `rule`, `journey`, `scenario`, `test-case`, `persona`, `entity`, `term`, `integration`. Não existe `use case`, `processo`, README de pasta, índice manual nem tabela de mapa escrita à mão.
+
+## Comandos
+
+Todo comando de uso é explícito com `/`; a ferramenta `req_*` é o motor, o comando é o atalho que a pessoa usa.
+
+| Comando | Ferramenta | Quando |
+|---|---|---|
+| `/status` | `req_status` | resumo, contagens e cobertura |
+| `/buscar` | `req_find` | procura id ou texto |
+| `/mapa` | `req_mapa` | calcula o mapa da família |
+| `/gravar-mapa` | `req_mapa {gravar:true}` | grava só `tmp/01-gather/MAP.md` |
+| `/ajuda` | `req_ajuda` | gramática por tipo |
+| `/gravar-agents` | `req_ajuda {gravar:true}` | gera `AGENTS.md` |
+| `/validar` | `req_validate` | erros, avisos e cobertura |
+| `/portao` | `req_validate {portao:true}` | falha só se a cobertura piorar |
+| `/marcas` | `req_marca` | lista marcas inline `!!`, `@@` e `##` |
+| `/concluir-marca` | `req_marca {acao:"concluir"}` | remove a marca cumprida |
+| `/revisar` | `req_review {acao:"diagnostico"}` | diagnóstico e lotes |
+| `/revisar-arquivo` | `req_review {acao:"arquivo"}` | lê um arquivo por faixa |
+| `/registrar` | `req_review {acao:"registrar"}` | anexa achado ao `TODO.md` |
+| `/revisar-prioridades` | `req_identificadores` | abre `tmp/01-gather/tmp-revisao.txt` |
+| `/aplicar` | `req_identificadores {acao:"aplicar"}` | grava a revisão de prioridades |
+| `/revisar-tudo` | `req_revisao {acao:"iniciar"}` | inicia o journal por hash |
+| `/diff-revisao` | `req_revisao {acao:"diff"}` | revisa só o que mudou |
+| `/concluir-revisao` | `req_revisao {acao:"concluir"}` | fecha o journal e lista o diff |
+| `/diff` | `req_diff` | confere o workspace ou um arquivo |
+| `/criar-feature` | `req_feature_create` | cria card de feature |
+| `/criar-integracao` | `req_integration_create` | cria card de integração |
+| `/criar-cenario` | `req_scenario_create` | cria cenário |
+| `/criar-caso` | `req_case_create` | cria test-case |
+| `/editar-card` | `req_card_edit` | edita bloco dentro do card |
+| `/editar-prosa` | `req_doc_edit` | edita prosa fora do card |
+| `/aplicar-correcao` | `req_aplicar` | aplica correção em um arquivo |
+| `/mover-card` | `req_feature_move` | move card na família |
+| `/mesclar` | `req_merge` | funde dois ids do mesmo tipo |
+| `/aposentar` | `req_archive` | aposenta feature |
+| `/apagar` | `req_delete` | remove documento com confirmação |
+| `/limpar-todo` | `req_todo {acao:"limpar"}` | limpa duplicata e referência morta |
+| `/abrir`, `/referencias` | `req_get`, `req_references` | lê card ou citações |
+| `/normalizar`, `/peso`, `/resumo` | `req_meta` | remove peso indevido, define peso ou resumo |
+| `/grafo`, `/comparar`, `/duplicatas`, `/sugerir-nome` | `req_graph`, `req_compare`, `req_find_duplicates`, `req_suggest_name` | análise |
+| `/pergunta`, `/responder` | `req_question_add`, `req_question_resolve` | perguntas abertas |
+| `/editar-feature`, `/atualizar-lote`, `/ligar-casos` | `req_feature_update`, `req_feature_update_lote`, `req_case_link` | edição em lote |
+| `/renomear`, `/absorver` | `req_rename`, `req_absorb_plan` | renomear e absorver legado |
 
 ## Regras invioláveis
 
-1. **Só o problema.** Nada de tecnologia, arquitetura, banco, tela, formato de dado ou prazo. Prioridade de produto não entra; `prioridade` e `importância` são atributos de leitura do arquivo. Integração com provedor, API ou SDK é feature: identificador `integracao-<provedor>` em crase, com descrição, url, pricing, licenciamento e features relacionadas; se houver SDK, linguagens suportadas. O card registra a capacidade, o custo e a licença, não a arquitetura da chamada.
-2. **Presente.** O documento descreve o agora. Proibido "antes era", "mudou", changelog, data de alteração, número de versão.
-3. **Fonte única.** Um comportamento é descrito em um lugar e referenciado nos outros. Critério de aceite não se copia para três arquivos.
-4. **Identificador canônico é o da feature.** Minúsculo, sem acento, hífen, sem número artificial. Único no repositório inteiro, inclusive entre tipos.
-5. **Nada é citado sem ser definido.** Persona, lugar e veículo aparecem em crase e existem em `domain/`.
-6. **Absorver antes de apagar.** Documento legado só é removido depois que cada requisito virou card e cada critério virou caso.
-7. **Sem lápide.** Se algo deixou de existir, apague. O histórico é o git.
-8. **Decisão aberta vive em pergunta aberta**, com identificador e impacto — não em comentário sobre o passado.
-9. **Licença e privacidade são regra de produto**, não feature: valem antes de qualquer integração. O card de integração registra o licenciamento específico do provedor; preço, cobertura e limites também pertencem ao card.
-10. **Simples, coeso, coerente** — nesta ordem. Completude ornamental é defeito.
-11. **A prioridade é do identificador.** Todo arquivo tem título e resumo `>`; arquivo não tem prioridade própria. Cada bloco `# \`id\`` ou `## \`id\`` tem, logo abaixo do título, uma descrição de uma linha e a linha `> Importância: 1 Prioridade: 1`, padrão 1. A descrição conta resumidamente por que o identificador existe (o problema que resolve ou o uso que habilita), de forma ampla; não cita persona nem cenário. Persona usa o uso do produto (`usa o navegador de GPS para viagens longas`) ou o papel (`Exemplo de usuário guia de turismo.`). `produto = prioridade × importância` ordena o trabalho em todas as fases; 0 significa sem prioridade. `req_meta` lista, define e normaliza por identificador.
-12. **Marcador é pedido.** Linha começando com `!!`, `@@` ou `##` sem espaço é um marca de revisão, não documentação. Rode `req_marca`, cumpra e conclua removendo a linha. `##` com espaço é título.
+1. **Só o problema.** Nada de tecnologia, banco, tela, formato, prazo ou arquitetura. A exceção é `camada: frontend | backend | ambos` no card de integração — o único campo de decisão de arquitetura.
+2. **Presente.** Descreva o agora; sem "antes era", changelog, versão ou data.
+3. **Fonte única.** Comportamento no card de feature, verificação no caso, história no cenário, regra em `rules/`, vocabulário no glossário.
+4. **Identificador canônico.** Minúsculo, sem acento, hífen, único no repositório inclusive entre tipos. Ids de card continuam em português kebab-case.
+5. **Nada é citado sem ser definido.** Pessoa, lugar e veículo existem no domínio; termo existe no glossário; critério citado com `usa critério` existe em `criteria/`.
+6. **Peso só onde há peso.** `Importância` e `Prioridade` são inteiras ≥ 0, sem teto, e existem **somente em feature e test-case**. Nos demais tipos a ordem é derivada na leitura e nunca escrita.
+7. **Variação não é feature nova.** Uma variação declara `**variacao-de.** \`feature-base\``; não entra na contagem de features.
+8. **Regra, critério e feature são coisas diferentes.** Regra vale acima de todas; critério decide/ordena; feature descreve comportamento com quem/entra/sai.
+9. **Jornada não é cenário nem caso.** Jornada é objetivo ponta a ponta; cenário é episódio; caso é verificação.
+10. **Licença e privacidade são regra de produto**, não feature. O card de integração registra o licenciamento específico do provedor.
+11. **Sem lápide.** Se algo deixou de existir, apague; o histórico é o git.
+12. **Marcador é pedido.** `!!`, `@@` e `##` são comentários **no fim de uma linha que já tem texto antes**; nunca no início. O texto depois do marcador comenta o que vem antes. Cumpra com `/marcas` e `/concluir-marca`.
+13. **Sem índice manual.** Não crie README, `index.csv` ou tabela derivada. Use `req_status`, `req_find`, `req_mapa` e `req_ajuda`.
 
-## Postura de descoberta
+## Gramática resumida
 
-01-gather existe para descobrir o que já existe e o que será feito. Perguntar e recomendar faz parte do trabalho.
+- **feature**: `história`, `quem usa`, `entra`, `sai`, `bordas`, `usa critério`, `depende de`, `variacao-de`, `fora de escopo`.
+- **criterion**: `o que decide`, `entradas consideradas`, `resultado`, `desempate`, `perguntas abertas`.
+- **rule**: `enunciado`, `escopo`, `origem`, `como verificar`.
+- **journey**: `objetivo`, `começa onde`, `termina onde`, `cenários`, `o que faria a pessoa desistir`.
+- **scenario**: `quem`, `onde`, `o que acontece`, `o que se espera`, `features`, `deriva de`.
+- **test-case**: `cenário:` obrigatório, `feature:`, `dado`, `quando`, `então`.
+- **persona/entity**: papel ou objeto do mundo, sem peso.
+- **term**: `rótulo`, `definição`, `sinônimos`, `especializa`; id kebab-case, rótulo livre.
+- **integration**: `descrição`, `url`, `pricing`, `licenciamento`, `features relacionadas`, `camada`.
 
-- leia o repositório antes de perguntar; não peça o que já está escrito
-- pergunte em poucos blocos, priorizados por impacto, e diga o que a resposta muda
-- recomende com contexto: o que muda, o que custa, o que fica de fora e qual o risco
-- separe o que ouviu, o que recomenda e o que foi decidido; recomendação não vira requisito sem confirmação
-- quando a pessoa não souber, registre pergunta aberta com identificador e impacto em vez de inventar
-- recomendação de corte de escopo, família de features, integração, pesquisa de preço ou de licença é bem-vinda
+`req_ajuda tipo=<tipo>` imprime a gramática do tipo. `req_ajuda --gravar` gera o `AGENTS.md`.
 
 ## Fluxo
 
-### Fase 0 — Enquadrar
+### 0 — Enquadrar
 
-Antes de escrever, responda:
+Responda: qual problema, quem sente, onde, o que está fora, qual vocabulário e que material já existe. Use `/marcas` primeiro e `/normalizar` depois.
 
-- qual problema a pessoa tem, em uma frase, sem citar solução?
-- quem sente esse problema e onde?
-- o que está claramente fora?
-- qual o vocabulário do domínio (nomes próprios, lugares, veículos, papéis)?
-- que material já existe (PRD, conversa, planilha, protótipo) e o que nele é requisito?
+### 1 — Semear
 
-Rode `req_marca` primeiro: marcas `!!`, `@@` e `##` deixados nos arquivos são trabalho a cumprir nesta rodada. Depois `req_meta normalizar` para escrever resumo e prioridades que faltam.
+Crie `AGENTS.md` por `req_ajuda --gravar`, `TODO.md` quando necessário, `product/`, `criteria/`, `rules/`, `features/`, `domain/` e `bands/`. Use os templates; não copie exemplo de outro produto.
 
-Saída: uma página de contexto em `product/` e a lista de incógnitas do produto. Se faltar informação, pergunte ao usuário; não invente.
+### 2 — Modelar o domínio
 
-### Fase 1 — Semear a estrutura
+Ordem: personas, entidades/lugares/eventos, jornadas, cenários, casos. Jornada descreve o objetivo; cenário descreve o episódio; caso prova o comportamento.
 
-Crie em `01-gather/`:
+### 3 — Descobrir features
 
-```
-AGENTS.md  README.md  TODO.md
-bands/     product/  features/  domain/
-```
+Para cada capacidade: história, quem usa, entra, sai, bordas, critérios usados, dependências e fora de escopo. Agrupe por família. Variação usa `variacao-de` e não vira feature separada.
 
-`bands/` guarda a marca: logomarca, `paleta.md` e regras de uso. Não é camada de requisito; fica fora do mapa, do validador e dos cenários. Se a marca ainda não existe, registre a ausência e a pergunta aberta; não invente logo.
+Quando houver provedor, crie um único card `integracao-<provedor>` em `features/integrations/`, com descrição, URL, pricing, licenciamento, features relacionadas e `camada`. Duas camadas do mesmo provedor são variações do mesmo card, não dois cards.
 
-Use os templates em `templates/`. Adapte os nomes de domínio ao produto; não copie exemplo de outro produto. Os caminhos das próximas fases são relativos a `01-gather/`.
+### 4 — Critérios, regras e termos
 
-### Fase 2 — Modelar o domínio
+- Critério que decide/ordena/classifica vai em `criteria/`; a feature o cita com `usa critério`.
+- Restrição que vale acima de qualquer feature vai em `rules/`; documento que a contradiz gera aviso.
+- Vocabulário vai em `product/glossary.md`; `condutor` especializa `ear`, que especializa `chofer` e `entregador`. Não use "motorista", "piloto", "ciclista", "motociclista" ou "camioneiro" no texto: normalize para `condutor`.
 
-Comece por `domain/` porque ele dá nome às coisas:
+### 5 — Absorver legado
 
-1. personas — quem sente o problema, com motivação e restrição
-2. entidades — lugares, veículos, trechos, objetos do mundo
-3. cenários — histórias concretas que exercitam as features
-4. casos — verificação observável de um comportamento
+Liste requisitos, mapeie destino, crie o que falta, mova critérios para `test-cases`, confira que nada ficou órfão e só então apague. Conserte links e referências.
 
-Sem persona e lugar definidos, o card de feature vira adjetivo.
+### 6 — Verificar
 
-### Fase 3 — Descobrir features
+Use `/validar`; `/portao` compara com `tmp/01-gather/baseline.json` e falha só se a cobertura piorar.
 
-Para cada capacidade, escreva um card que responda:
+## Revisão incremental
 
-- **história** — a pessoa e a dor, em uma frase
-- **entra** — o que a pessoa informa ou o que o mundo entrega
-- **sai** — o que muda, com o que se vê e o que se guarda
-- **bordas** — o que acontece quando falta dado, quando falha, quando é ambíguo
-- **fora de escopo** — o que a feature não faz, para impedir invenção por analogia
-
-Agrupe por família. Use card completo em arquivo próprio quando a feature precisa de tabela, variação extensa ou muita borda; use card compacto dentro do arquivo da família no resto.
-
-Quando o pedido citar provedor, API ou SDK, a integração é uma feature própria:
-
-- identificador `integracao-<provedor>`, por exemplo `integracao-google-maps`
-- card completo em `features/integracoes/<provedor>.md`
-- seções obrigatórias `## descrição`, `## url`, `## pricing`, `## licenciamento` e `## features relacionadas`
-- se a integração oferecer SDK, seção `## sdk` com as linguagens suportadas
-- `## features relacionadas` lista as features que aquela integração consegue atender, não o contrário
-- duas integrações podem atender à mesma feature; a feature descreve a capacidade, sem escolher provedor
-
-Detalhes em `references/integracoes.md`.
-
-### Fase 4 — Absorver material legado
-
-Se existe PRD, especificação ou planilha:
-
-1. liste os requisitos identificáveis, um por linha
-2. mapeie cada um para feature existente ou crie o card que falta
-3. mova cada critério de aceite para `domain/test-cases/`
-4. confira que nenhuma linha ficou sem destino
-5. só então apague o documento antigo
-6. ao apagar, conserte navegação, links e referências
-
-O mesmo vale para regras de negócio: elas vão para `product/` ou para o critério, não para um card.
-
-### Fase 5 — Verificar e fechar
-
-No harness, rode `req_validate`; no repositório com scripts, rode:
-
-```bash
-python3 01-gather/scripts/validar.py       # gramática, ids, links, campos
-python3 01-gather/scripts/gerar_indice.py  # index.csv com identificador, descricao, arquivo
-```
-
-Critérios de pronto estão em `references/qualidade.md`.
-
-
-## Revisão em lote
-
-Quando a pessoa disser **"revisar tudo"** (ou equivalente):
-
-1. rode `req_revisao` com `acao: iniciar`. Ele acrescenta uma linha em branco no fim de **cada** arquivo de `01-gather/` e devolve a lista; o repositório inteiro aparece no `git status`.
-2. revise **um arquivo por vez**, na ordem de `git status --short`: leia, aponte perguntas e recomendações, confira as ligações com os outros arquivos (`req_references`, `req_graph`) e diga se a mudança melhora ou piora os conceitos existentes.
-3. edite só o que for claro; o que depender de decisão vira pergunta aberta ou `TODO.md`. Mexa apenas em `01-gather/`.
-4. quando a pessoa disser **"concluir revisão"**, rode `req_revisao` com `acao: concluir`. Ele restaura os arquivos cuja única mudança era a linha em branco e devolve `alterados` e `semAlteracao`.
-
-`acao: estado` mostra o andamento antes de concluir. O `git status` é a lista de trabalho; o `concluir` é o recibo.
+1. `/revisar-tudo` grava hash por arquivo em `tmp/01-gather/revisao.json`; **nenhum documento é tocado**.
+2. Edite normalmente. `/diff-revisao` mostra só o que mudou; `/revisar` (diff) devolve as unidades desses arquivos.
+3. `/revisar` em lotes percorre o corpus com cursor `arquivo:linha`, que sobrevive a edição anterior.
+4. `/concluir-revisao` atualiza o journal e lista alterados por diff real.
 
 ## Revisão de identificadores
 
-Quando a pessoa disser **"revisar identificadores"** (ou "revisar prioridades"):
+`/revisar-prioridades` abre `tmp/01-gather/tmp-revisao.txt`: problemas e recomendações no topo, feature/test-case com colunas de peso, demais tipos em ordem derivada e sem colunas editáveis de peso. Edite só as linhas de feature/test-case e rode `/aplicar`.
 
-1. rode `req_identificadores` com `acao: abrir`. Ele gera `01-gather/tmp-revisao.txt` com:
-   - no topo, **problemas encontrados**: descrições ausentes, descrições que narram comportamento ou citam persona e personas com papel repetido;
-   - **o que eu recomendo** fazer;
-   - todos os identificadores em `importancia,prioridade,tipo,identificador,descricao-identificador`, com os problemas primeiro.
-2. a pessoa edita importância, prioridade e descrição no mesmo arquivo; o identificador é a chave e não muda. Opcionalmente `tipos` filtra por `feature`, `test-case`, `cenario`, `outro` ou `todos`.
-3. quando disser **"aplicar"**, rode `req_identificadores` com `acao: aplicar`. Ele grava tudo, devolve aplicados, não encontrados e erros; sem erro, apaga o arquivo.
+## Correção segura
 
-A descrição é o motivo de o identificador existir no levantamento. Se não for possível identificar, o problema aparece no topo do arquivo para a pessoa revisar; não invente.
+Toda escrita é atômica, aceita `dry_run` e devolve diff. Um arquivo por vez, só o trecho pedido.
 
-Revisão de identificadores é exclusiva desta fase. Em outro preset, `req_identificadores` recusa e manda abrir uma sessão 01-gather.
-
-## Ferramentas de correção
-
-Use as ferramentas `req_*` para corrigir o levantamento sem reescrever arquivo inteiro. Toda escrita aceita `dry_run: true`, devolve diff de linhas e anexa a validação ao final.
-
-- `req_meta` lê e escreve a descrição e a prioridade de cada identificador; `normalizar` aplica o padrão 1 onde falta.
-- `req_identificadores` abre `tmp-revisao.txt` com problemas, recomendações e todos os identificadores, e aplica o arquivo editado.
-- `req_revisao` conduz a revisão em lote: `iniciar` marca todos os arquivos com uma linha em branco, `estado` mostra o andamento e `concluir` descarta as marcas sem alteração real.
-- `req_marca` lista as marcas `!!`, `@@` e `##` por peso e conclui removendo a linha cumprida.
-- `req_feature_update` cria a seção que falta, na ordem canônica; aceita `**campo.**` e `## campo`/`### campo`.
-- `req_feature_update_lote` aplica vários `{id, campo, valor}` em ordem e devolve aplicado/ignorado/erro por item.
-- `req_map_row` edita o `## Mapa da família` por linha: `set`, `add`, `remove` e `move`.
-- `req_doc_edit` edita prosa fora de card, por âncora de seção, com `replace`, `append` ou `delete`.
-- `req_card_edit` edita um bloco dentro do card por id + trecho exato ou intervalo de linhas, com `replace`, `delete` ou `append`.
-- `req_feature_move` move o card entre arquivos da mesma família, levando a linha do mapa.
-- `req_case_link` resolve vários vínculos em uma chamada e devolve o resultado por item.
-- `req_archive` aposenta a feature mantendo o histórico; `req_delete` remove documento com confirmação e backup.
-- `req_merge` funde dois identificadores do mesmo tipo quando um deles é sinônimo do outro; prefira um único id canônico.
+- `req_doc_edit` — prosa fora de card em `product/`, `criteria/`, `rules/`, `domain/` e `features/`.
+- `req_card_edit` — bloco dentro do card, por id + trecho ou intervalo, sem atravessar o card.
+- `req_aplicar` — correção/recomendação pontual em um único arquivo.
+- `req_feature_update` — campo de feature/integração, cria a seção na ordem canônica.
+- `req_feature_update_lote` — vários cards, um diff por arquivo.
+- `req_map_row` — **exceção explícita** apenas em `tmp/01-gather/MAP.md`; o mapa normal é `req_mapa`.
+- `req_mapa` — calcula o mapa em memória; `gravar` escreve só `tmp/01-gather/MAP.md`.
+- `req_archive`, `req_delete`, `req_merge` — ciclo de vida, com backup em `tmp/01-gather/backup/`.
+- `req_diff` — confere o workspace ou um arquivo antes de concluir.
 
 ## Rotas de leitura
 
 | Precisa de | Leia |
 |---|---|
-| fundamento e critério de decisão | `references/principios.md` |
-| layout do repositório e quando dividir arquivo | `references/estrutura.md` |
-| gramática completa e o que o validador confere | `references/gramatica.md` |
-| passo a passo de descoberta, absorção e revisão | `references/processo.md` |
-| checklist, rubrica e anti-padrões | `references/qualidade.md` |
-| integração com provedor, preço e cobertura | `references/integracoes.md` |
-
-## Templates
-
-`templates/AGENTS.md`, `README.md`, `feature-completo.md`, `feature-compacto.md`, `integracao.md`, `familia.md`, `cenario.md`, `caso.md`, `bands/README.md`, `bands/paleta.md`.
-
-Ao usar um template, substitua os marcadores `<...>` e apague o que não se aplica. Template não é requisito: é ponto de partida.
-
-## Adaptação a repositório existente
-
-- leia o `AGENTS.md` local antes de editar; ele manda mais que este skill
-- não renomeie identificador existente; crie outro e aposente o antigo
-- não recrie índice removido: prefira varrer e gerar `index.csv` quando pedido
-- se o repositório usa outra gramática, siga a dele e registre a diferença em `TODO.md`
+| fundamento | `references/principios.md` |
+| layout | `references/estrutura.md` |
+| gramática completa | `references/gramatica.md` |
+| processo | `references/processo.md` |
+| qualidade | `references/qualidade.md` |
+| integração | `references/integracoes.md` |
 
 ## O que não fazer
 
-- criar épicos, histórias de usuário ou camadas intermediárias
-- medir sucesso, definir métrica ou instrumentação nesta fase
-- escolher fornecedor para uma capacidade sem o card de integração correspondente
-- criar catálogo de provedores fora de `features/`
-- copiar requisito de concorrente sem passar pelo crivo do problema
-- escrever prosa explicativa no lugar de comportamento verificável
-- deixar pergunta aberta sem identificador ou sem impacto
-- apagar documento legado antes da absorção completa
+- criar README de pasta, índice, use case, processo ou tabela de mapa manual
+- escrever peso em persona, cenário, jornada, critério, regra, termo ou entidade
+- duplicar critério no card e no caso
+- escolher fornecedor, catálogo de provedores ou arquitetura fora de `camada`
+- inventar identificador, preço, licença ou vocabulário
+- apagar legado antes da absorção completa

@@ -2,138 +2,94 @@
 
 ## Raiz
 
-A fase 01-gather fica em uma pasta própria, ao lado das fases seguintes:
-
 ```
 projeto/
   01-gather/
-    AGENTS.md      regras de escrita e gramática
-    README.md      o que é o produto, camadas, ordem de leitura
-    TODO.md        o que falta no levantamento
-    product/       negócio: por quê, escopo, regras, referência
-    features/      produto: o que o aplicativo faz
-    domain/        mundo: personas, entidades, cenários, casos
-    bands/         marca: logomarca, paleta e regras de uso
-    index.csv      opcional: identificador, descricao, arquivo
+    AGENTS.md      gerado por req_ajuda --gravar; só regra
+    TODO.md        texto livre e opcional
+    product/       negócio e glossário
+    criteria/      critérios que decidem/ordenam
+    rules/         regras e políticas acima das features
+    features/      comportamento; integrations/ para provedor
+    domain/        journeys/, scenarios/, test-cases/, personas/, entities/
+    bands/         marca
+    tmp/01-gather/  estado operacional ignorado pelo git
 ```
 
-Os caminhos abaixo são relativos a `01-gather/`. O plugin procura `01-gather/` dentro da sessão; se a sessão já abre nela, usa a própria pasta.
+`01-gather/README.md` e qualquer README de pasta são proibidos. Não existe índice manual nem tabela de mapa em documento.
 
-## Topo de todo arquivo
+## Topo de arquivo
 
-Todo arquivo, inclusive `README.md`, `AGENTS.md`, `TODO.md` e `bands/`, começa com título e resumo `>`:
+Todo documento começa com título e resumo `>` na segunda linha não vazia. `TODO.md` é a exceção.
 
-````md
-# `identificador` ou # título
-
-> o que este arquivo é, em uma frase
-````
-
-A prioridade vive no **identificador**, não no arquivo. Cada bloco `# \`id\`` ou `## \`id\`` tem, logo abaixo do título, a descrição e a linha `> Importância: N Prioridade: M`. `produto = prioridade × importância` ordena o trabalho em todas as fases; 0 significa sem prioridade. O padrão é 1 e `req_meta` escreve o que falta.
-
-Linhas começando com `!!`, `@@` ou `##` sem espaço são marcas de revisão: `req_marca` lista e conclui.
-
-## `bands/`
-
-Guarda a marca, não o requisito. Fica fora do mapa da família, do validador e dos cenários.
-
-```
-bands/
-  README.md      o que a marca representa, arquivos e restrições
-  logo.svg       logomarca principal
-  logo-mono.svg  versão de uma cor, quando existir
-  paleta.md      cores da marca
-```
-
-- `paleta.md` tem token, valor, uso e contraste
-- imagem tem nome estável e versão legível; não substitua o arquivo sem registrar a decisão
-- o que a marca proíbe também fica aqui
-- se a marca ainda não existe, a pasta registra a ausência e a pergunta aberta; não invente logo
+Peso (`Importância`/`Prioridade`) existe só em feature e test-case. Arquivo não tem prioridade. Nos demais tipos a ordem é derivada.
 
 ## `product/`
 
 | Arquivo | Responde |
 |---|---|
 | `product.md` | o que é, para quem, o que não é, pilares |
-| `regras/` | regras de negócio, licença e privacidade |
-| `precos.md` | modelo comercial do produto, não preço de integração |
+| `glossary.md` | termos (`term`), aliases e hierarquia |
+| `precos.md` | modelo comercial do produto |
 
-Regra: `product/` não repete comportamento de feature. Ele explica a intenção e o limite.
+Regra que vale acima de feature fica em `rules/`, não em `product/`.
+
+## `criteria/`
+
+Um arquivo por família de critérios; um card `criterion` por critério. O critério decide, ordena ou classifica o resultado de uma feature. A feature o cita com `usa critério`.
+
+## `rules/`
+
+Um arquivo por família de regras; um card `rule` por restrição. Regra tem enunciado, escopo, origem e como verificar. Não tem quem/entra/sai.
 
 ## `features/`
 
-Uma pasta por família. Dentro dela, um ou mais arquivos.
-
 ```
 features/
-  integracoes/
-    integracao-google-maps.md   ← card completo, provedor e custo
-  localizar/
-    pesquisar-localizacao.md   ← card completo
-    demais-buscas.md           ← cards compactos
+  integrations/
+    integracao-google-maps.md
   planejar/
-  navegar/
+    planejar-rota.md
+    demais-rotas.md
 ```
 
-- **card completo** (`#`) quando a feature precisa de tabela, muitas variações ou bordas longas
-- **card compacto** (`##`) dentro do arquivo da família no resto
-- **integração** é sempre card completo em `features/integracoes/`, porque carrega descrição, url, pricing, licenciamento e features relacionadas; se houver SDK, também as linguagens
-- cada família tem `## Mapa da família` com `feature | quem | flags | depende`
-- `## fora de escopo` por família impede invenção por analogia
-
-Quando dividir: arquivo acima de ~300 linhas ou ~15 cards, ou assunto claramente distinto. Não crie um arquivo por card por padrão; a exceção é a integração, que ocupa arquivo próprio.
+- card completo (`#`) em arquivo próprio quando precisa de tabela, variações ou bordas longas
+- card compacto (`##`) dentro do arquivo da família no resto
+- integração é card completo em `features/integrations/`, com `camada`
+- variação declara `variacao-de` e não conta como feature separada
+- cada família pode ter `## fora de escopo`; o mapa é derivado por ferramenta, não escrito no arquivo
 
 ## `domain/`
 
 ```
 domain/
-  personas/      quem + README com tabela
-  entities/      lugares, veículos, trechos + README
-  cenarios/      histórias concretas
-  test-cases/    verificação por tema
+  journeys/      objetivo ponta a ponta
+  scenarios/     episódios concretos
+  test-cases/    verificação observável
+  personas/      quem sente o problema
+  entities/      lugares, veículos, trechos e objetos
 ```
 
-- persona tem arquivo próprio quando é central; caso contrário entra na tabela
-- entidade tem tabela por tipo
-- cenário tem uma história por seção
-- caso tem um comportamento por seção
-
-## `README.md`
-
-Ordem de leitura em três camadas, sem contador e sem inventário. Explica o que é o produto em uma página.
+Não existe `use case` nem `processo`. Jornada atravessa features; cenário é episódio; caso prova comportamento.
 
 ## `AGENTS.md`
 
-Constituição. Seções recomendadas:
-
-0. contexto (quem escreve, com o que, para quê)
-1. presente
-2. regra de ouro
-3. camadas
-4. identificadores
-5. gramática
-6. o que o validador confere
-7. checklists
-8. estilo
-9. o que não fazer
-10. git
+Gerado por `req_ajuda --gravar`, no máximo ~20 linhas, só regra. Não contém índice de pastas e não é editado à mão. Para consultar gramática use `req_ajuda tipo=<tipo>`.
 
 ## `TODO.md`
 
-Lista de pendências do levantamento, em três blocos:
+Texto livre e opcional. O plugin só anexa linha normalizada em `## revisar`; `req_todo limpar` remove duplicata exata e referência `arquivo:linha` que deixou de existir. Não é lido como dado nem tem id, estado ou schema.
 
-- absorver (material legado que resta)
-- escrever (features sem cenário, cenário sem caso, integração sem pricing ou licenciamento)
-- revisar (perguntas abertas, decisões pendentes)
+## `tmp/01-gather/`
 
-Não use `TODO.md` para plano de projeto, prazo ou prioridade.
+Estado operacional ignorado pelo git:
+
+- `revisao.json` — hash por arquivo e baseline da revisão incremental
+- `baseline.json` — cobertura para `req_validate {portao:true}`
+- `tmp-revisao.txt` — revisão de identificadores
+- `MAP.md` — mapa derivado opcional
+- `backup/` — backups de exclusão/mescla
 
 ## Git
 
-Uma edição coerente = um commit, mensagem `camada: intenção`:
-
-```
-features: restringe escopo de comboio
-domain: liga casos a cenários
-product: explica modelo de negócio
-```
+Uma edição coerente = um commit: `features: ...`, `criteria: ...`, `rules: ...`, `domain: ...`, `product: ...`.

@@ -35,9 +35,17 @@
 - <duas integrações discordando>
 - <offline>
 
+## usa critério
+
+- `criterio-que-decide`
+
 ## depende de
 
 - `outra-feature`
+
+## variacao-de
+
+- `feature-base`
 
 ## fora de escopo
 
