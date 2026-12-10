@@ -11,7 +11,23 @@ concurrency:
   group: pages
   cancel-in-progress: true
 jobs:
+  empacotar-skill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node skills-and-tools/01-gather/scripts/build.mjs --check
+      - run: node --test skills-and-tools/01-gather/test/*.test.js
+      - run: node skills-and-tools/01-gather/scripts/build.mjs --dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skill-01-gather
+          path: skills-and-tools/01-gather/dist/*
+          if-no-files-found: error
   publicar:
+    needs: empacotar-skill
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -35,6 +51,13 @@ jobs:
           cp plugins/02-architect/icon.svg _site/icons/02-architect.svg
           cp plugins/prototipacao/icon.svg _site/icons/prototipacao.svg
           cp plugins/anexar-comentario/icon.svg _site/icons/anexar-comentario.svg
+      - uses: actions/download-artifact@v4
+        with:
+          name: skill-01-gather
+          path: _site/skills-and-tools/01-gather
+      - run: |
+          cd _site/skills-and-tools/01-gather
+          zip -qr ../01-gather.zip .
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

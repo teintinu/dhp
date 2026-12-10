@@ -27,7 +27,7 @@
                 Corrija um arquivo por vez com `/editar-prosa`, `/editar-card` ou `/aplicar-correcao`, sempre com dry-run quando útil e `/diff` para conferir.
                 O repositório descreve o problema, não a solução. Integração é feature `integracao-*` com descrição, url, pricing, licenciamento, features relacionadas e `camada` (frontend/backend/ambos), o único campo de arquitetura.
                 Regra vale acima de feature; critério decide/ordena com `usa critério`; jornada atravessa features; termo fica em `product/glossary.md`. Nunca crie README de índice, use case ou processo.
-                Responda em português do Brasil, curto e direto, e mostre apenas o que mudou.
+                Nunca rode git add, git commit ou git push sem pedido explícito. Responda em português do Brasil, curto e direto, e mostre apenas o que mudou.
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
           - id: gather-tools

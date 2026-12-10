@@ -1,0 +1,89 @@
+# Processo
+
+## 1. Enquadrar
+
+Pergunte, nesta ordem: problema, pessoa, mundo, limite, material, marca e como saber que o requisito está bem descrito. Não pergunte tecnologia. Se vier solução, traduza para problema e confirme.
+
+Use `/marcas` primeiro; depois `/normalizar`.
+
+## 2. Semear
+
+Crie `AGENTS.md` com `req_ajuda --gravar`. Depois `product/`, `criteria/`, `rules/`, `domain/` e só então `features/`. Use templates; não copie exemplo de outro produto.
+
+Todo documento nasce com título e resumo `>`. Só feature e test-case nascem com `Importância`/`Prioridade`.
+
+## 3. Modelar o domínio
+
+1. personas — motivação e restrição, não idade
+2. entidades, lugares e eventos reais
+3. jornadas — objetivo ponta a ponta
+4. cenários — 3 a 5 por persona central, com dia, hora e imprevisto
+5. casos — verificação observável de uma feature
+
+Cada persona precisa de uma tensão: o que quer, o que a impede, o que aceita fazer.
+
+## 4. Escrever features
+
+Uma feature por comportamento distinto, não por tela. Pergunte: o que entra, o que sai, o que varia, o que dá errado, o que não faz, que critério decide.
+
+Se duas features diferem só no provedor, a capacidade é uma feature e a integração é outra. Se diferem no que entra ou sai, são duas features. Se diferem só por veículo, rota ou camada, a segunda é `variacao-de`.
+
+## 5. Critérios, regras e termos
+
+- Critério que ordena/corta/classifica vai em `criteria/`; a feature o cita com `usa critério`.
+- Restrição que vale acima de tudo (lei, consentimento, "sem SDK de advertising", acessibilidade, custo só com IA ≥ 80%) vai em `rules/`.
+- Vocabulário vai em `product/glossary.md`; a hierarquia `condutor` → `ear` → `chofer`/`entregador` é registrada com `especializa`.
+
+## 6. Integrações
+
+1. crie um único `integracao-<provedor>` em `features/integrations/`
+2. liste `features relacionadas`
+3. pesquise preço e escreva `pricing` por unidade
+4. registre URL de documentação, preço e termos
+5. escreva `licenciamento`: guardar, cachear, redistribuir, atribuir, uso comercial
+6. se houver SDK, `sdk` com linguagens
+7. declare `camada: frontend | backend | ambos`
+8. descreva falha, limite e feature não coberta em `bordas`
+
+Não crie catálogo de provedores, coluna `fontes` nem tabela manual.
+
+## 7. Absorver legado
+
+1. recorte requisitos em linhas
+2. mapeie destino
+3. crie o que falta
+4. mova critérios para `domain/test-cases/`
+5. confira que nada ficou órfão
+6. só então apague e conserte links
+
+## 8. Revisar
+
+Ciclo curto:
+
+1. `/revisar`
+2. `/revisar` (lotes) até o cursor terminar
+3. `/validar`
+4. procure duplicata, solução vazada, órfão e contradição
+5. corrija em lote e commite uma vez
+
+### Revisão incremental
+
+1. `/revisar-tudo` grava hash por arquivo em `tmp/01-gather/revisao.json`; não toca em documento
+2. edite normalmente
+3. `/diff-revisao` mostra só o que mudou
+4. `/concluir-revisao` atualiza o journal e lista alterados por diff real
+
+### Revisão com escrita
+
+Use `req_card_edit`, `req_doc_edit` ou `req_aplicar` em um arquivo por vez, com `dry_run` quando útil e `req_diff` para conferir. Aplique uma correção ou recomendação por vez.
+
+## 9. Ambiguidade
+
+- dúvida de produto → pergunta aberta com id e impacto
+- dúvida de vocabulário → glossário
+- dúvida de escopo → `## fora de escopo`
+- dúvida que trava tudo → pergunte, não invente
+
+## 10. Commit
+
+Uma edição coerente por commit. Nunca commite metade de uma absorção.

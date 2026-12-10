@@ -3,7 +3,7 @@
   "version": "0.13.0",
   "private": true,
   "type": "module",
-  "description": "Fase 01-gather: tipos feature, criterion, rule, journey, scenario, test-case, persona, entity, term e integration; validação por cobertura, mapa derivado, revisão incremental e edição segura.",
+  "description": "Fase 01-gather: plugin DSH que usa a skill portátil 01-gather e registra as ferramentas req_* sobre o mesmo engine.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -18,7 +18,8 @@
     "skills/**",
     "locale/*.json",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "lib/**"
   ],
   "dsh": {
     "bundle": {

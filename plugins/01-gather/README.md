@@ -2,7 +2,7 @@
 
 > fase 01-gather: levantamento de requisitos em `01-gather/`, com índice em memória, validação por tipo, revisão incremental e contadores.
 
-Fase 01-gather: preset de sessão para manter o levantamento em `01-gather/`, com gramática validável e sem arquivos derivados no commit.
+Fase 01-gather: preset de sessão para manter o levantamento em `01-gather/`, com gramática validável e sem arquivos derivados no commit. A fonte da skill e das ferramentas é [`skills-and-tools/01-gather`](../../skills-and-tools/01-gather); este plugin usa cópias geradas.
 
 ## O que oferece
 
@@ -95,3 +95,7 @@ O catálogo completo fica em `req_ajuda` e no `AGENTS.md` gerado.
 - não existe `README.md` de pasta nem índice manual; use `req_status`, `req_find`, `req_mapa` ou `req_ajuda`
 - `TODO.md` é texto livre e opcional; `req_todo limpar` remove duplicata exata e `arquivo:linha` que deixou de existir
 - `req_map_row` só funciona como exceção explícita em `tmp/01-gather/MAP.md`; o mapa normal é `req_mapa`
+
+## Git
+
+A skill não executa `git add`, `git commit` nem `git push` sem pedido explícito.

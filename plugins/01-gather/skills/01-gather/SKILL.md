@@ -66,6 +66,33 @@ Todo comando de uso é explícito com `/`; a ferramenta `req_*` é o motor, o co
 | `/editar-feature`, `/atualizar-lote`, `/ligar-casos` | `req_feature_update`, `req_feature_update_lote`, `req_case_link` | edição em lote |
 | `/renomear`, `/absorver` | `req_rename`, `req_absorb_plan` | renomear e absorver legado |
 
+## Como executar fora do DSH
+
+O modo preferido é tool calling. Se o ambiente oferecer MCP, conecte o servidor `01-gather`:
+
+```json
+{
+  "mcpServers": {
+    "01-gather": {
+      "command": "node",
+      "args": ["<repo>/skills-and-tools/01-gather/bin/mcp.js", "--root", "<projeto>"]
+    }
+  }
+}
+```
+
+As ferramentas têm os mesmos nomes `req_*` e os mesmos schemas do plugin DSH. Use `req_status` para começar, `req_ajuda` para a gramática e `req_validate` para fechar.
+
+Sem MCP, use a CLI e leia o JSON devolvido:
+
+```bash
+node bin/gather.js tools
+node bin/gather.js req_status --root <projeto>
+node bin/gather.js req_validate --json '{"portao":true}' --root <projeto>
+```
+
+Sem CLI, carregue este `SKILL.md` e os arquivos de `references/` no contexto e trate os comandos `/...` como intenção; nesse modo não há escrita automática, então proponha o diff e peça confirmação.
+
 ## Regras invioláveis
 
 1. **Só o problema.** Nada de tecnologia, banco, tela, formato, prazo ou arquitetura. A exceção é `camada: frontend | backend | ambos` no card de integração — o único campo de decisão de arquitetura.
@@ -80,7 +107,8 @@ Todo comando de uso é explícito com `/`; a ferramenta `req_*` é o motor, o co
 10. **Licença e privacidade são regra de produto**, não feature. O card de integração registra o licenciamento específico do provedor.
 11. **Sem lápide.** Se algo deixou de existir, apague; o histórico é o git.
 12. **Marcador é pedido.** `!!`, `@@` e `##` são comentários **no fim de uma linha que já tem texto antes**; nunca no início. O texto depois do marcador comenta o que vem antes. Cumpra com `/marcas` e `/concluir-marca`.
-13. **Sem índice manual.** Não crie README, `index.csv` ou tabela derivada. Use `req_status`, `req_find`, `req_mapa` e `req_ajuda`.
+13. **Git só sob pedido.** Nunca rode `git add`, `git commit` ou `git push` sem pedido explícito da pessoa.
+14. **Sem índice manual.** Não crie README, `index.csv` ou tabela derivada. Use `req_status`, `req_find`, `req_mapa` e `req_ajuda`.
 
 ## Gramática resumida
 

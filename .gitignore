@@ -5,3 +5,6 @@ index.json
 
 # estado operacional do 01-gather (revisão, baseline, backup, mapa)
 /tmp/
+
+# build de publicação da skill
+skills-and-tools/01-gather/dist/
