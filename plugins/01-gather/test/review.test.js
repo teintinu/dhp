@@ -215,7 +215,7 @@ test('req_delete recusa apagar arquivo que contém card', async () => {
   }
 })
 
-test('req_merge de cenário não duplica campos e une features', async () => {
+test('req_merge de cenário não duplica campos e não escreve lista de features', async () => {
   const repo = await fixture({
     'domain/cenarios/geral.md': [
       '# cenários',
@@ -224,17 +224,15 @@ test('req_merge de cenário não duplica campos e une features', async () => {
       '',
       '**quem.** `maria`',
       '**onde.** casa',
-      '**o que acontece.** algo',
+      '**o que acontece.** algo com `f1`',
       '**o que se espera.** nada',
-      '**features.** `f1`',
       '',
       '## `cer-b`',
       '',
       '**quem.** `maria`',
       '**onde.** rua',
-      '**o que acontece.** outra coisa',
+      '**o que acontece.** outra coisa com `f2`',
       '**o que se espera.** outra',
-      '**features.** `f2`',
       '',
     ].join('\n'),
   })
@@ -244,7 +242,7 @@ test('req_merge de cenário não duplica campos e une features', async () => {
     const text = await repo.read('domain/cenarios/geral.md')
     assert.equal((text.match(/\*\*onde\.\*\*/g) ?? []).length, 1)
     assert.equal((text.match(/\*\*o que acontece\.\*\*/g) ?? []).length, 1)
-    assert.match(text, /\*\*features\.\*\* `f1`, `f2`/)
+    assert.doesNotMatch(text, /\*\*features\.\*\*/)
     assert.doesNotMatch(text, /## `cer-b`/)
   } finally {
     await repo.cleanup()

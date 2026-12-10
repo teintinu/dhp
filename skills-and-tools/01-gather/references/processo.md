@@ -28,7 +28,7 @@ Cada persona precisa de uma tensão: o que quer, o que a impede, o que aceita fa
 
 Uma feature por comportamento distinto, não por tela. Pergunte: o que entra, o que sai, o que varia, o que dá errado, o que não faz, que critério decide.
 
-Se duas features diferem só no provedor, a capacidade é uma feature e a integração é outra. Se diferem no que entra ou sai, são duas features. Se diferem só por veículo, rota ou camada, a segunda é `variacao-de`.
+Se duas features diferem só no provedor, a capacidade é uma feature e a integração é outra. Se diferem no que entra ou sai, são duas features. Se diferem só por veículo, rota ou camada, a segunda é `variacao-de`. Relações não se escrevem: cite a outra feature em crase no texto; `/mapa` e `/grafo` extraem a aresta.
 
 ## 5. Critérios, regras e termos
 
@@ -39,7 +39,7 @@ Se duas features diferem só no provedor, a capacidade é uma feature e a integr
 ## 6. Integrações
 
 1. crie um único `integracao-<provedor>` em `features/integrations/`
-2. liste `features relacionadas`
+2. cite em crase as features que ele atende
 3. pesquise preço e escreva `pricing` por unidade
 4. registre URL de documentação, preço e termos
 5. escreva `licenciamento`: guardar, cachear, redistribuir, atribuir, uso comercial

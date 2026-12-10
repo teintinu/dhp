@@ -122,18 +122,20 @@ Sem CLI, carregue este `SKILL.md` e os arquivos de `references/` no contexto e t
 
 ## Gramática resumida
 
-- **feature**: `história`, `quem usa`, `entra`, `sai`, `bordas`, `usa critério`, `depende de`, `variacao-de`.
+- **feature**: `história`, `quem usa`, `entra`, `sai`, `bordas`, `usa critério`, `variacao-de`.
 - **família**: `## fora de escopo` uma vez no arquivo, fora dos cards.
 - **criterion**: `o que decide`, `entradas consideradas`, `resultado`, `desempate`, `perguntas abertas`.
-- **rule**: `enunciado`, `escopo`, `origem`, `como verificar`.
+- **rule**: `enunciado`, `como verificar`.
 - **journey**: `objetivo`, `começa onde`, `termina onde`, `cenários`, `o que faria a pessoa desistir`.
-- **scenario**: `quem`, `onde`, `o que acontece`, `o que se espera`, `features`, `deriva de`.
+- **scenario**: `quem`, `onde`, `o que acontece`, `o que se espera`, `deriva de`.
 - **test-case**: `cenário:` obrigatório, `feature:`, `dado`, `quando`, `então`.
 - **persona/entity**: papel ou objeto do mundo, sem peso.
 - **term**: `rótulo`, `definição`, `sinônimos`, `especializa`; id kebab-case, rótulo livre.
-- **integration**: `descrição`, `url`, `pricing`, `licenciamento`, `features relacionadas`, `camada`.
+- **integration**: `descrição`, `url`, `pricing`, `licenciamento`, `camada`.
 
 `req_ajuda tipo=<tipo>` imprime a gramática do tipo. `req_ajuda --gravar` gera o `AGENTS.md`.
+
+Relações (cenário → feature, integração → feature, feature → feature, regra → card) são **citações em crase no texto**, extraídas por `/mapa`, `/grafo` e `/referencias`. Não existe campo-lista, coluna `fontes` nem seção de índice.
 
 ## Fluxo
 
@@ -151,9 +153,9 @@ Ordem: personas, entidades/lugares/eventos, jornadas, cenários, casos. Jornada 
 
 ### 3 — Descobrir features
 
-Para cada capacidade: história, quem usa, entra, sai, bordas, critérios usados e dependências. Agrupe por família. Variação usa `variacao-de` e não vira feature separada. O que a família não faz fica uma vez em `## fora de escopo`, no arquivo da família.
+Para cada capacidade: história, quem usa, entra, sai, bordas e critérios usados. Agrupe por família. Relações não se escrevem: cite a outra feature em crase no texto. Variação usa `variacao-de` e não vira feature separada. O que a família não faz fica uma vez em `## fora de escopo`, no arquivo da família.
 
-Quando houver provedor, crie um único card `integracao-<provedor>` em `features/integrations/`, com descrição, URL, pricing, licenciamento, features relacionadas e `camada`. Duas camadas do mesmo provedor são variações do mesmo card, não dois cards.
+Quando houver provedor, crie um único card `integracao-<provedor>` em `features/integrations/`, com descrição, URL, pricing, licenciamento e `camada`; cite em crase as features que ele atende. Duas camadas do mesmo provedor são variações do mesmo card, não dois cards.
 
 ### 4 — Critérios, regras e termos
 
@@ -213,6 +215,7 @@ Toda escrita é atômica, aceita `dry_run` e devolve diff. Um arquivo por vez, s
 - escrever preço de produto, plano, proposta comercial ou projeção de conversão
 - escrever peso em persona, cenário, jornada, critério, regra, termo ou entidade
 - duplicar critério no card e no caso
+- escrever `features`, `features relacionadas`, `depende de`, `escopo`, `origem`, `fontes`, mapa ou lista de ids: relações saem de citações e de `/mapa`, `/grafo`, `/referencias`
 - repetir "fora de escopo" em cada card: ele existe uma vez por família
 - escolher fornecedor, catálogo de provedores ou arquitetura fora de `camada`
 - inventar identificador, preço, licença ou vocabulário

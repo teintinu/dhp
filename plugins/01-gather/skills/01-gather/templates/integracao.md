@@ -6,7 +6,7 @@
 
 ## descrição
 
-<o que a integração entrega e o que não entrega>
+<o que a integração entrega e o que não entrega; cite em crase as features que ela atende>
 
 ## história
 
@@ -37,10 +37,6 @@
 
 - linguagens: <linguagens suportadas; apague a seção se não houver SDK>
 - plataformas: <se importar>
-
-## features relacionadas
-
-- `<feature>` — <o que a integração entrega para ela>
 
 ## variações
 

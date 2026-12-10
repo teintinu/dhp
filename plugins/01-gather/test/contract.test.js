@@ -73,8 +73,8 @@ test('req_revisao não muta documento, usa tmp/01-gather/revisao.json e diff só
 
 test('mapa é derivado, sem fontes, e req_map_row recusa documento', async () => {
   const repo = await fixture({
-    'features/a/f.md': `# a\n\n> a\n\n## \`x\`\n> x\n${META}\n\n**história.** h\n**quem usa.** \`maria\`\n**flags.** \`offline\`\n**depende de.** \`y\`\n\n## \`y\`\n> y\n${META}\n\n**história.** h\n`,
-    'features/a/i.md': '# i\n\n> i\n\n# `integracao-provedor`\n\n> i\n\n## descrição\n\nd\n\n## url\n\n- https://example.com\n\n## pricing\n\np\n\n## licenciamento\n\nl\n\n## features relacionadas\n\n- `x`\n\n**camada.** ambos\n',
+    'features/a/f.md': `# a\n\n> a\n\n## \`x\`\n> x\n${META}\n\n**história.** h\n**quem usa.** \`maria\`\n**flags.** \`offline\`\n**bordas.** cita \`y\`\n\n## \`y\`\n> y\n${META}\n\n**história.** h\n`,
+    'features/a/i.md': '# i\n\n> i\n\n# `integracao-provedor`\n\n> i\n\n## descrição\n\nd\n\n## url\n\n- https://example.com\n\n## pricing\n\np\n\n## licenciamento\n\nl\n\n## descrição\n\natende `x`\n\n**camada.** ambos\n',
   })
   try {
     const map = await repo.call('req_mapa', { familia: 'a' })
@@ -93,13 +93,13 @@ test('mapa é derivado, sem fontes, e req_map_row recusa documento', async () =>
 test('criterion, rule, journey e term são tipos próprios com validação', async () => {
   const repo = await fixture({
     'criteria/c.md': '# c\n\n> c\n\n## `mais-barato`\n> decide\n\n**o que decide.** custo\n**entradas consideradas.** preço\n**resultado.** ordena\n',
-    'rules/r.md': '# r\n\n> r\n\n## `sem-ad`\n> sem anúncio\n\n**enunciado.** sem SDK de advertising\n**escopo.** produto\n**origem.** decisão\n**como verificar.** revisar\n',
+    'rules/r.md': '# r\n\n> r\n\n## `sem-ad`\n> sem anúncio\n\n**enunciado.** sem SDK de advertising\n**como verificar.** revisar\n',
     'product/produto.md': '# p\n\n> p\n\nO produto inclui SDK de advertising.\n',
     'domain/journeys/j.md': '# j\n\n> j\n\n## `sair-de-casa`\n> jornada\n\n**objetivo.** chegar\n**começa onde.** casa\n**termina onde.** destino\n**cenários.** `c`\n**o que faria a pessoa desistir.** trânsito\n',
     'product/glossary.md': '# g\n\n> g\n\n## `condutor`\n> quem conduz\n\n**rótulo.** condutor\n**definição.** quem conduz\n**sinônimos.** motorista\n**especializa.** —\n',
     'features/a/f.md': `# a\n\n> a\n\n## \`x\`\n> x\n${META}\n\n**história.** h\n**quem usa.** \`condutor\`\n**entra.** e\n**sai.** s\n**bordas.** motorista\n**usa critério.** \`mais-barato\`\n`,
     'domain/personas/p.md': '# p\n\n> p\n\n## `maria`\n> maria\n\n**quem é.** condutora\n',
-    'domain/scenarios/s.md': '# s\n\n> s\n\n## `c`\n> c\n\n**quem.** `maria`\n**onde.** rua\n**o que acontece.** algo\n**o que se espera.** nada\n**features.** `x`\n**deriva de.** —\n',
+    'domain/scenarios/s.md': '# s\n\n> s\n\n## `c`\n> c\n\n**quem.** `maria`\n**onde.** rua\n**o que acontece.** algo com `x`\n**o que se espera.** nada\n**deriva de.** —\n',
   })
   try {
     const v = await repo.call('req_validate')
@@ -202,7 +202,7 @@ test('portão grava baseline e falha quando a cobertura piora', async () => {
   const repo = await fixture({
     'features/a/f.md': `# a\n\n> a\n\n## \`x\`\n> x\n${META}\n\n**história.** h\n`,
     'domain/personas/p.md': '# p\n\n> p\n\n## `maria`\n> maria\n\n**quem é.** condutora\n',
-    'domain/scenarios/s.md': '# s\n\n> s\n\n## `c`\n> c\n\n**quem.** `x`\n**onde.** a\n**o que acontece.** b\n**o que se espera.** c\n**features.** `x`\n**deriva de.** —\n',
+    'domain/scenarios/s.md': '# s\n\n> s\n\n## `c`\n> c\n\n**quem.** `x`\n**onde.** a\n**o que acontece.** b com `x`\n**o que se espera.** c\n**deriva de.** —\n',
   })
   try {
     const first = await repo.call('req_validate', { portao: true })

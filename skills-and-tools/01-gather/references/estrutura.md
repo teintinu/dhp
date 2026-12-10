@@ -41,7 +41,7 @@ Um arquivo por família de critérios; um card `criterion` por critério. O crit
 
 ## `rules/`
 
-Um arquivo por família de regras; um card `rule` por restrição. Regra tem enunciado, escopo, origem e como verificar. Não tem quem/entra/sai.
+Um arquivo por família de regras; um card `rule` por restrição. Regra tem enunciado e como verificar. Não tem quem/entra/sai, lista de escopo nem origem histórica.
 
 ## `features/`
 
@@ -58,6 +58,7 @@ features/
 - card compacto (`##`) dentro do arquivo da família no resto
 - integração é card completo em `features/integrations/`, com `camada`
 - variação declara `variacao-de` e não conta como feature separada
+- relações com outras features são citações em crase no texto; não há `depende de`, `features` nem `features relacionadas`
 - `## fora de escopo` existe uma vez por família, no arquivo da família, nunca repetido em cada card
 - o mapa é derivado por ferramenta, não escrito no arquivo
 
@@ -98,7 +99,7 @@ Backups de exclusão e mescla, um diretório por operação. Também ignorado pe
 
 ## Auditoria
 
-`/auditar` lê o repositório sem alterar nada e devolve cada trecho que não descreve o problema com `arquivo:linha`, motivo e destino. `product/` fora de `produto.md` e `glossary.md`, seção numerada, versão, fase, índice, anexo, glossário paralelo, mapa manual e "fora de escopo" repetido são erros; linguagem de solução é aviso para traduzir ao problema.
+`/auditar` lê o repositório sem alterar nada e devolve cada trecho que não descreve o problema com `arquivo:linha`, motivo e destino. `product/` fora de `produto.md` e `glossary.md`, seção numerada, versão, fase, índice, anexo, glossário paralelo, mapa manual, `features`, `features relacionadas`, `depende de`, `escopo`, `origem`, `fontes` e "fora de escopo" repetido são erros; linguagem de solução é aviso para traduzir ao problema.
 
 ## Git
 

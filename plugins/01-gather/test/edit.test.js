@@ -482,9 +482,8 @@ test('req_merge funde conteúdo, referências e linha do mapa', async () => {
       '',
       '**quem.** `maria`',
       '**onde.** casa',
-      '**o que acontece.** algo',
+      '**o que acontece.** algo com `criar-viagem`',
       '**o que se espera.** nada',
-      '**features.** `criar-viagem`',
       '',
     ].join('\n'),
   })
@@ -497,7 +496,8 @@ test('req_merge funde conteúdo, referências e linha do mapa', async () => {
     assert.equal((carros.match(/\| `planejar-viagem` \|/g) ?? []).length, 1)
     assert.match(carros, /`offline`/)
     const cenarios = await repo.read('domain/cenarios/geral.md')
-    assert.match(cenarios, /\*\*features\.\*\* `planejar-viagem`/)
+    assert.match(cenarios, /algo com `planejar-viagem`/)
+    assert.doesNotMatch(cenarios, /`criar-viagem`/)
   } finally {
     await repo.cleanup()
   }

@@ -12,7 +12,7 @@ Fase 01-gather: preset de sessão para manter o levantamento em `01-gather/`, co
 - **pastas por tipo**: `features/`, `criteria/`, `rules/`, `domain/{journeys,scenarios,test-cases,personas,entities}`, `features/integrations/` e `product/` (`produto.md` e `glossary.md`)
 - **índice em memória**: nada derivado é gravado; o commit contém só a mudança de requisito
 - **peso só em feature e test-case**: inteiro ≥ 0, sem teto; a ordem dos outros tipos é derivada na leitura
-- **mapa derivado**: `req_mapa` calcula `feature | quem | flags | depende` dos cards; `fontes` não existe mais
+- **mapa derivado**: `req_mapa` calcula `feature | quem | flags | cita` dos cards; `fontes` não existe mais
 - **revisão incremental**: journal em `tmp/01-gather/revisao.json`, hash por arquivo, `diff` só do que mudou
 - **estado operacional** em `tmp/01-gather/` (tmp-revisao, baseline e MAP), com backups em `tmp/.req-backup/`, coberto por `.gitignore`
 - **templates e gramática** no skill e em `req_ajuda`, não em README de pasta
@@ -50,15 +50,15 @@ O catálogo completo fica em `req_ajuda` e no `AGENTS.md` gerado.
 
 ## Cards
 
-- **feature**: `história`, `quem usa`, `entra`, `sai`, `bordas`, `usa critério`, `depende de`, `variacao-de`
+- **feature**: `história`, `quem usa`, `entra`, `sai`, `bordas`, `usa critério`, `variacao-de`
 - **criterion**: `o que decide`, `entradas consideradas`, `resultado`, `desempate`, `perguntas abertas`
-- **rule**: `enunciado`, `escopo`, `origem`, `como verificar`
+- **rule**: `enunciado`, `como verificar`
 - **journey**: `objetivo`, `começa onde`, `termina onde`, `cenários`, `o que faria a pessoa desistir`
-- **scenario**: `quem`, `onde`, `o que acontece`, `o que se espera`, `features`, `deriva de`
+- **scenario**: `quem`, `onde`, `o que acontece`, `o que se espera`, `deriva de`; features cobertas são citações no corpo
 - **test-case**: `cenário:` obrigatório, `feature:`, `dado`, `quando`, `então`
 - **persona/entity**: papel ou objeto do mundo, sem peso
 - **term**: `rótulo`, `definição`, `sinônimos`, `especializa`; id em kebab-case
-- **integration**: `descrição`, `url`, `pricing`, `licenciamento`, `features relacionadas` e `camada` (`frontend`, `backend` ou `ambos`)
+- **integration**: `descrição`, `url`, `pricing`, `licenciamento` e `camada` (`frontend`, `backend` ou `ambos`); as features atendidas são citações em crase
 
 `camada` é o único campo de decisão de arquitetura admitido num card. Integração é uma só, com variações por camada quando fizer sentido.
 

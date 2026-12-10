@@ -39,10 +39,6 @@
 
 - `criterio-que-decide`
 
-## depende de
-
-- `outra-feature`
-
 ## variacao-de
 
 - `feature-base`

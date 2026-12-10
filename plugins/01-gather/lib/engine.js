@@ -128,16 +128,44 @@ function sectionText(body, heading) {
   return lines.slice(start + 1, end).join('\n')
 }
 
-/** Features relacionadas no card de integração, uma por linha iniciada por item e crase. */
-function relatedIds(body) {
-  const text = sectionText(body, '## features relacionadas') ?? ''
-  const ids = []
-  for (const line of text.split('\n')) {
-    const m = /^\s*-\s*`([^`]+)`/.exec(line)
-    if (m) ids.push(m[1])
-  }
-  return ids
+/** Features de comportamento: nem integração, nem variação contam como alvo de relação. */
+function behaviorFeatureIds(data) {
+  return new Set(data.blocks.filter(b => b.type === 'feature' && !isIntegrationBlock(b)).map(b => b.id))
 }
+
+/**
+ * Relações não se escrevem em campo-lista: saem das citações em crase no corpo.
+ * O próprio id e a seção de perguntas abertas nunca contam.
+ */
+function citedIds(body, selfId, allowed, { skip = null } = {}) {
+  const out = new Set()
+  let inQuestions = false
+  let inFence = false
+  for (const line of body.split('\n')) {
+    if (/^\s*```/.test(line)) { inFence = !inFence; continue }
+    if (inFence) continue
+    if (/^#{2,4}\s+perguntas abertas\s*$/i.test(line)) { inQuestions = true; continue }
+    if (inQuestions && /^#{2,4}\s+/.test(line)) inQuestions = false
+    if (inQuestions) continue
+    if (skip && skip(line)) continue
+    for (const match of line.matchAll(/`([^`]+)`/g)) {
+      const id = match[1]
+      if (id === selfId || !allowed.has(id)) continue
+      const before = line.slice(0, match.index)
+      const clauseStart = Math.max(before.lastIndexOf(','), before.lastIndexOf(';'), before.lastIndexOf('.')) + 1
+      if (/\b(não|nao|sem|nunca|exceto|menos|nem)\b/i.test(before.slice(clauseStart))) continue
+      out.add(id)
+    }
+  }
+  return [...out]
+}
+
+/** Feature citada por cenário/integração/feature, sem campo de índice. */
+function citedFeatureIds(data, block, options = {}) {
+  return citedIds(block.body, block.id, behaviorFeatureIds(data), options)
+}
+
+const skipDeriva = (line) => /^\*\*deriva de\.\*\*/i.test(line) || /^deriva de\s*:/i.test(line)
 
 function firstSentence(text) {
   const flat = clean(text)
@@ -404,18 +432,17 @@ function derivedWeight(data, block) {
   if (WEIGHTED_TYPES.has(block.type)) return weightOfCard(block)
   if (block.type === 'feature') return weightOfCard(block)
   if (block.type === 'scenario') {
-    return Math.max(0, ...cardRefs(block.body, 'features').map(id => {
+    return Math.max(0, ...citedFeatureIds(data, block, { skip: skipDeriva }).map(id => {
       const hit = data.blocks.find(x => x.id === id && x.type === 'feature')
       return weightOfCard(hit)
     }))
   }
   if (block.type === 'journey') {
-    const direct = cardRefs(block.body, 'features')
     const scenarios = cardRefs(block.body, 'cenários')
-    let ids = [...direct]
+    const ids = citedFeatureIds(data, block)
     for (const id of scenarios) {
       const scenario = data.blocks.find(x => x.id === id && x.type === 'scenario')
-      if (scenario) ids.push(...cardRefs(scenario.body, 'features'))
+      if (scenario) ids.push(...citedFeatureIds(data, scenario, { skip: skipDeriva }))
     }
     return Math.max(0, ...ids.map(id => weightOfCard(data.blocks.find(x => x.id === id && x.type === 'feature'))))
   }
@@ -782,6 +809,15 @@ function contentFindings(data) {
       if (heading && !cardTitle && GLOSSARY_HEADING_RE.test(line) && rel !== 'product/glossary.md') add('glossario-paralelo', 'erro', file, at, line, 'glossário paralelo', 'o único glossário é product/glossary.md, em cards de termo')
       if (heading && !cardTitle && rel.startsWith('product/') && PRICE_HEADING_RE.test(line)) add('preco-de-produto', 'erro', file, at, line, 'preço, plano ou proposta comercial', 'preço de produto e proposta comercial ficam fora; preço de provedor só no card de integração')
 
+      if (rel.startsWith('domain/scenarios/') && /^\*\*features\.\*\*/i.test(line)) add('campo-lista', 'erro', file, at, line, 'campo features no cenário', 'cite a feature no corpo; a cobertura é extraída da citação')
+      if (rel.startsWith('domain/personas/') && heading && /^#{1,6}\s+features que toca\b/i.test(line)) add('campo-lista', 'erro', file, at, line, 'features que toca na persona', 'remova a lista; use /referencias ou /grafo')
+      if (rel.startsWith('domain/personas/') && heading && /^#{1,6}\s+cen[áa]rios\s*$/i.test(line)) add('campo-lista', 'erro', file, at, line, 'lista de cenários na persona', 'remova a lista; use /referencias ou /grafo')
+      if (rel.startsWith('features/') && !rel.startsWith('features/integrations/') && !rel.startsWith('features/integracoes/') && (/^\*\*depende de\.\*\*/i.test(line) || (heading && /^#{1,6}\s+depende de\s*$/i.test(line)))) add('campo-lista', 'erro', file, at, line, 'campo depende de na feature', 'cite a outra feature no texto; a aresta é extraída por /grafo')
+      if (/^\*\*features relacionadas\.\*\*/i.test(line) || (heading && /^#{1,6}\s+features relacionadas\s*$/i.test(line))) add('campo-lista', 'erro', file, at, line, 'lista de features relacionadas', 'cite as features no corpo; a integração é extraída por /grafo')
+      if (rel.startsWith('rules/') && (/^\*\*escopo\.\*\*/i.test(line) || (heading && /^#{1,6}\s+escopo\s*$/i.test(line)))) add('campo-lista', 'erro', file, at, line, 'campo escopo na regra', 'cite no enunciado ou deixe o alcance em prosa; /referencias mostra os afetados')
+      if (rel.startsWith('rules/') && (/^\*\*origem\.\*\*/i.test(line) || (heading && /^#{1,6}\s+origem\s*$/i.test(line)))) add('historico', 'erro', file, at, line, 'campo origem na regra', 'remova; origem é histórico. Se a base legal for viva, escreva no enunciado')
+      if (!rel.startsWith('features/integrations/') && !rel.startsWith('features/integracoes/') && (/^\*\*fontes\.\*\*/i.test(line) || (heading && /^#{1,6}\s+fontes\s*$/i.test(line)) || /\|\s*fontes\s*\|/i.test(line))) add('campo-lista', 'erro', file, at, line, 'coluna ou campo fontes', 'remova; provedor só aparece no card de integração, e a relação é integração → feature')
+
       if (HISTORY_RE.test(line)) add('historia', 'erro', file, at, line, 'versão, changelog ou lápide', 'descreva o agora; o histórico é o git')
       if (PHASE_RE.test(line)) add('fase-de-projeto', 'erro', file, at, line, 'fase, release, marco ou sprint', 'remova; 01-gather não tem cronograma')
       if (METRIC_RE.test(line)) add('meta-de-negocio', 'erro', file, at, line, 'meta numérica de negócio', 'remova; sucesso e instrumentação não se medem nesta fase')
@@ -869,6 +905,7 @@ function validate(data) {
   const warnings = []
   const seen = new Map()
   const { personas, entities, places, events, placesOrEvents } = domainIdSets(data)
+  const behaviorIds = behaviorFeatureIds(data)
   const missing = new Map()
   const addMissing = (id, where, kind) => {
     if (!missing.has(id)) missing.set(id, { kind, pontos: [] })
@@ -955,16 +992,11 @@ function validate(data) {
     }
 
     if (isIntegrationBlock(b)) {
-      const required = [['descricao', '## descrição'], ['url', '## url'], ['pricing', '## pricing'], ['licenciamento', '## licenciamento'], ['features relacionadas', '## features relacionadas']]
+      const required = [['descricao', '## descrição'], ['url', '## url'], ['pricing', '## pricing'], ['licenciamento', '## licenciamento']]
       for (const [key, label] of required) {
         if (!b.body.toLowerCase().includes(label)) errors.push(`${where}: integração \`${b.id}\` sem ${label.slice(3)}`)
       }
-      const related = relatedIds(b.body)
-      if (b.body.includes('## features relacionadas') && related.length === 0) errors.push(`${where}: integração \`${b.id}\` sem features relacionadas`)
-      for (const id of related) {
-        if (id === b.id) errors.push(`${where}: integração \`${b.id}\` relaciona a si mesma`)
-        else if (!data.blocks.some(x => x.id === id && x.type === 'feature')) addMissing(id, where, 'feature relacionada')
-      }
+      if (citedIds(b.body, b.id, behaviorIds).length === 0) warnings.push(`${where}: integração \`${b.id}\` não cita nenhuma feature; o que ela atende?`)
       const url = sectionText(b.body, '## url')
       if (b.body.includes('## url') && (!url || !/https?:\/\//.test(url))) errors.push(`${where}: integração \`${b.id}\` sem link http(s) em url`)
       const pricing = sectionText(b.body, '## pricing')
@@ -988,7 +1020,7 @@ function validate(data) {
       }
     }
     if (b.type === 'rule') {
-      for (const label of ['enunciado', 'escopo', 'origem', 'como verificar']) {
+      for (const label of ['enunciado', 'como verificar']) {
         if (!hasField(b.body, label)) warnings.push(`${where}: regra \`${b.id}\` sem ${label}`)
       }
     }
@@ -1031,10 +1063,8 @@ function validate(data) {
         warnings.push(`${where}: persona \`${name}\` citada em **quem.** não existe no domínio; se for entidade, lugar ou evento, defina em domain/`)
         addMissing(name, `${where} (quem)`, 'persona, entidade, lugar ou evento')
       }
-      const features = fieldText(b.body, 'features')
-      for (const id of backtickIds(features)) {
-        if (!data.blocks.some(x => x.id === id && x.type === 'feature')) addMissing(id, where, 'feature do cenário')
-      }
+      const cited = citedIds(b.body, b.id, behaviorIds, { skip: skipDeriva })
+      if (cited.length === 0) warnings.push(`${where}: cenário \`${b.id}\` não cita nenhuma feature; sem citação, a cobertura fica sem vínculo`)
       if (!hasField(b.body, 'deriva de')) warnings.push(`${where}: cenário \`${b.id}\` sem **deriva de.**`)
     }
     if (b.type === 'test-case') {
@@ -1214,7 +1244,7 @@ function validate(data) {
   const scenarios = data.blocks.filter(b => b.type === 'scenario')
   const cases = data.blocks.filter(b => b.type === 'test-case')
   const scenarioFeatures = new Map()
-  for (const s of scenarios) scenarioFeatures.set(s.id, backtickIds(fieldText(s.body, 'features')))
+  for (const s of scenarios) scenarioFeatures.set(s.id, citedIds(s.body, s.id, behaviorIds, { skip: skipDeriva }))
   const withScenario = new Set([].concat(...scenarioFeatures.values()))
   const withCase = new Set(cases.map(c => /^feature:\s*`([^`]+)`/m.exec(c.body)?.[1]).filter(Boolean))
   const sf = coverageByFamily(base, withScenario, data.root)
@@ -1357,25 +1387,8 @@ function cardText(a) {
   if (a.entra) lines.push(`**entra.** ${clean(a.entra)}`, '')
   if (a.sai) lines.push(`**sai.** ${clean(a.sai)}`, '')
   if (a.bordas) lines.push(`**bordas.** ${clean(a.bordas)}`, '')
-  if (a.depende) lines.push(`**depende de.** ${clean(a.depende)}`, '')
   if (a.flags) lines.push(`**flags.** ${clean(a.flags)}`, '')
   return lines.join('\n')
-}
-
-/** Linhas de item para features relacionadas, aceitando ids soltos ou markdown já pronto. */
-function relatedLines(value) {
-  const raw = String(value ?? '').trim()
-  if (raw === '') return ''
-  if (raw.includes('`')) {
-    if (!raw.includes('\n') && raw.includes(',')) {
-      return raw.split(',').map(part => part.trim()).filter(Boolean)
-        .map(part => (part.startsWith('- ') ? part : `- ${part}`)).join('\n')
-    }
-    return raw.split('\n').map(line => line.trim()).filter(Boolean)
-      .map(line => (line.startsWith('- ') ? line : `- ${line}`)).join('\n')
-  }
-  return raw.split(/[,\n;]+/).map(part => part.trim()).filter(Boolean)
-    .map(part => `- \`${part.replace(/`/g, '').toLowerCase()}\``).join('\n')
 }
 
 /** URL por linha, completando esquema quando o texto veio sem ele. */
@@ -1516,9 +1529,9 @@ function mapEdges(rows) {
 function cardEdges(data) {
   const edges = []
   const seen = new Set()
-  for (const feature of data.blocks.filter(b => b.type === 'feature')) {
-    for (const dep of cardRefs(feature.body, 'depende de')) {
-      if (dep === feature.id) continue
+  const allowed = behaviorFeatureIds(data)
+  for (const feature of data.blocks.filter(b => b.type === 'feature' && !isIntegrationBlock(b))) {
+    for (const dep of citedIds(feature.body, feature.id, allowed)) {
       const key = `${feature.id}\u0000${dep}`
       if (seen.has(key)) continue
       seen.add(key)
@@ -1528,11 +1541,12 @@ function cardEdges(data) {
   return edges
 }
 
-/** Oferta de cada integração: integração → features relacionadas. */
+/** Oferta de cada integração: integração → features citadas no próprio card. */
 function integrationOffers(data) {
   const offers = new Map()
+  const allowed = behaviorFeatureIds(data)
   for (const block of data.blocks.filter(isIntegrationBlock)) {
-    offers.set(block.id, relatedIds(block.body))
+    offers.set(block.id, citedIds(block.body, block.id, allowed))
   }
   return offers
 }
@@ -1594,9 +1608,9 @@ function coverageReport(data, edges, rows) {
   }
   const scenarioFeatures = new Map()
   const scenarioDeriva = new Map()
+  const coveredFeatures = behaviorFeatureIds(data)
   for (const s of scenarios) {
-    const m = /^\*\*features\.\*\*\s*(.+)$/m.exec(s.body)
-    scenarioFeatures.set(s.id, m ? backtickIds(m[1]) : [])
+    scenarioFeatures.set(s.id, citedIds(s.body, s.id, coveredFeatures, { skip: skipDeriva }))
     scenarioDeriva.set(s.id, /^\*\*deriva de\.\*\*/m.test(s.body))
   }
 
@@ -1643,7 +1657,7 @@ function coverageReport(data, edges, rows) {
 
   const dependenciasInexistentes = edges
     .filter(([from, to]) => ids.has(from) && !ids.has(to))
-    .map(([from, to]) => `\`${from}\` depende de \`${to}\` inexistente`)
+    .map(([from, to]) => `\`${from}\` cita \`${to}\` inexistente`)
   const ciclos = dependencyCycles(edges, ids).map(cycle => cycle.join(' → '))
 
   const flagsDesconhecidas = []
@@ -1895,7 +1909,7 @@ const REVIEW_PROTOCOL = [
   'Leia o diagnóstico e todos os lotes antes de concluir; o cursor só termina em fim.',
   'Não edite entre lotes: uma edição desloca o cursor; se editar, recomece em cursor 0.',
   'Procure conceito repetido, solução vazada, comportamento sem borda, persona ou lugar citado sem definição e caso que não prova o card.',
-  'Confira cada integração: descrição, url, pricing, licenciamento, features relacionadas, falha do provedor e, se houver SDK, linguagens.',
+  'Confira cada integração: descrição, url, pricing, licenciamento, falha do provedor, citações de feature e, se houver SDK, linguagens.',
   'Compare product/, domain/ e features/: contradição entre as três camadas é achado, não detalhe.',
   'Corrija o que é claro na hora, com as ferramentas de edição.',
   'O que depende de decisão vira pergunta aberta com identificador e impacto.',
@@ -1940,8 +1954,6 @@ const FIELD_META = {
   sai: { key: 'sai', label: 'sai', structured: false },
   variacoes: { key: 'variacoes', label: 'variações', structured: false },
   bordas: { key: 'bordas', label: 'bordas', structured: false },
-  depende: { key: 'depende de', label: 'depende de', structured: false },
-  'depende de': { key: 'depende de', label: 'depende de', structured: false },
   fora: { key: 'fora de escopo', label: 'fora de escopo', structured: false },
   'fora de escopo': { key: 'fora de escopo', label: 'fora de escopo', structured: false },
   descricao: { key: 'descricao', label: 'descrição', structured: true },
@@ -1950,8 +1962,6 @@ const FIELD_META = {
   licenciamento: { key: 'licenciamento', label: 'licenciamento', structured: true },
   sdk: { key: 'sdk', label: 'sdk', structured: true },
   linguagens: { key: 'sdk', label: 'sdk', structured: true },
-  relacionadas: { key: 'features relacionadas', label: 'features relacionadas', structured: true },
-  'features relacionadas': { key: 'features relacionadas', label: 'features relacionadas', structured: true },
   'perguntas abertas': { key: 'perguntas abertas', label: 'Perguntas abertas', structured: true },
   quem: { key: 'quem usa', label: 'quem usa', structured: false },
   'quem usa': { key: 'quem usa', label: 'quem usa', structured: false },
@@ -1969,8 +1979,6 @@ const FIELD_META = {
   resultado: { key: 'resultado', label: 'resultado', structured: false },
   desempate: { key: 'desempate', label: 'desempate', structured: false },
   enunciado: { key: 'enunciado', label: 'enunciado', structured: false },
-  escopo: { key: 'escopo', label: 'escopo', structured: false },
-  origem: { key: 'origem', label: 'origem', structured: false },
   'como verificar': { key: 'como verificar', label: 'como verificar', structured: false },
   objetivo: { key: 'objetivo', label: 'objetivo', structured: false },
   'começa onde': { key: 'começa onde', label: 'começa onde', structured: false },
@@ -1994,15 +2002,15 @@ SECTION_KEYS.set('fora de escopo', { key: 'fora de escopo', label: 'fora de esco
 
 /** Ordem canônica usada para inserir uma seção nova no lugar certo. */
 const CARD_ORDER = {
-  feature: ['historia', 'quem usa', 'entra', 'sai', 'variacoes', 'bordas', 'usa critério', 'depende de', 'variacao-de', 'flags', 'fora de escopo', 'perguntas abertas'],
-  integration: ['historia', 'descricao', 'url', 'pricing', 'licenciamento', 'sdk', 'camada', 'features relacionadas', 'variacoes', 'bordas', 'fora de escopo', 'perguntas abertas'],
+  feature: ['historia', 'quem usa', 'entra', 'sai', 'variacoes', 'bordas', 'usa critério', 'variacao-de', 'flags', 'fora de escopo', 'perguntas abertas'],
+  integration: ['historia', 'descricao', 'url', 'pricing', 'licenciamento', 'sdk', 'camada', 'variacoes', 'bordas', 'fora de escopo', 'perguntas abertas'],
   criterion: ['o que decide', 'entradas consideradas', 'resultado', 'desempate', 'perguntas abertas'],
-  rule: ['enunciado', 'escopo', 'origem', 'como verificar', 'perguntas abertas'],
+  rule: ['enunciado', 'como verificar', 'perguntas abertas'],
   journey: ['objetivo', 'começa onde', 'termina onde', 'cenários', 'o que faria a pessoa desistir', 'perguntas abertas'],
   term: ['rótulo', 'definição', 'sinônimos', 'especializa', 'perguntas abertas'],
   persona: ['quem é', 'perguntas abertas'],
   entity: ['o que é', 'perguntas abertas'],
-  scenario: ['quem', 'onde', 'o que acontece', 'o que a pessoa faz', 'o que se espera', 'se der errado', 'features', 'deriva de', 'perguntas abertas'],
+  scenario: ['quem', 'onde', 'o que acontece', 'o que a pessoa faz', 'o que se espera', 'se der errado', 'deriva de', 'perguntas abertas'],
   'test-case': ['dado', 'quando', 'então', 'perguntas abertas'],
 }
 function orderFor(block) {
@@ -2100,7 +2108,6 @@ function valueToLines(value) {
 
 function fieldValueLines(campo, valor) {
   const key = fieldMeta(campo)?.key
-  if (key === 'features relacionadas' || campo === 'relacionadas') return valueToLines(relatedLines(valor))
   if (key === 'url') return urlLines(valor).map(url => `- ${url}`)
   if (campo === 'linguagens') return [`- linguagens: ${clean(valor)}`]
   return valueToLines(valor)
@@ -2764,10 +2771,7 @@ function mergeCardContent(dstCard, srcCard, source, target, destino, multiCard =
       if (field) {
         const at = dstFieldLines.get(field.key)
         if (at !== undefined) {
-          if (field.key === 'features') {
-            const merged = formatIds([...new Set([...parseIds(dstLines[at].replace(/^\*\*features\.\*\*/, '')), ...parseIds(field.value)])])
-            dstLines[at] = `**features.** ${merged}`
-          } else if (!dstLines[at].replace(/^\*\*[^*]+\.\*\*/, '').trim() && field.value.trim()) {
+          if (!dstLines[at].replace(/^\*\*[^*]+\.\*\*/, '').trim() && field.value.trim()) {
             dstLines[at] = line.trim()
           }
           continue
@@ -2961,7 +2965,8 @@ function diagnosticCoverage(data, stats) {
   const cases = data.blocks.filter(b => b.type === 'test-case')
   const label = (block) => `${relative(data.root, block.file)}:${block.start} — \`${block.id}\``
   const scenarioFeatures = new Map()
-  for (const scenario of scenarios) scenarioFeatures.set(scenario.id, cardRefs(scenario.body, 'features'))
+  const covered = behaviorFeatureIds(data)
+  for (const scenario of scenarios) scenarioFeatures.set(scenario.id, citedIds(scenario.body, scenario.id, covered, { skip: skipDeriva }))
   const withScenario = new Set([].concat(...scenarioFeatures.values()))
   const caseFeature = new Map(cases.map(item => [item.id, /^feature:\s*`([^`]+)`/m.exec(item.body)?.[1]]))
   const caseScenario = new Map(cases.map(item => [item.id, /^cen[áa]rio:\s*`([^`]+)`/m.exec(item.body)?.[1]]))
@@ -3636,7 +3641,7 @@ export function apply(ctx, config) {
     return ok(base)
   })
 
-  tool('req_audit', 'Audita 01-gather pela invariante do problema: aponta solução, histórico, fase, índice, numeração, anexo, preço comercial, glossário paralelo, mapa manual e arquivo fora de product/, com o destino de cada achado. Não altera nada.', {
+  tool('req_audit', 'Audita 01-gather pela invariante do problema: aponta solução, histórico, fase, índice, numeração, anexo, preço comercial, glossário paralelo, mapa manual, campo-lista de relação, arquivo fora de product/ e origem histórica, com o destino de cada achado. Não altera nada.', {
     detalhe: { type: 'string', description: 'resumo (padrão) ou completo.' },
     raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
@@ -3826,31 +3831,32 @@ export function apply(ctx, config) {
       const provedores = {}
       const features = data.blocks.filter(b => b.type === 'feature' && path.dirname(b.file) === dir)
         .sort((a, b) => compareSortKeys(blockSortKey(data, a), blockSortKey(data, b)))
+      const behaviorIds = behaviorFeatureIds(data)
       for (const feature of features) {
         let quem = backtickIds(fieldText(feature.body, 'quem usa'))
         if (!quem.length) {
           const names = []
-          for (const scenario of data.blocks.filter(b => b.type === 'scenario' && cardRefs(b.body, 'features').includes(feature.id))) {
+          for (const scenario of data.blocks.filter(b => b.type === 'scenario' && citedIds(b.body, b.id, behaviorIds, { skip: skipDeriva }).includes(feature.id))) {
             names.push(...backtickIds(fieldText(scenario.body, 'quem')))
           }
           quem = [...new Set(names)]
         }
         const flags = cardRefs(feature.body, 'flags')
-        const depende = cardRefs(feature.body, 'depende de')
+        const cita = citedIds(feature.body, feature.id, behaviorIds)
         const variacao = backtickIds(variationOf(feature.body))[0] ?? ''
-        rows.push({ feature: feature.id, quem, flags, depende, ...(variacao ? { variacaoDe: variacao } : {}) })
+        rows.push({ feature: feature.id, quem, flags, cita, ...(variacao ? { variacaoDe: variacao } : {}) })
         const providers = data.blocks.filter(isIntegrationBlock)
-          .filter(integration => relatedIds(integration.body).includes(feature.id))
+          .filter(integration => citedIds(integration.body, integration.id, behaviorIds).includes(feature.id))
           .map(integration => integration.id)
         provedores[feature.id] = providers
       }
-      const cols = ['feature', 'quem', 'flags', 'depende']
+      const cols = ['feature', 'quem', 'flags', 'cita']
       const lines = [
         `## ${relative(root, dir).split(path.sep).join('/') || path.basename(dir)}`,
         '',
         `| ${cols.join(' | ')} |`,
         `|${cols.map(() => '---').join('|')}|`,
-        ...rows.map(row => `| ${[`\`${row.feature}\``, row.quem.map(id => `\`${id}\``).join(', ') || '—', row.flags.map(id => `\`${id}\``).join(', ') || '—', row.depende.map(id => `\`${id}\``).join(', ') || '—'].join(' | ')} |`),
+        ...rows.map(row => `| ${[`\`${row.feature}\``, row.quem.map(id => `\`${id}\``).join(', ') || '—', row.flags.map(id => `\`${id}\``).join(', ') || '—', row.cita.map(id => `\`${id}\``).join(', ') || '—'].join(' | ')} |`),
       ]
       return { familia: path.basename(dir), diretorio: relative(root, dir).split(path.sep).join('/'), colunas: cols, linhas: rows, provedores, mapa: lines.join('\n') }
     })
@@ -3864,7 +3870,7 @@ export function apply(ctx, config) {
     return ok(result)
   })
 
-  tool('req_graph', 'Mostra dependências de entrada e saída de um identificador, ou os órfãos.', {
+  tool('req_graph', 'Mostra citações de entrada e saída de um identificador, ou os órfãos. A aresta vem do texto, não de campo-lista.', {
     id: { type: 'string', description: 'Identificador; omitido devolve visão geral.' },
     raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
@@ -3878,14 +3884,14 @@ export function apply(ctx, config) {
     }
     return ok({
       id: args.id,
-      depende: edges.filter(e => e[0] === args.id).map(e => e[1]),
-      dependentes: edges.filter(e => e[1] === args.id).map(e => e[0]),
+      cita: edges.filter(e => e[0] === args.id).map(e => e[1]),
+      citadoPor: edges.filter(e => e[1] === args.id).map(e => e[0]),
       oferece: offers.get(args.id) ?? [],
       oferecidaPor: [...offers.entries()].filter(([, ids]) => ids.includes(args.id)).map(([id]) => id),
     })
   })
 
-  tool('req_feature_create', 'Cria card compacto e linha no mapa da família.', {
+  tool('req_feature_create', 'Cria card compacto na família; o mapa e as relações são derivados por req_mapa e req_graph.', {
     familia: { type: 'string', required: true, description: 'Pasta em features/.' },
     id: { type: 'string', required: true, description: 'Identificador novo.' },
     historia: { type: 'string', required: true, description: 'Uma frase.' },
@@ -3894,7 +3900,6 @@ export function apply(ctx, config) {
     bordas: { type: 'string', description: 'O que dá errado.' },
     quem: { type: 'string', description: 'Personas para o mapa.' },
     flags: { type: 'string', description: 'Flags para o mapa.' },
-    depende: { type: 'string', description: 'Features das quais depende.' },
     raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
@@ -3905,20 +3910,21 @@ export function apply(ctx, config) {
     const file = await familyFile(root, args.familia)
     let text = await readFile(file, 'utf8')
     const card = cardText(args)
-    text = text.includes('## Mapa da família') ? insertBefore(text, '## Mapa da família', card) : text.trimEnd() + '\n\n' + card + '\n'
+    const marker = text.includes('## Mapa da família') ? '## Mapa da família'
+      : text.includes('## fora de escopo') ? '## fora de escopo' : null
+    text = marker ? insertBefore(text, marker, card) : text.trimEnd() + '\n\n' + card + '\n'
     await writeAtomic(file, text)
     invalidate(root)
-    return ok({ criado: args.id, arquivo: relative(root, file), mapa: null, aviso: 'o mapa é derivado; use req_mapa' })
+    return ok({ criado: args.id, arquivo: relative(root, file), mapa: null, aviso: 'o mapa é derivado por req_mapa; relações saem das citações em crase' })
   })
 
-  tool('req_integration_create', 'Cria card completo de integração (descrição, url, pricing, licenciamento, features relacionadas e camada) em features/integrations/.', {
+  tool('req_integration_create', 'Cria card completo de integração (descrição, url, pricing, licenciamento, camada e citações de feature no corpo) em features/integrations/.', {
     id: { type: 'string', required: true, description: 'Identificador integracao-<provedor>.' },
     historia: { type: 'string', required: true, description: 'Uma frase na voz da pessoa.' },
     descricao: { type: 'string', required: true, description: 'O que a integração entrega e o que não entrega.' },
     url: { type: 'string', required: true, description: 'Documentação, preço ou termos; uma ou mais URLs.' },
     pricing: { type: 'string', required: true, description: 'Custo por unidade, com tabela quando houver mais de um item.' },
     licenciamento: { type: 'string', required: true, description: 'O que os termos permitem: guardar, cachear, redistribuir, atribuição, uso comercial.' },
-    relacionadas: { type: 'string', required: true, description: 'Features que a integração atende, uma por linha ou separadas por vírgula.' },
     linguagens: { type: 'string', description: 'Se houver SDK: linguagens suportadas. Omitir quando não houver SDK.' },
     camada: { type: 'string', description: 'frontend, backend ou ambos. Único campo de decisão de arquitetura do card.' },
     variacoes: { type: 'string', description: 'Feature desligada ou região; tabela ou texto.' },
@@ -3934,8 +3940,6 @@ export function apply(ctx, config) {
     if (camada && !/^(frontend|backend|ambos)$/i.test(camada)) throw new Error('camada deve ser frontend, backend ou ambos')
     const data = await load(root, true)
     if (data.blocks.some(b => b.id === args.id)) throw new Error(`identificador já existe: ${args.id}`)
-    const related = relatedLines(args.relacionadas)
-    if (related === '') throw new Error('informe ao menos uma feature relacionada')
     const dir = path.join(root, 'features', 'integrations')
     await mkdir(dir, { recursive: true })
     const file = path.join(dir, `${args.id}.md`)
@@ -3950,19 +3954,18 @@ export function apply(ctx, config) {
       '## pricing', '', String(args.pricing).trim(), '',
       '## licenciamento', '', String(args.licenciamento).trim(), '',
       ...(args.linguagens ? ['## sdk', '', `- linguagens: ${clean(args.linguagens)}`, ''] : []),
-      '## features relacionadas', '', related, '',
       ...(args.variacoes ? ['## variações', '', String(args.variacoes).trim(), ''] : []),
       ...(args.bordas ? ['## bordas', '', clean(args.bordas), ''] : []),
       ...(args.fora ? ['## fora de escopo', '', clean(args.fora), ''] : []),
     ]
     await writeAtomic(file, lines.join('\n'))
     invalidate(root)
-    return ok({ criado: args.id, arquivo: relative(root, file), relacionadas: relatedIds(lines.join('\n')) })
+    return ok({ criado: args.id, arquivo: relative(root, file), featuresCitadas: citedFeatureIds(data, { id: args.id, body: lines.join('\n') }) })
   })
 
   tool('req_feature_update', 'Atualiza um campo de um card existente, inclusive integração. Cria a seção quando ela falta, na ordem canônica, aceitando **campo.** e ## campo/### campo. Com dry_run devolve o diff sem gravar.', {
     id: { type: 'string', required: true, description: 'Identificador.' },
-    campo: { type: 'string', required: true, description: 'historia, quem usa, entra, sai, variações, bordas, depende, fora de escopo, descricao, url, pricing, licenciamento, sdk, linguagens, relacionadas ou variacoes.' },
+    campo: { type: 'string', required: true, description: 'historia, quem usa, entra, sai, variacoes, bordas, fora de escopo, descricao, url, pricing, licenciamento, sdk, linguagens ou variacoes.' },
     valor: { type: 'string', required: true, description: 'Novo texto; seções aceitam markdown e quebras de linha.' },
     dry_run: { type: 'boolean', description: 'Devolve o diff sem gravar.' },
     raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
@@ -3971,7 +3974,7 @@ export function apply(ctx, config) {
     const data = await load(root, true)
     const b = findBlock(data, args.id)
     const meta = fieldMeta(args.campo)
-    if (!meta) throw new Error(`${relOf(root, b.file)}:${b.start}: campo inválido "${args.campo}". Use historia, quem usa, entra, sai, variações, bordas, depende, fora de escopo, descricao, url, pricing, licenciamento, sdk, linguagens, relacionadas ou variacoes.`)
+    if (!meta) throw new Error(`${relOf(root, b.file)}:${b.start}: campo inválido "${args.campo}". Use historia, quem usa, entra, sai, variacoes, bordas, fora de escopo, descricao, url, pricing, licenciamento, sdk, linguagens ou variacoes.`)
     const split = splitText(await readFile(b.file, 'utf8'))
     const rel = relOf(root, b.file)
     const multiCard = data.blocks.filter(other => other.file === b.file).length > 1
@@ -4043,7 +4046,7 @@ export function apply(ctx, config) {
         if (!block) throw new Error(`item ${index + 1}: identificador \`${id}\` não encontrado. Confira o id.`)
         if (block.type !== 'feature' && block.type !== 'integration') throw new Error(`item ${index + 1}: \`${id}\` é ${block.type}, não feature/integração. Use req_card_edit para outros tipos.`)
         const meta = fieldMeta(campo)
-        if (!meta) throw new Error(`item ${index + 1} (\`${id}\`): campo inválido "${campo}". Use historia, quem usa, entra, sai, variações, bordas, depende, fora de escopo, descricao, url, pricing, licenciamento, sdk, linguagens, relacionadas ou variacoes.`)
+        if (!meta) throw new Error(`item ${index + 1} (\`${id}\`): campo inválido "${campo}". Use historia, quem usa, entra, sai, variacoes, bordas, fora de escopo, descricao, url, pricing, licenciamento, sdk, linguagens ou variacoes.`)
         const file = block.file
         const rel = relOf(root, file)
         const overlay = overlayFor(file)
@@ -4550,7 +4553,6 @@ export function apply(ctx, config) {
     faz: { type: 'string', description: 'O que a pessoa faz.' },
     espera: { type: 'string', required: true, description: 'O que se espera.' },
     errado: { type: 'string', description: 'Se der errado.' },
-    features: { type: 'string', description: 'Features citadas.' },
     raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
@@ -4567,7 +4569,6 @@ export function apply(ctx, config) {
       ...(args.faz ? [`**o que a pessoa faz.** ${clean(args.faz)}`] : []),
       `**o que se espera.** ${clean(args.espera)}`,
       ...(args.errado ? [`**se der errado.** ${clean(args.errado)}`] : []),
-      ...(args.features ? [`**features.** ${args.features}`] : []),
       '**deriva de.** —', '',
     ].join('\n')
     const text = existsSync(file) ? await readFile(file, 'utf8') : `# ${persona}\n\n> cenários de ${persona}.\n\n`
@@ -4602,10 +4603,10 @@ export function apply(ctx, config) {
     return ok({ criado: args.id, arquivo: relative(root, file) })
   })
 
-  tool('req_case_link', 'Liga casos a cenário/feature e cenários a features em lote. Aceita listas de ids e devolve, por item, ligado, ignorado com motivo ou erro; um item inválido não impede os demais.', {
+  tool('req_case_link', 'Liga casos a cenário/feature em lote. Cenários não recebem lista: a feature precisa estar citada no corpo. Devolve, por item, ligado, ignorado com motivo ou erro; um item inválido não impede os demais.', {
     id: { type: 'string', description: 'Caso único (forma antiga).' },
     casos: { type: 'array', items: { type: 'string' }, description: 'Ids de casos a ligar.' },
-    cenarios: { type: 'array', items: { type: 'string' }, description: 'Ids de cenários: alvos dos casos e origem dos vínculos com features.' },
+    cenarios: { type: 'array', items: { type: 'string' }, description: 'Ids de cenários: alvos dos casos; não recebem vínculo escrito.' },
     features: { type: 'array', items: { type: 'string' }, description: 'Ids de features alvo.' },
     itens: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, cenario: { type: 'string' }, feature: { type: 'string' } } }, description: 'Itens explícitos {id, cenario, feature}; tem precedência sobre as listas.' },
     cenario: { type: 'string', description: 'Cenário único aplicado a todos os casos.' },
@@ -4708,25 +4709,12 @@ export function apply(ctx, config) {
           }
           const f = byId.get(item.feature)
           if (!f || f.type !== 'feature') throw new Error(`feature \`${item.feature}\` não existe${f ? ` (é ${f.type})` : ''}. Crie a feature ou corrija o id.`)
-          const ov = overlayFor(block.file)
-          const now = parseBlocks(block.file, ov.lines).find(b => b.id === item.id)
-          if (!now) throw new Error(`${relOf(root, block.file)}: card \`${item.id}\` não encontrado após edição anterior. Reordene os itens do lote.`)
-          const card = ov.lines.slice(now.start - 1, now.end)
-          const at = card.findIndex(line => /^\*\*features\.\*\*/.test(line))
-          const current = at >= 0 ? parseIds(card[at].replace(/^\*\*features\.\*\*/, '')) : []
-          if (current.includes(item.feature)) {
-            results.push({ id: item.id, tipo: 'scenario', resultado: 'ignorado', motivo: `já cita \`${item.feature}\` em **features.**.`, arquivo: relOf(root, block.file), linha: now.start })
-            continue
+          const cited = citedIds(block.body, block.id, behaviorFeatureIds(data))
+          if (cited.includes(item.feature)) {
+            results.push({ id: item.id, tipo: 'scenario', resultado: 'ignorado', motivo: `já cita \`${item.feature}\` no corpo.`, arquivo: relOf(root, block.file), linha: block.start })
+          } else {
+            results.push({ id: item.id, tipo: 'scenario', resultado: 'ignorado', motivo: `o cenário não cita \`${item.feature}\`; escreva a citação em crase no corpo. A relação é derivada, não gravada.`, arquivo: relOf(root, block.file), linha: block.start })
           }
-          const next = formatIds([...current, item.feature])
-          if (at >= 0) card[at] = `**features.** ${next}`
-          else {
-            let insertAt = card.length
-            while (insertAt > 1 && card[insertAt - 1].trim() === '') insertAt--
-            card.splice(insertAt, 0, `**features.** ${next}`)
-          }
-          ov.lines.splice(now.start - 1, now.end - now.start + 1, ...card)
-          results.push({ id: item.id, tipo: 'scenario', resultado: 'ligado', arquivo: relOf(root, block.file), linha: now.start, feature: item.feature })
         } else {
           results.push({ id: item.id, tipo: item.tipo ?? '?', resultado: 'ignorado', motivo: `tipo ${item.tipo ?? '?'} não recebe vínculo por esta ferramenta; use casos ou cenarios.` })
         }
@@ -5174,16 +5162,16 @@ export function apply(ctx, config) {
   })
 
   const TYPE_GRAMMAR = {
-    feature: 'Card de feature: **história.**, **quem usa.**, **entra.**, **sai.**, **bordas.**, **usa critério.**, **depende de.**, **variacao-de.**. Só feature e test-case têm Importância/Prioridade inteiras ≥ 0.',
+    feature: 'Card de feature: **história.**, **quem usa.**, **entra.**, **sai.**, **bordas.**, **usa critério.**, **variacao-de.**. Relações saem de citações em crase no texto; não há campo-lista. Só feature e test-case têm Importância/Prioridade inteiras ≥ 0.',
     criterion: 'Card de critério: **o que decide.**, **entradas consideradas.**, **resultado.**, **desempate.**, **perguntas abertas**. Não tem quem/entra/sai; a feature o cita com **usa critério.**.',
-    rule: 'Card de regra: **enunciado.**, **escopo.**, **origem.**, **como verificar.**. Vale acima de qualquer feature; não ordena resultado.',
+    rule: 'Card de regra: **enunciado.**, **como verificar.**. Vale acima de qualquer feature; não ordena resultado. Origem histórica e lista de escopo não se escrevem.',
     journey: 'Card de jornada: **objetivo.**, **começa onde.**, **termina onde.**, **cenários.**, **o que faria a pessoa desistir.**. Atravessa features; não é cenário nem caso.',
-    scenario: 'Cenário em domain/scenarios: **quem.**, **onde.**, **o que acontece.**, **o que se espera.**, **features.**, **deriva de.**.',
+    scenario: 'Cenário em domain/scenarios: **quem.**, **onde.**, **o que acontece.**, **o que se espera.**, **deriva de.**. As features cobertas saem das citações em crase no corpo.',
     'test-case': 'Caso em domain/test-cases: cenário: `...`, feature: `...`, dado, quando, então. O cenário é obrigatório.',
     persona: 'Persona em domain/personas: quem é, motivação e restrição. Sem peso próprio.',
     entity: 'Entidade, lugar ou evento em domain/entities, places ou events: o que é. Sem peso próprio.',
     term: 'Termo em product/glossary.md: **rótulo.**, **definição.**, **sinônimos.**, **especializa.**. Id minúsculo kebab-case; o rótulo é livre.',
-    integration: 'Integração em features/integrations: descrição, url, pricing, licenciamento, features relacionadas e **camada.** frontend|backend|ambos. É o único campo de decisão de arquitetura.',
+    integration: 'Integração em features/integrations: descrição, url, pricing, licenciamento e **camada.** frontend|backend|ambos. As features atendidas saem das citações em crase. É o único campo de decisão de arquitetura.',
   }
   const COMMANDS = [
     { comando: '/status', ferramenta: 'req_status', quando: 'resumo, contagens e cobertura' },
@@ -5233,7 +5221,7 @@ export function apply(ctx, config) {
     { comando: '/responder', ferramenta: 'req_question_resolve', quando: 'resolve pergunta' },
     { comando: '/editar-feature', ferramenta: 'req_feature_update', quando: 'atualiza um campo de feature/integração' },
     { comando: '/atualizar-lote', ferramenta: 'req_feature_update_lote', quando: 'atualiza vários cards' },
-    { comando: '/ligar-casos', ferramenta: 'req_case_link', quando: 'liga casos e cenários em lote' },
+    { comando: '/ligar-casos', ferramenta: 'req_case_link', quando: 'liga casos a cenário/feature; cenário exige citação' },
     { comando: '/renomear', ferramenta: 'req_rename', quando: 'renomeia id em todos os arquivos' },
     { comando: '/absorver', ferramenta: 'req_absorb_plan', quando: 'propõe destino para documento legado' },
   ]
@@ -5247,7 +5235,7 @@ export function apply(ctx, config) {
     '- Uma pasta por tipo, com nome em inglês; id de card em kebab-case minúsculo.',
     '- Ordem do card: descrição, peso só em feature/test-case, seções do tipo; use `/ajuda tipo=<tipo>`.',
     '- Importância/Prioridade são inteiras ≥ 0 e só existem em feature e test-case; nos outros tipos a ordem é derivada.',
-    '- Feature cita critério com `usa critério`; variação usa `variacao-de`; regra e termo têm card próprio.',
+    '- Relações saem de citações em crase; não escreva `features`, `features relacionadas`, `depende de`, `escopo`, `origem` nem `fontes`. Feature cita critério com `usa critério`; variação usa `variacao-de`.',
     '- Todo cenário tem cenário declarado no caso e toda pessoa/lugar citado existe no domínio.',
     '- Use os comandos com `/` (catálogo em `/ajuda`); não crie README, índice, tabela de mapa ou arquivo derivado.',
     '- O mapa é derivado por `/mapa`; `req_map_row` é exceção explícita. `!!`, `@@` e `##` são marcas inline, depois de texto na mesma linha.',

@@ -5,7 +5,7 @@
 Um levantamento está pronto para uso quando:
 
 - [ ] toda feature de comportamento tem card com `história`, `entra`, `sai` e `bordas`
-- [ ] todo card de integração tem `descrição`, `url`, `pricing`, `licenciamento` e `features relacionadas`
+- [ ] todo card de integração tem `descrição`, `url`, `pricing` e `licenciamento`
 - [ ] todo card de integração com SDK declara as linguagens suportadas
 - [ ] toda feature relacionada existe e é feature
 - [ ] todo identificador citado existe e é único
@@ -21,7 +21,8 @@ Um levantamento está pronto para uso quando:
 - [ ] nenhum card decide tecnologia, arquitetura, contrato de API ou prazo
 - [ ] nenhum preço de produto, plano ou proposta comercial
 - [ ] nenhuma persona, lugar ou veículo é citado sem definição
-- [ ] nenhum catálogo de provedores, coluna `fontes` ou README de índice
+- [ ] nenhum catálogo de provedores, coluna `fontes`, `features relacionadas`, `features`, `depende de`, `escopo` ou `origem`
+- [ ] nenhum README, índice ou tabela derivada
 - [ ] `## fora de escopo` existe uma vez por família, nunca repetido em cada card
 - [ ] material legado absorvido foi apagado, sem lápide
 - [ ] todo documento tem resumo `>`; feature e test-case têm descrição e peso inteiro ≥ 0
@@ -53,7 +54,7 @@ Dê nota de 0 a 2 por item; abaixo de 1,5 corrija antes de seguir:
 | índice manual ou README de pasta | vira segunda fonte | `req_status`, `req_find`, `req_mapa` |
 | "RF-01" como identificador | código paralelo ao nome | identificador da feature |
 | flag inventada no card | quebra o vocabulário | registrar em `flags.md` |
-| provedor como dependência de feature | a capacidade passa a depender de um fornecedor | `features relacionadas` no card de integração |
+| provedor como dependência de feature | a capacidade passa a depender de um fornecedor | o card `integracao-*` cita a feature; a feature não cita o provedor |
 | catálogo de provedores separado | vira camada paralela à feature | card `integracao-*` |
 | pricing vazio no card de integração | custo vira surpresa | `## pricing` com unidade, preço e condição |
 | licenciamento ausente | o produto guarda ou redistribui sem permissão | `## licenciamento` com guardar, cachear e redistribuir |
@@ -67,6 +68,7 @@ Dê nota de 0 a 2 por item; abaixo de 1,5 corrija antes de seguir:
 | índice, sumário, anexo | segunda fonte que envelhece | `/status`, `/mapa`, `/auditar` |
 | glossário paralelo | duas definições para o mesmo termo | `product/glossary.md` |
 | preço de produto ou plano | proposta comercial, não problema | fora de 01-gather |
+| `features`, `features relacionadas`, `depende de`, `escopo`, `origem`, `fontes` | índice escrito à mão | citação em crase + `/mapa`, `/grafo`, `/referencias` |
 | "fora de escopo" em cada card | repete o mesmo limite | uma vez por família |
 
 ## Falhas comuns de LLM

@@ -25,6 +25,7 @@ Três "não sei" → o trecho sai. Se for útil em outra camada, **migre antes d
 - "próximos passos", "o documento é vivo", "atualizar a cada release"
 - numeração de seção (`## 8.`, `## 22. Anexos`, `7.16`) e navegação `[Anterior]/[Próximo]`
 - título com "PRD", "SPEC" ou "documento de produto": o nome do arquivo diz o que ele é
+- `features`, `features relacionadas`, `depende de`, `escopo`, `origem`, `fontes`, `features que toca`: relação é citação em crase, extraída por `/mapa`, `/grafo` e `/referencias`
 - "fora de escopo" repetido em cada card: existe uma vez por família
 - marcador de revisão sem dono acumulado sem conclusão
 
@@ -63,6 +64,7 @@ Três "não sei" → o trecho sai. Se for útil em outra camada, **migre antes d
 ## Critério de aceite
 
 - `product/` tem no máximo `produto.md`, `glossary.md` e, só se insubstituíveis, arquivos de política que ainda não migraram para `rules/`
+- nenhum campo-lista de relação (`features`, `features relacionadas`, `depende de`, `escopo`, `origem`, `fontes`)
 - zero `## N.`, zero "PRD", zero versão, zero fase, zero índice, zero anexo
 - nenhum arquivo de documento sem card — exceção: `product/produto.md` e `product/glossary.md`
 - cada arquivo restante responde ao teste de pertinência por escrito, em uma linha

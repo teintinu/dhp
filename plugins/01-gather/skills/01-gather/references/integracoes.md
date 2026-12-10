@@ -25,14 +25,13 @@ Arquivo próprio em `features/integrations/<provedor>.md`:
 ## pricing
 ## licenciamento
 ## sdk
-## features relacionadas
 ## variações
 ## bordas
 ## fora de escopo
 ## Perguntas abertas
 ```
 
-Obrigatórios: `descrição`, `url`, `pricing`, `licenciamento` e `features relacionadas`. `camada` aceita `frontend`, `backend` ou `ambos` e é o único campo de arquitetura. `história`, `variações` e `bordas` completam o comportamento. `sdk` só existe quando a integração oferece SDK.
+Obrigatórios: `descrição`, `url`, `pricing`, `licenciamento`. `camada` aceita `frontend`, `backend` ou `ambos` e é o único campo de arquitetura. `história`, `variações` e `bordas` completam o comportamento. `sdk` só existe quando a integração oferece SDK. As features atendidas saem das citações em crase no corpo, não de lista.
 
 ## Descrição
 
@@ -103,23 +102,21 @@ Só quando a integração oferece SDK. O card precisa dizer em que linguagens o 
 
 Sem SDK, apague a seção. Com SDK e linguagens desconhecidas, escreva `sob consulta` e abra uma pergunta aberta.
 
-## Features relacionadas
+## Features atendidas
 
-Lista as features que a integração consegue atender:
+A integração cita em crase as features que consegue atender, no corpo do card:
 
 ```markdown
-## features relacionadas
+## descrição
 
-- `mapa-vetorial`
-- `mapa-satelite` — custo por imagem; a pessoa pode desligar
-- `pesquisar-local`
+Atende `mapa-vetorial` e `mapa-satelite`; para o que não atende, descreva sem citar o id (citação negativa não vira aresta).
 ```
 
 - a relação é integração → feature; não o contrário
 - a feature não cita provedor como dependência: ela descreve a capacidade
-- duas integrações podem atender à mesma feature
-- uma integração pode atender só parte das features; o produto oferece o que ela cobre
-- quando a ausência de uma feature relacionada muda o comportamento, registre em `bordas`
+- duas integrações podem citar a mesma feature
+- `/grafo` e `/mapa` extraem a relação das citações; não escreva `features relacionadas`
+- quando a ausência de uma feature muda o comportamento, registre em `bordas`
 - quando a pessoa escolhe desligar uma feature por custo, registre em `## variações`
 
 ## Várias integrações
@@ -132,11 +129,11 @@ Licença, privacidade e redistribuição são regra de produto. O card registra 
 
 ## O que o validador confere
 
-- `integracao-*` tem `## descrição`, `## url`, `## pricing`, `## licenciamento` e `## features relacionadas`
+- `integracao-*` tem `## descrição`, `## url`, `## pricing` e `## licenciamento`
 - `## url` contém link http(s)
 - `## pricing` e `## licenciamento` não estão vazios
 - `## sdk`, quando existe, não está vazio e declara as linguagens suportadas
-- toda feature relacionada existe e é feature
+- toda feature citada no card existe e é feature
 - `camada`, quando existe, é frontend, backend ou ambos
 - integração não se relaciona consigo mesma
 

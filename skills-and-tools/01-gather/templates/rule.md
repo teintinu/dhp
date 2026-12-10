@@ -5,14 +5,6 @@
 
 <restrição ou política em uma frase verificável>
 
-## escopo
-
-<produto inteiro, região, plano ou contrato>
-
-## origem
-
-<lei, decisão de negócio ou contrato de provedor>
-
 ## como verificar
 
 <o que uma pessoa confere para saber se a regra foi cumprida>

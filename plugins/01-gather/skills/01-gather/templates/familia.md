@@ -12,7 +12,6 @@
 **sai.** ...
 **bordas.** ...
 **usa critério.** `criterio-que-decide`
-**depende de.** —
 
 ## `segunda-feature`
 > <por que esta feature existe, em uma linha>

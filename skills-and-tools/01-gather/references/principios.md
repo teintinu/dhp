@@ -13,7 +13,7 @@ Requisito descreve **o que precisa ser verdade para a pessoa**, não como o sist
 
 Teste: se a frase muda quando a tecnologia muda, ela não é requisito.
 
-A integração é feature separada: `planejar-rota` não cita provedor; `integracao-google-maps` cita, com descrição, url, pricing, licenciamento e features relacionadas; se houver SDK, linguagens suportadas. O que não muda com o provedor é a capacidade; o que muda é a integração.
+A integração é feature separada: `planejar-rota` não cita provedor; `integracao-google-maps` cita, com descrição, url, pricing, licenciamento e as features que atende; se houver SDK, linguagens suportadas. O que não muda com o provedor é a capacidade; o que muda é a integração.
 
 ## 2. Presente, sem história do documento
 
@@ -27,7 +27,7 @@ O repositório guarda o estado atual. Nada de "antes", "mudamos", "promovido", c
 
 O teste é por trecho: que problema concreto isto descreve? quem sente? o que muda se existir ou não? Três "não sei" → sai.
 
-## 3. Fonte única
+## 3. Fonte única e relações por citação
 
 Um comportamento vive em um lugar:
 
@@ -38,7 +38,7 @@ Um comportamento vive em um lugar:
 - critério de decisão → `criteria/`
 - vocabulário → `product/glossary.md`
 
-Duplicar critério em três arquivos garante que um ficará errado.
+Duplicar critério em três arquivos garante que um ficará errado. Relações (cenário → feature, integração → feature, feature → feature, regra → card) não se escrevem em campo-lista: são citações em crase no texto, extraídas por `/mapa`, `/grafo` e `/referencias`.
 
 ## 4. Complexidade do problema
 

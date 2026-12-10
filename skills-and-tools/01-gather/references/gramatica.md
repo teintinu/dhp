@@ -56,12 +56,11 @@ Os ids de card continuam em português kebab-case. Nomes de tipo e de pasta são
 ## variações
 ## bordas
 ## usa critério
-## depende de
 ## variacao-de
 ## Perguntas abertas
 ```
 
-Obrigatórios: `história`, `quem usa`, `entra`, `sai`. `usa critério` cita critério em `criteria/`; `depende de` cita feature; `variacao-de` cita a feature base e tira o card da contagem de features.
+Obrigatórios: `história`, `quem usa`, `entra`, `sai`. `usa critério` cita critério em `criteria/`; `variacao-de` cita a feature base e tira o card da contagem de features. Relações com outras features são citações em crase no texto, não campo-lista.
 
 `fora de escopo` não é seção do card: existe uma vez por família, em `## fora de escopo` no arquivo da família. Repetir em cada card é erro de validação.
 
@@ -93,8 +92,6 @@ Critério decide, ordena ou classifica o resultado de uma feature. Não tem `que
 > restrição que vale acima de qualquer feature
 
 ## enunciado
-## escopo
-## origem
 ## como verificar
 ```
 
@@ -127,9 +124,10 @@ Jornada atravessa várias features. Não existe tipo `use case` nem `processo`.
 **o que a pessoa faz.** ...
 **o que se espera.** ...
 **se der errado.** ...
-**features.** `planejar-rota`, `comparar-rotas`
 **deriva de.** `maria-planeja-umuarama-niteroi` | —
 ```
+
+As features que o cenário cobre saem das citações em crase no corpo, fora de `deriva de`.
 
 Obrigatórios: `quem`, `onde`, `o que acontece`, `o que se espera`, `deriva de`. Em `quem`, o id pode ser persona, entidade, lugar ou evento; só é erro quando não casa com nenhum tipo.
 
@@ -186,23 +184,35 @@ Id minúsculo kebab-case; rótulo livre. Hierarquia: `condutor` → `ear` → `c
 ## pricing
 ## licenciamento
 ## sdk
-## features relacionadas
 ## variações
 ## bordas
 ## fora de escopo
 ```
 
-Obrigatórios: `descrição`, `url`, `pricing`, `licenciamento`, `features relacionadas`. `camada` aceita `frontend`, `backend` ou `ambos`; é o único campo de arquitetura. `sdk`, quando existe, declara linguagens. Duas camadas do mesmo provedor são variações de um card, não dois.
+Obrigatórios: `descrição`, `url`, `pricing`, `licenciamento`. `camada` aceita `frontend`, `backend` ou `ambos`; é o único campo de arquitetura. `sdk`, quando existe, declara linguagens. As features atendidas saem das citações em crase no corpo. Duas camadas do mesmo provedor são variações de um card, não dois.
+
+## Relações por citação
+
+Não existe campo `features`, `features relacionadas`, `depende de`, `escopo`, `origem` nem coluna `fontes`. A relação é uma citação em crase no corpo:
+
+- cenário → feature: qualquer feature citada no cenário, fora de `deriva de` e de `Perguntas abertas`
+- integração → feature: qualquer feature citada no card da integração
+- feature → feature: qualquer feature citada no card; `/grafo` chama a aresta de `cita`
+- regra → card: qualquer id citado no enunciado ou em `como verificar`
+
+Citação negativa não conta: em “não atende `y`” ou “sem `y`”, o id não vira aresta. Cite só o que a relação afirma.
+
+O card não é um índice: a mesma citação pode servir à leitura e à ferramenta.
 
 ## Mapa derivado
 
 Não escreva `## Mapa da família` em documento. `req_mapa` calcula:
 
-| feature | quem | flags | depende |
+| feature | quem | flags | cita |
 |---|---|---|---|
 | `planejar-rota` | `maria`, `joao` | — | `pesquisar-localizacao` |
 
-`quem` vem de `quem usa` (ou dos cenários que cobrem a feature); `flags` de `flags`; `depende` de `depende de`. O provedor vem de `features relacionadas` no card `integracao-*`; a coluna `fontes` não existe. `req_mapa {gravar:true}` escreve somente `tmp/01-gather/MAP.md`; `req_map_row` é exceção explícita.
+`quem` vem de `quem usa` (ou dos cenários que citam a feature); `flags` de `flags`; `cita` das features citadas no card. O provedor vem do card `integracao-*` que cita a feature; a coluna `fontes` não existe. `req_mapa {gravar:true}` escreve somente `tmp/01-gather/MAP.md`; `req_map_row` é exceção explícita.
 
 ## Marcadores
 

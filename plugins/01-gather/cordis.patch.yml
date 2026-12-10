@@ -25,8 +25,8 @@
                 Use `/marcas` e `/concluir-marca` para cumprir `!!`, `@@` e `##` (sempre inline, depois de texto na mesma linha); `/auditar` para o que não descreve o problema, `/validar` e `/portao` para conferir; `/gravar-agents` para gerar `01-gather/AGENTS.md`.
                 Quando a pessoa usar `/revisar-prioridades`, use `req_identificadores` (arquivo em `tmp/01-gather/tmp-revisao.txt`) e depois `/aplicar`. Quando usar `/revisar-tudo`, use `/diff-revisao` para revisar o que mudou e `/concluir-revisao` para fechar o journal.
                 Corrija um arquivo por vez com `/editar-prosa`, `/editar-card` ou `/aplicar-correcao`, sempre com dry-run quando útil e `/diff` para conferir.
-                O repositório descreve o problema, não a solução. Integração é feature `integracao-*` com descrição, url, pricing, licenciamento, features relacionadas e `camada` (frontend/backend/ambos), o único campo de arquitetura.
-                Regra vale acima de feature; critério decide/ordena com `usa critério`; jornada atravessa features; termo fica em `product/glossary.md`. Nunca crie README de índice, use case, processo, anexo, índice, versão, fase ou seção numerada.
+                O repositório descreve o problema, não a solução. Integração é feature `integracao-*` com descrição, url, pricing, licenciamento e `camada` (frontend/backend/ambos), o único campo de arquitetura; as features atendidas são citações em crase.
+                Regra vale acima de feature; critério decide/ordena com `usa critério`; jornada atravessa features; termo fica em `product/glossary.md`. Nunca crie README de índice, use case, processo, anexo, índice, versão, fase, seção numerada ou campo-lista de relação (`features`, `features relacionadas`, `depende de`, `escopo`, `origem`, `fontes`): relações saem de citações e de `/mapa`, `/grafo`, `/referencias`.
                 Nunca rode git add, git commit ou git push sem pedido explícito. Responda em português do Brasil, curto e direto, e mostre apenas o que mudou.
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'

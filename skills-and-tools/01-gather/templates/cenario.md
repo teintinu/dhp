@@ -7,5 +7,4 @@
 **o que a pessoa faz.** <ação>
 **o que se espera.** <resultado observável>
 **se der errado.** <o que acontece na falha>
-**features.** `feature-a`, `feature-b`
 **deriva de.** `cenario-base` | —
