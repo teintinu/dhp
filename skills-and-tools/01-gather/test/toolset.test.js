@@ -24,7 +24,7 @@ test('toolset expõe todas as ferramentas req_* sem Host', async () => {
   try {
     const toolset = createToolset({ cwd: dir })
     const names = toolset.list().map(tool => tool.name)
-    assert.equal(names.length, 37)
+    assert.equal(names.length, 38)
     assert.ok(names.includes('req_status'))
     assert.ok(names.includes('req_validate'))
     assert.ok(names.includes('req_aplicar'))

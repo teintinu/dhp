@@ -88,7 +88,7 @@ O card registra o que os termos do provedor permitem. Responda o que se sabe; o 
 - uso comercial: <sim/não>
 ```
 
-A regra geral do produto continua em `product/regras/`; o card guarda o que é específico daquela integração.
+A regra geral do produto continua em `rules/`; o card guarda o que é específico daquela integração.
 
 ## SDK
 

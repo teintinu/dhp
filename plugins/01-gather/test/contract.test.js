@@ -93,8 +93,8 @@ test('mapa é derivado, sem fontes, e req_map_row recusa documento', async () =>
 test('criterion, rule, journey e term são tipos próprios com validação', async () => {
   const repo = await fixture({
     'criteria/c.md': '# c\n\n> c\n\n## `mais-barato`\n> decide\n\n**o que decide.** custo\n**entradas consideradas.** preço\n**resultado.** ordena\n',
-    'rules/r.md': '# r\n\n> r\n\n## `sem-ad`\n> sem anúncio\n\n**enunciado.** sem SDK de advertising no MVP\n**escopo.** produto\n**origem.** decisão\n**como verificar.** revisar\n',
-    'product/p.md': '# p\n\n> p\n\nO MVP inclui SDK de advertising.\n',
+    'rules/r.md': '# r\n\n> r\n\n## `sem-ad`\n> sem anúncio\n\n**enunciado.** sem SDK de advertising\n**escopo.** produto\n**origem.** decisão\n**como verificar.** revisar\n',
+    'product/produto.md': '# p\n\n> p\n\nO produto inclui SDK de advertising.\n',
     'domain/journeys/j.md': '# j\n\n> j\n\n## `sair-de-casa`\n> jornada\n\n**objetivo.** chegar\n**começa onde.** casa\n**termina onde.** destino\n**cenários.** `c`\n**o que faria a pessoa desistir.** trânsito\n',
     'product/glossary.md': '# g\n\n> g\n\n## `condutor`\n> quem conduz\n\n**rótulo.** condutor\n**definição.** quem conduz\n**sinônimos.** motorista\n**especializa.** —\n',
     'features/a/f.md': `# a\n\n> a\n\n## \`x\`\n> x\n${META}\n\n**história.** h\n**quem usa.** \`condutor\`\n**entra.** e\n**sai.** s\n**bordas.** motorista\n**usa critério.** \`mais-barato\`\n`,

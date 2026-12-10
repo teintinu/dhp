@@ -15,14 +15,17 @@ Teste: se a frase muda quando a tecnologia muda, ela não é requisito.
 
 A integração é feature separada: `planejar-rota` não cita provedor; `integracao-google-maps` cita, com descrição, url, pricing, licenciamento e features relacionadas; se houver SDK, linguagens suportadas. O que não muda com o provedor é a capacidade; o que muda é a integração.
 
-## 2. Presente
+## 2. Presente, sem história do documento
 
-O repositório guarda o estado atual. Nada de "antes", "mudamos", "promovido", changelog, data de alteração.
+O repositório guarda o estado atual. Nada de "antes", "mudamos", "promovido", changelog, versão, fase, release, roadmap, sprint, marco, gate, data de alteração ou "próximos passos".
 
 - decisão tomada → afirmada no texto
 - decisão não tomada → pergunta aberta com identificador e impacto
 - algo removido → apagado, sem lápide
 - história → `git log`
+- cronograma e processo → fora de 01-gather
+
+O teste é por trecho: que problema concreto isto descreve? quem sente? o que muda se existir ou não? Três "não sei" → sai.
 
 ## 3. Fonte única
 

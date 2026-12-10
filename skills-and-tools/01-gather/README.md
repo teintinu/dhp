@@ -7,8 +7,8 @@ Este pacote é a fonte única da skill `01-gather`. O plugin DSH em `plugins/01-
 ## Conteúdo
 
 - `SKILL.md` — instruções para a LLM
-- `references/` — gramática, processo, princípios, qualidade e integrações
-- `templates/` — cards de feature, critério, regra, jornada, cenário, caso, termo e integração
+- `references/` — gramática, processo, princípios, qualidade, integrações e auditoria do problema
+- `templates/` — produto, cards de feature, critério, regra, jornada, cenário, caso, termo e integração
 - `lib/toolset.js` — catálogo das ferramentas `req_*` sem Host
 - `bin/gather.js` — CLI JSON
 - `bin/mcp.js` — servidor MCP stdio

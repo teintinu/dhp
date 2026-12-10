@@ -15,13 +15,6 @@ const familyWithTail = (last = 'b') => [
   '**história.** b.',
   '**bordas.** sem dado.',
   '',
-  '## Mapa da família',
-  '',
-  '| feature | quem | flags | depende |',
-  '|---|---|---|---|',
-  '| `a` | maria | — | — |',
-  `| \`${last}\` | joao | — | — |`,
-  '',
   '## fora de escopo',
   '',
   '- a família não faz isso',
@@ -74,14 +67,6 @@ test('req_merge do último card preserva mapa de outra feature, cauda e troca re
       '**história.** terceira.',
       '**sai.** terceira.',
       '',
-      '## Mapa da família',
-      '',
-      '| feature | quem | flags | depende |',
-      '|---|---|---|---|',
-      '| `planejar-viagem` | maria | — | `criar-viagem` |',
-      '| `criar-viagem` | joao | `offline` | — |',
-      '| `terceira` | ana | — | — |',
-      '',
       '## fora de escopo',
       '',
       '- a família não faz isso',
@@ -101,10 +86,7 @@ test('req_merge do último card preserva mapa de outra feature, cauda e troca re
     assert.match(text, /- a família não faz isso/)
     assert.match(text, /## Perguntas abertas/)
     assert.match(text, /`q1`/)
-    assert.match(text, /`terceira` \| ana/)
     assert.match(text, /usa `planejar-viagem`/)
-    assert.doesNotMatch(text, /`planejar-viagem` \| maria \| — \| `criar-viagem`/)
-    assert.match(text, /`planejar-viagem` \| maria \| `offline` \| — \|/)
     assert.equal(result.validacao.totalErros, 0)
   } finally {
     await repo.cleanup()

@@ -1,14 +1,16 @@
 # Processo
 
+## 0. Auditar
+
+Rode `/auditar` e `/marcas`; fotografe `/validar`. Cada achado tem arquivo, linha, motivo e destino: migre o que pertence a outra camada e só então apague. O detalhe está em `references/auditoria.md`.
+
 ## 1. Enquadrar
 
 Pergunte, nesta ordem: problema, pessoa, mundo, limite, material, marca e como saber que o requisito está bem descrito. Não pergunte tecnologia. Se vier solução, traduza para problema e confirme.
 
-Use `/marcas` primeiro; depois `/normalizar`.
-
 ## 2. Semear
 
-Crie `AGENTS.md` com `req_ajuda --gravar`. Depois `product/`, `criteria/`, `rules/`, `domain/` e só então `features/`. Use templates; não copie exemplo de outro produto.
+Crie `AGENTS.md` com `req_ajuda --gravar`. Depois `product/`, `criteria/`, `rules/`, `domain/` e só então `features/`. `product/` tem `produto.md` e `glossary.md`; use templates e não copie exemplo de outro produto.
 
 Todo documento nasce com título e resumo `>`. Só feature e test-case nascem com `Importância`/`Prioridade`.
 
@@ -60,11 +62,12 @@ Não crie catálogo de provedores, coluna `fontes` nem tabela manual.
 
 Ciclo curto:
 
-1. `/revisar`
-2. `/revisar` (lotes) até o cursor terminar
-3. `/validar`
-4. procure duplicata, solução vazada, órfão e contradição
-5. corrija em lote e commite uma vez
+1. `/auditar`
+2. `/revisar`
+3. `/revisar` (lotes) até o cursor terminar
+4. `/validar`
+5. procure duplicata, solução vazada, órfão e contradição
+6. corrija em lote e commite uma vez
 
 ### Revisão incremental
 

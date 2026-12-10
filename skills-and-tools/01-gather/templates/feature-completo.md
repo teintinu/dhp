@@ -47,10 +47,6 @@
 
 - `feature-base`
 
-## fora de escopo
-
-- <o que esta feature não faz>
-
 ## Perguntas abertas
 
 - `pergunta-da-feature` — <texto>. impacto: médio.

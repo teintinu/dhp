@@ -9,7 +9,7 @@ Fase 01-gather: preset de sessão para manter o levantamento em `01-gather/`, co
 - **preset `01-gather`** no seletor de nova sessão, com persona de engenheiro de requisitos
 - **skill** `01-gather` registrado pelo bundle
 - **tipos de primeira classe**: `feature`, `criterion`, `rule`, `journey`, `scenario`, `test-case`, `persona`, `entity`, `term`, `integration`
-- **pastas por tipo**: `features/`, `criteria/`, `rules/`, `domain/{journeys,scenarios,test-cases,personas,entities}`, `features/integrations/` e `product/glossary.md`
+- **pastas por tipo**: `features/`, `criteria/`, `rules/`, `domain/{journeys,scenarios,test-cases,personas,entities}`, `features/integrations/` e `product/` (`produto.md` e `glossary.md`)
 - **índice em memória**: nada derivado é gravado; o commit contém só a mudança de requisito
 - **peso só em feature e test-case**: inteiro ≥ 0, sem teto; a ordem dos outros tipos é derivada na leitura
 - **mapa derivado**: `req_mapa` calcula `feature | quem | flags | depende` dos cards; `fontes` não existe mais
@@ -27,7 +27,7 @@ Os comandos de uso são explícitos com `/` e mapeiam para as ferramentas `req_*
 | `/revisar`, `/revisar-arquivo`, `/registrar` | `req_review` |
 | `/revisar-prioridades`, `/aplicar` | `req_identificadores` |
 | `/revisar-tudo`, `/diff-revisao`, `/concluir-revisao` | `req_revisao` |
-| `/validar`, `/portao` | `req_validate` |
+| `/validar`, `/auditar`, `/portao` | `req_validate`, `req_audit` |
 | `/marcas`, `/concluir-marca` | `req_marca` |
 | `/criar-feature`, `/criar-integracao`, `/criar-cenario`, `/criar-caso` | criação de cards |
 | `/editar-card`, `/editar-prosa`, `/aplicar-correcao` | edição segura |
@@ -40,7 +40,7 @@ O catálogo completo fica em `req_ajuda` e no `AGENTS.md` gerado.
 
 | Pasta | Responde |
 |---|---|
-| `product/` | por quê, para quem, o que está fora e o glossário (`glossary.md`, tipo `term`) |
+| `product/` | `produto.md` (por quê, para quem, o que não é e o que fica fora) e `glossary.md` (`term`); nenhum outro arquivo |
 | `criteria/` | o que decide, ordena ou classifica o resultado de uma feature (tipo `criterion`) |
 | `rules/` | restrição ou política acima de qualquer feature (tipo `rule`) |
 | `features/` | o que o produto faz; integração em `features/integrations/` |
@@ -68,7 +68,7 @@ O catálogo completo fica em `req_ajuda` e no `AGENTS.md` gerado.
 |---|---|
 | `req_status`, `req_find`, `req_get`, `req_references` | `req_feature_create`, `req_feature_update`, `req_feature_update_lote` |
 | `req_meta`, `req_marca`, `req_mapa` | `req_meta`, `req_marca`, `req_revisao`, `req_identificadores` |
-| `req_validate`, `req_graph`, `req_ajuda` | `req_integration_create`, `req_scenario_create`, `req_case_create`, `req_case_link` |
+| `req_validate`, `req_audit`, `req_graph`, `req_ajuda` | `req_integration_create`, `req_scenario_create`, `req_case_create`, `req_case_link` |
 | `req_diff`, `req_compare`, `req_todo` | `req_question_add`, `req_question_resolve`, `req_map_row` (exceção) |
 | `req_find_duplicates`, `req_suggest_name` | `req_doc_edit`, `req_card_edit`, `req_aplicar`, `req_feature_move` |
 | | `req_archive`, `req_delete`, `req_merge`, `req_rename`, `req_absorb_plan` |
@@ -77,7 +77,7 @@ O catálogo completo fica em `req_ajuda` e no `AGENTS.md` gerado.
 
 `/validar` devolve erros e avisos por tipo, cobertura em três camadas e carimbo `commit` + `corpusHash`.
 
-- **erro**: vínculo quebrado, cenário/caso citando card inexistente, caso sem `cenário:`, README de índice, clone provável, critério/termo/regra inválidos
+- **erro**: vínculo quebrado, cenário/caso citando card inexistente, caso sem `cenário:`, README de índice, clone provável, critério/termo/regra inválidos, solução/histórico/índice/anexo/numeração e arquivo fora do contrato de `product/`
 - **aviso**: cobertura por família em porcentagem (feature sem cenário e/ou sem caso), campos ausentes, peso em tipo derivado
 - **portão**: `/portao` compara com `tmp/01-gather/baseline.json` e falha só se a cobertura piorar
 

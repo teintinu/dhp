@@ -15,15 +15,19 @@ Um levantamento está pronto para uso quando:
 - [ ] todo cenário tem `quem`, `onde`, `o que acontece`, `o que se espera`
 - [ ] todo caso tem `dado`, `quando`, `então`
 - [ ] toda pergunta aberta tem identificador e impacto
-- [ ] nenhum documento descreve mudança, versão ou data
-- [ ] nenhum card decide tecnologia, arquitetura ou prazo
+- [ ] `product/` tem só `produto.md` e `glossary.md`
+- [ ] nenhum documento descreve mudança, versão, fase, release, roadmap, sprint, marco, gate ou data
+- [ ] nenhuma seção numerada, índice, sumário, anexo, glossário paralelo ou navegação anterior/próximo
+- [ ] nenhum card decide tecnologia, arquitetura, contrato de API ou prazo
+- [ ] nenhum preço de produto, plano ou proposta comercial
 - [ ] nenhuma persona, lugar ou veículo é citado sem definição
 - [ ] nenhum catálogo de provedores, coluna `fontes` ou README de índice
+- [ ] `## fora de escopo` existe uma vez por família, nunca repetido em cada card
 - [ ] material legado absorvido foi apagado, sem lápide
 - [ ] todo documento tem resumo `>`; feature e test-case têm descrição e peso inteiro ≥ 0
 - [ ] nenhum pedido `!!`, `@@` ou `##` inline ficou sem cumprir
 - [ ] revisão incremental concluída com `/diff-revisao` e `/concluir-revisao`
-- [ ] `req_validate` ou `01-gather/scripts/validar.py` termina sem erro
+- [ ] `/auditar` sem achado de erro e `req_validate` termina sem erro
 
 ## Rubrica de revisão
 
@@ -58,6 +62,12 @@ Dê nota de 0 a 2 por item; abaixo de 1,5 corrija antes de seguir:
 | pergunta aberta solta | ninguém acha, ninguém resolve | identificador + impacto |
 | documento absorvido pela metade | requisito perdido | mapa de destino completo antes de apagar |
 | prosa explicativa longa | não muda decisão | cortar ou virar borda |
+| `## 8.` ou `7.16` | numeração de documento, não de requisito | título sem número |
+| versão, fase, release, roadmap | conta a história do documento | apagar; o git guarda |
+| índice, sumário, anexo | segunda fonte que envelhece | `/status`, `/mapa`, `/auditar` |
+| glossário paralelo | duas definições para o mesmo termo | `product/glossary.md` |
+| preço de produto ou plano | proposta comercial, não problema | fora de 01-gather |
+| "fora de escopo" em cada card | repete o mesmo limite | uma vez por família |
 
 ## Falhas comuns de LLM
 

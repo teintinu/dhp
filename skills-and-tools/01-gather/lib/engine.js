@@ -33,6 +33,31 @@ const caches = new Map()
 
 const STOP = new Set('a o as os um uma uns umas de do da dos das em no na nos nas por para com sem que se e ou mas como quando onde quem qual quais seu sua seus suas ele ela eles elas isso isto aquilo mais menos muito pouco já não sim também até sobre entre'.split(/\s+/))
 
+/* -------------------------------------------------------------------------
+ * Invariante do problema
+ *
+ * 01-gather responde a uma pergunta só: qual problema existe, para quem e por
+ * quê. Tudo que descreve solução, histórico, processo de desenvolvimento ou
+ * derivado escrito à mão sai daqui; quando é útil em outra camada, migra.
+ * ---------------------------------------------------------------------- */
+
+const PRODUCT_FILES = new Set(['produto.md', 'glossary.md'])
+const CONTENT_LAYERS = /^(product|criteria|rules|features|domain)\//
+const HISTORY_RE = /\b(antes era|antigamente|mudou de|mudamos|nesta versão|na versão anterior|versão anterior|changelog|histórico de versões|historico de versoes|atualizado em|vers(?:ão|ao)\s+\d+(?:\.\d+)*|v\d+(?:\.\d+)+)\b/i
+const PHASE_RE = /\b(fase|etapa)\s+\d+\b|\b(marco|gate)\s+[MG]\d+\b|\bT\+\d+\b|\bsemana\s+\d+\b|\bsprint\s+\d+\b|\bMVP\b/i
+const METRIC_RE = /\b(NPS|MAU|D30|OKR)\b/
+const NAV_RE = /\[(Anterior|Próximo|Proximo|Voltar|Avançar|Avancar)\]\(/
+const NUMBERED_HEADING_RE = /^#{1,6}\s+\d+(?:\.\d+)*[.)]?\s+\S/
+const PRD_TITLE_RE = /^#{1,6}\s+.*\b(PRD|SPEC|documento de produto|documento de requisitos)\b/i
+const ANNEX_HEADING_RE = /^#{1,6}\s+(anexos?|apêndices?|apendices?|appendix)\b/i
+const INDEX_HEADING_RE = /^#{1,6}\s+(?:(?:índice|indice|sumário|sumario)\s*$|(?:índice|indice|sumário|sumario)\s+(?:do|de)\s+(?:documento|conteúdo|conteudo|geral)\s*$|(?:como ler|mapa do documento|navegação|navegacao)\b)/i
+const OUT_OF_PLACE_HEADING_RE = /^#{1,6}\s+.*\b(arquitetura|modelo de dados|contrato de api|rastreabilidade|inventário de telas|inventario de telas|hierarquia de flags|quem faz a chamada|ambiguidades do spec)\b/i
+const PROCESS_HEADING_RE = /^#{1,6}\s+.*\b(roadmap|sprint|release|changelog|histórico de versões|historico de versoes|checklist de lançamento|checklist de lancamento|estratégia de teste|estrategia de teste|pirâmide de teste|piramide de teste|DoD|DoR|OKR|metas? de negócio|metas? de negocio|projeção de conversão|projecao de conversao)\b/i
+const MANUAL_MAP_RE = /^#{1,6}\s+Mapa da fam[íi]lia\b/i
+const GLOSSARY_HEADING_RE = /^#{1,6}\s+.*\b(glossário|glossario)\b/i
+const PRICE_HEADING_RE = /^#{1,6}\s+.*\b(preços?|precos?|planos?|pricing|proposta comercial)\b/i
+const FORA_HEADING_RE = /^#{1,6}\s+fora de escopo\b/i
+
 function fenceFilter(lines) {
   const out = []
   let inside = false
@@ -701,6 +726,144 @@ function coverageByFamily(features, covered, root) {
   return by
 }
 
+/**
+ * Achados de pertinência: cada linha que não responde "qual problema existe,
+ * para quem e por quê" recebe o destino da camada a que pertence.
+ */
+function contentFindings(data) {
+  const out = []
+  const add = (regra, gravidade, file, line, trecho, motivo, destino) => {
+    out.push({
+      regra, gravidade,
+      arquivo: relative(data.root, file).split(path.sep).join('/'),
+      linha: line,
+      trecho: clean(trecho).slice(0, 160),
+      motivo, destino,
+    })
+  }
+
+  const foraPorFamilia = new Map()
+  for (const [file, text] of data.texts) {
+    const rel = relative(data.root, file).split(path.sep).join('/')
+    if (!CONTENT_LAYERS.test(rel)) continue
+    const base = path.basename(file)
+    if (base === 'README.md') continue
+
+    if (rel.startsWith('product/') && !PRODUCT_FILES.has(base)) {
+      const destino = base === 'precos.md'
+        ? 'preço, plano, proposta comercial e projeção de conversão ficam fora de 01-gather; remova o arquivo'
+        : base === 'product.md'
+          ? 'renomeie para product/produto.md; o nome do arquivo diz o que ele é'
+          : 'product/ guarda só produto.md e glossary.md; migre política para rules/, comportamento para features/ e vocabulário para glossary.md'
+      add('produto-fora-do-lugar', 'erro', file, 1, base, 'arquivo fora do contrato de product/', destino)
+    }
+
+    if (!data.blocks.some(b => b.file === file) && rel !== 'product/produto.md' && rel !== 'product/glossary.md') {
+      add('arquivo-sem-card', 'erro', file, 1, base, 'documento sem card', 'todo documento tem card; prosa solta vira card ou sai')
+    }
+
+    const lines = text.split('\n')
+    let insideFence = false
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i]
+      if (/^\s*```/.test(line)) { insideFence = !insideFence; continue }
+      if (insideFence || !line.trim()) continue
+      const heading = /^#{1,6}\s+/.test(line)
+      const cardTitle = /^#{1,6}\s+`[^`]+`\s*$/.test(line)
+      const at = i + 1
+
+      if (heading && NUMBERED_HEADING_RE.test(line)) add('secao-numerada', 'erro', file, at, line, 'numeração de seção', 'remova o número; o título do arquivo e do card já identificam a seção')
+      if (heading && !cardTitle && PRD_TITLE_RE.test(line)) add('titulo-de-documento', 'erro', file, at, line, 'título de PRD/SPEC/documento de produto', 'o nome do arquivo diz o que ele é; descreva o problema, não o documento')
+      if (heading && ANNEX_HEADING_RE.test(line)) add('anexo', 'erro', file, at, line, 'anexo', 'absorva o que for requisito e apague o anexo')
+      if (heading && INDEX_HEADING_RE.test(line)) add('indice', 'erro', file, at, line, 'índice, sumário ou guia de leitura', 'use /status, /mapa e /buscar; derivado não se escreve')
+      if (heading && !cardTitle && OUT_OF_PLACE_HEADING_RE.test(line)) add('conteudo-de-outra-camada', 'erro', file, at, line, 'conteúdo de solução ou de outra camada', 'migre: arquitetura e contrato não pertencem a 01-gather; comportamento vira borda')
+      if (heading && !cardTitle && PROCESS_HEADING_RE.test(line)) add('processo-de-desenvolvimento', 'erro', file, at, line, 'roadmap, release, teste ou meta de processo', 'remova; cronograma e processo não descrevem o problema')
+      if (heading && MANUAL_MAP_RE.test(line)) add('mapa-manual', 'erro', file, at, line, 'mapa escrito à mão', 'use /mapa; o mapa é derivado, nunca gravado em documento')
+      if (heading && !cardTitle && GLOSSARY_HEADING_RE.test(line) && rel !== 'product/glossary.md') add('glossario-paralelo', 'erro', file, at, line, 'glossário paralelo', 'o único glossário é product/glossary.md, em cards de termo')
+      if (heading && !cardTitle && rel.startsWith('product/') && PRICE_HEADING_RE.test(line)) add('preco-de-produto', 'erro', file, at, line, 'preço, plano ou proposta comercial', 'preço de produto e proposta comercial ficam fora; preço de provedor só no card de integração')
+
+      if (HISTORY_RE.test(line)) add('historia', 'erro', file, at, line, 'versão, changelog ou lápide', 'descreva o agora; o histórico é o git')
+      if (PHASE_RE.test(line)) add('fase-de-projeto', 'erro', file, at, line, 'fase, release, marco ou sprint', 'remova; 01-gather não tem cronograma')
+      if (METRIC_RE.test(line)) add('meta-de-negocio', 'erro', file, at, line, 'meta numérica de negócio', 'remova; sucesso e instrumentação não se medem nesta fase')
+      if (NAV_RE.test(line)) add('navegacao', 'erro', file, at, line, 'navegação anterior/próximo', 'remova; o arquivo se sustenta sozinho')
+      if (rel.startsWith('product/') && /\bR\$\s?\d/.test(line)) add('preco-de-produto', 'erro', file, at, line, 'preço em product/', 'preço de produto fica fora de 01-gather')
+      if (rel.startsWith('product/') && /\b\d+\s+(requisitos|features|cards|histórias|historias)\b/i.test(line)) add('contagem', 'erro', file, at, line, 'contagem de requisitos', 'contagem é derivada; use /status')
+
+      if (rel.startsWith('features/') && !rel.startsWith('features/integrations/') && (FORA_HEADING_RE.test(line) || /^\*\*fora de escopo\.\*\*/i.test(line))) {
+        const dir = path.dirname(rel)
+        foraPorFamilia.set(dir, (foraPorFamilia.get(dir) ?? 0) + 1)
+      }
+    }
+  }
+
+  for (const [dir, count] of foraPorFamilia) {
+    if (count < 2) continue
+    out.push({
+      regra: 'fora-de-escopo-repetido', gravidade: 'erro',
+      arquivo: `${dir}/`, linha: 0,
+      trecho: `${count} seções "fora de escopo"`,
+      motivo: 'fora de escopo repetido na família',
+      destino: 'existe uma vez por família: consolide em `## fora de escopo` no arquivo da família',
+    })
+  }
+
+  return out
+}
+
+/** Relatório de auditoria: a invariante, o teste de pertinência e o destino de cada achado. */
+function audit(data) {
+  const findings = contentFindings(data)
+  const suspects = suspectReport(data)
+
+  for (const item of suspects.linguagemDeSolucao) {
+    const m = /^"([^"]+)" — (.+?):(\d+): (.*)$/.exec(item)
+    if (!m) continue
+    findings.push({
+      regra: 'linguagem-de-solucao', gravidade: 'aviso',
+      arquivo: m[2], linha: Number(m[3]), trecho: clean(m[4]).slice(0, 160),
+      motivo: `termo de solução: ${m[1]}`,
+      destino: 'traduza para o problema que a pessoa sente ou remova',
+    })
+  }
+  for (const item of suspects.lapides) {
+    const m = /^(.+?):(\d+): (.*)$/.exec(item)
+    if (!m) continue
+    findings.push({
+      regra: 'lapide', gravidade: 'erro',
+      arquivo: m[1], linha: Number(m[2]), trecho: clean(m[3]).slice(0, 160),
+      motivo: 'lápide ou changelog',
+      destino: 'apague; o histórico é o git',
+    })
+  }
+
+  const unique = new Map()
+  for (const finding of findings) {
+    const key = `${finding.regra}\u0000${finding.arquivo}\u0000${finding.linha}`
+    if (!unique.has(key)) unique.set(key, finding)
+  }
+  const list = [...unique.values()].sort((a, b) => a.arquivo.localeCompare(b.arquivo) || a.linha - b.linha)
+  const porRegra = {}
+  const porGravidade = { erro: 0, aviso: 0 }
+  for (const finding of list) {
+    porRegra[finding.regra] = (porRegra[finding.regra] ?? 0) + 1
+    porGravidade[finding.gravidade] = (porGravidade[finding.gravidade] ?? 0) + 1
+  }
+
+  return {
+    invariante: '01-gather responde só qual problema existe, para quem e por quê.',
+    testeDePertinencia: [
+      'que problema concreto isto descreve?',
+      'quem sente esse problema?',
+      'o que muda, para quem usa, se isto existir ou não existir?',
+    ],
+    arquivos: data.files.length,
+    total: list.length,
+    porGravidade,
+    porRegra,
+    achados: list,
+  }
+}
+
 function validate(data) {
   const errors = []
   const warnings = []
@@ -724,6 +887,10 @@ function validate(data) {
       errors.push(`${rel}: README de índice é proibido; use req_status, req_find, req_mapa ou req_ajuda. Remova o arquivo.`)
       continue
     }
+    if (/^(prd|spec|requisitos|documento-de-produto)\.md$/i.test(path.basename(file))) {
+      errors.push(`${rel}: o nome do arquivo diz o que ele é; não existe documento PRD/SPEC em 01-gather. Absorva o problema e apague o documento.`)
+      continue
+    }
     if (path.basename(file) === 'AGENTS.md') {
       const text = data.texts.get(file) ?? ''
       if (!text.includes(GENERATED_AGENTS_MARK)) warnings.push(`${rel}: AGENTS.md deve ser gerado por req_ajuda --gravar; não edite à mão.`)
@@ -732,6 +899,13 @@ function validate(data) {
     if (path.basename(file) === 'TODO.md') continue
     if (!info.summary) warnings.push(`${rel}: falta o resumo "> ..." como segunda linha do arquivo; use req_meta`)
     if (info.block || info.legacy) warnings.push(`${rel}: prioridade no arquivo; a prioridade vive no card; use req_meta para remover`)
+  }
+
+  for (const finding of contentFindings(data)) {
+    const at = finding.linha ? `${finding.arquivo}:${finding.linha}` : finding.arquivo
+    const text = `${at}: ${finding.motivo} — ${finding.trecho}. ${finding.destino}`
+    if (finding.gravidade === 'erro') errors.push(text)
+    else warnings.push(text)
   }
 
   const nonTermIds = new Map()
@@ -2099,7 +2273,7 @@ function locateMap(lines) {
 function cardContentEnd(block, lines) {
   if (block.level >= 2) {
     for (let i = block.start - 1; i < block.end && i < lines.length; i++) {
-      if (isMapHeading(lines[i])) return i
+      if (isMapHeading(lines[i]) || /^##\s+fora de escopo\b/i.test(lines[i])) return i
     }
   }
   return block.end
@@ -3460,6 +3634,17 @@ export function apply(ctx, config) {
       return ok(result)
     }
     return ok(base)
+  })
+
+  tool('req_audit', 'Audita 01-gather pela invariante do problema: aponta solução, histórico, fase, índice, numeração, anexo, preço comercial, glossário paralelo, mapa manual e arquivo fora de product/, com o destino de cada achado. Não altera nada.', {
+    detalhe: { type: 'string', description: 'resumo (padrão) ou completo.' },
+    raiz: { type: 'string', description: 'Raiz do projeto; a fase 01-gather é localizada dentro.' },
+  }, async (args, exec) => {
+    const root = rootOf(args, exec)
+    const data = await load(root, true)
+    const report = audit(data)
+    if (accentless(args.detalhe || '') === 'completo') return ok(report)
+    return ok({ ...report, achados: report.achados.slice(0, 60), omitidos: Math.max(0, report.total - 60) })
   })
 
   tool('req_review', 'Revisão geral incremental: diagnóstico com carimbo e listas paginadas, lote com cursor arquivo:linha, leitura de arquivo, diff do que mudou e registro livre no TODO.md.', {
@@ -5009,6 +5194,7 @@ export function apply(ctx, config) {
     { comando: '/ajuda', ferramenta: 'req_ajuda', quando: 'gramática por tipo' },
     { comando: '/gravar-agents', ferramenta: 'req_ajuda {gravar:true}', quando: 'gera AGENTS.md' },
     { comando: '/validar', ferramenta: 'req_validate', quando: 'erros, avisos e cobertura' },
+    { comando: '/auditar', ferramenta: 'req_audit', quando: 'só o problema: solução, histórico, índice e derivado' },
     { comando: '/portao', ferramenta: 'req_validate {portao:true}', quando: 'falha só se a cobertura piorar' },
     { comando: '/marcas', ferramenta: 'req_marca', quando: 'lista marcas inline !! @@ ##' },
     { comando: '/todo', ferramenta: 'req_todo', quando: 'lista o TODO livre' },
@@ -5065,7 +5251,7 @@ export function apply(ctx, config) {
     '- Todo cenário tem cenário declarado no caso e toda pessoa/lugar citado existe no domínio.',
     '- Use os comandos com `/` (catálogo em `/ajuda`); não crie README, índice, tabela de mapa ou arquivo derivado.',
     '- O mapa é derivado por `/mapa`; `req_map_row` é exceção explícita. `!!`, `@@` e `##` são marcas inline, depois de texto na mesma linha.',
-    '- Comandos de leitura: /status /buscar /abrir /referencias /mapa /ajuda /validar /portao /marcas /concluir-marca /todo /diff /grafo /comparar /duplicatas /sugerir-nome.',
+    '- Comandos de leitura: /status /buscar /abrir /referencias /mapa /ajuda /validar /auditar /portao /marcas /concluir-marca /todo /diff /grafo /comparar /duplicatas /sugerir-nome.',
     '- Comandos de revisão: /revisar /revisar-arquivo /registrar /revisar-prioridades /aplicar /revisar-tudo /diff-revisao /concluir-revisao.',
     '- Comandos de escrita: /criar-feature /criar-integracao /criar-cenario /criar-caso /editar-card /editar-feature /atualizar-lote /editar-prosa /aplicar-correcao /mover-card /ligar-casos /renomear /mesclar /aposentar /apagar /pergunta /responder /normalizar /peso /resumo /absorver /limpar-todo /gravar-agents /gravar-mapa /mapa-excecao.',
     '- `req_validate` e `/portao` decidem o que pode avançar; `req_revisao` guarda hashes em `tmp/01-gather/revisao.json`.',

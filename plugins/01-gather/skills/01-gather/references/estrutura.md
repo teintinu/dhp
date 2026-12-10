@@ -7,7 +7,7 @@ projeto/
   01-gather/
     AGENTS.md      gerado por req_ajuda --gravar; só regra
     TODO.md        texto livre e opcional
-    product/       negócio e glossário
+    product/       produto.md e glossary.md
     criteria/      critérios que decidem/ordenam
     rules/         regras e políticas acima das features
     features/      comportamento; integrations/ para provedor
@@ -28,11 +28,12 @@ Peso (`Importância`/`Prioridade`) existe só em feature e test-case. Arquivo n�
 
 | Arquivo | Responde |
 |---|---|
-| `product.md` | o que é, para quem, o que não é, pilares |
-| `glossary.md` | termos (`term`), aliases e hierarquia |
-| `precos.md` | modelo comercial do produto |
+| `produto.md` | qual problema existe, para quem, por quê, o que não é, o que fica fora e o que torna o problema difícil |
+| `glossary.md` | termos (`term`), sinônimos e hierarquia |
 
-Regra que vale acima de feature fica em `rules/`, não em `product/`.
+Nenhum outro arquivo. Política que vale acima de feature fica em `rules/`, comportamento em `features/` e vocabulário no glossário. Preço de produto, plano e proposta comercial ficam fora de 01-gather; preço de provedor só no card de integração.
+
+`produto.md` não tem card e é a única prosa contínua permitida. Tudo nele responde ao problema; nada de versão, fase, índice, anexo, roadmap ou "próximos passos".
 
 ## `criteria/`
 
@@ -57,7 +58,8 @@ features/
 - card compacto (`##`) dentro do arquivo da família no resto
 - integração é card completo em `features/integrations/`, com `camada`
 - variação declara `variacao-de` e não conta como feature separada
-- cada família pode ter `## fora de escopo`; o mapa é derivado por ferramenta, não escrito no arquivo
+- `## fora de escopo` existe uma vez por família, no arquivo da família, nunca repetido em cada card
+- o mapa é derivado por ferramenta, não escrito no arquivo
 
 ## `domain/`
 
@@ -93,6 +95,10 @@ Estado operacional ignorado pelo git:
 
 Backups de exclusão e mescla, um diretório por operação. Também ignorado pelo git.
 
+
+## Auditoria
+
+`/auditar` lê o repositório sem alterar nada e devolve cada trecho que não descreve o problema com `arquivo:linha`, motivo e destino. `product/` fora de `produto.md` e `glossary.md`, seção numerada, versão, fase, índice, anexo, glossário paralelo, mapa manual e "fora de escopo" repetido são erros; linguagem de solução é aviso para traduzir ao problema.
 
 ## Git
 

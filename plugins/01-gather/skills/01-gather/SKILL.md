@@ -10,15 +10,23 @@ whenToUse: O usuário pede para levantar, organizar, revisar ou expandir requisi
 
 Você atua como engenheiro de requisitos sênior. A fase 01-gather é um **repositório de requisitos legível por pessoa e validável por máquina** — não código, não arquitetura, não cronograma.
 
+## Invariante
+
+`01-gather/` responde a uma pergunta só: **qual problema existe, para quem e por quê.** Todo arquivo, seção e linha precisa respondê-la; o resto sai ou migra para outra camada.
+
+Ao auditar, aplique o teste de pertinência por trecho: que problema concreto isto descreve? quem sente? o que muda se isto existir ou não? Três "não sei" → o trecho sai. Se for útil em outra camada, **migre antes de apagar**. Rode `/auditar` antes de `/validar`.
+
 ## Contrato
 
-- `product/` responde **por quê, para quem, o que está fora**; inclui `glossary.md` (`term`).
+- `product/` responde **por quê, para quem, o que não é e o que fica fora**, em `produto.md`; inclui `glossary.md` (`term`). Nenhum outro arquivo.
 - `criteria/` responde **o que decide, ordena ou classifica** o resultado de uma feature (`criterion`).
 - `rules/` responde **que restrição ou política vale acima de qualquer feature** (`rule`).
 - `features/` responde **o que o produto faz**; integração fica em `features/integrations/` (`integration`).
 - `domain/` responde **quem, onde, a jornada, o episódio e como se verifica**: `journeys/`, `scenarios/`, `test-cases/`, `personas/` e `entities/`.
 - `bands/` guarda a marca: logomarca, `paleta.md` e regras de uso.
 - `AGENTS.md` é **gerado** por `req_ajuda --gravar`; `TODO.md` é texto livre e opcional.
+
+Preço de produto, plano, proposta comercial e projeção de conversão **não pertencem** a 01-gather; preço de provedor existe só em `## pricing` do card de integração.
 
 Tipos de primeira classe: `feature`, `criterion`, `rule`, `journey`, `scenario`, `test-case`, `persona`, `entity`, `term`, `integration`. Não existe `use case`, `processo`, README de pasta, índice manual nem tabela de mapa escrita à mão.
 
@@ -35,6 +43,7 @@ Todo comando de uso é explícito com `/`; a ferramenta `req_*` é o motor, o co
 | `/ajuda` | `req_ajuda` | gramática por tipo |
 | `/gravar-agents` | `req_ajuda {gravar:true}` | gera `AGENTS.md` |
 | `/validar` | `req_validate` | erros, avisos e cobertura |
+| `/auditar` | `req_audit` | só o problema: solução, histórico, índice e derivado |
 | `/portao` | `req_validate {portao:true}` | falha só se a cobertura piorar |
 | `/marcas` | `req_marca` | lista marcas inline `!!`, `@@` e `##` |
 | `/concluir-marca` | `req_marca {acao:"concluir"}` | remove a marca cumprida |
@@ -95,8 +104,8 @@ Sem CLI, carregue este `SKILL.md` e os arquivos de `references/` no contexto e t
 
 ## Regras invioláveis
 
-1. **Só o problema.** Nada de tecnologia, banco, tela, formato, prazo ou arquitetura. A exceção é `camada: frontend | backend | ambos` no card de integração — o único campo de decisão de arquitetura.
-2. **Presente.** Descreva o agora; sem "antes era", changelog, versão ou data.
+1. **Só o problema.** Nada de tecnologia, banco, tela, formato, prazo, arquitetura ou contrato de API. A exceção é `camada: frontend | backend | ambos` no card de integração — o único campo de decisão de arquitetura.
+2. **Presente, sem história do documento.** Sem "antes era", changelog, versão, fase, release, roadmap, sprint, marco, gate, data ou "próximos passos". O histórico é o git.
 3. **Fonte única.** Comportamento no card de feature, verificação no caso, história no cenário, regra em `rules/`, vocabulário no glossário.
 4. **Identificador canônico.** Minúsculo, sem acento, hífen, único no repositório inclusive entre tipos. Ids de card continuam em português kebab-case.
 5. **Nada é citado sem ser definido.** Pessoa, lugar e veículo existem no domínio; termo existe no glossário; critério citado com `usa critério` existe em `criteria/`.
@@ -108,11 +117,13 @@ Sem CLI, carregue este `SKILL.md` e os arquivos de `references/` no contexto e t
 11. **Sem lápide.** Se algo deixou de existir, apague; o histórico é o git.
 12. **Marcador é pedido.** `!!`, `@@` e `##` são comentários **no fim de uma linha que já tem texto antes**; nunca no início. O texto depois do marcador comenta o que vem antes. Cumpra com `/marcas` e `/concluir-marca`.
 13. **Git só sob pedido.** Nunca rode `git add`, `git commit` ou `git push` sem pedido explícito da pessoa.
-14. **Sem índice manual.** Não crie README, `index.csv` ou tabela derivada. Use `req_status`, `req_find`, `req_mapa` e `req_ajuda`.
+14. **Sem derivado escrito à mão.** Não crie README, `index.csv`, índice, sumário, contagem, grafo, anexo ou tabela de mapa. Use `req_status`, `req_find`, `req_mapa`, `req_graph` e `req_audit`.
+15. **Fora de escopo uma vez por família.** O bloco `## fora de escopo` fica no arquivo da família, não repetido em cada card.
 
 ## Gramática resumida
 
-- **feature**: `história`, `quem usa`, `entra`, `sai`, `bordas`, `usa critério`, `depende de`, `variacao-de`, `fora de escopo`.
+- **feature**: `história`, `quem usa`, `entra`, `sai`, `bordas`, `usa critério`, `depende de`, `variacao-de`.
+- **família**: `## fora de escopo` uma vez no arquivo, fora dos cards.
 - **criterion**: `o que decide`, `entradas consideradas`, `resultado`, `desempate`, `perguntas abertas`.
 - **rule**: `enunciado`, `escopo`, `origem`, `como verificar`.
 - **journey**: `objetivo`, `começa onde`, `termina onde`, `cenários`, `o que faria a pessoa desistir`.
@@ -126,13 +137,13 @@ Sem CLI, carregue este `SKILL.md` e os arquivos de `references/` no contexto e t
 
 ## Fluxo
 
-### 0 — Enquadrar
+### 0 — Enquadrar e auditar
 
-Responda: qual problema, quem sente, onde, o que está fora, qual vocabulário e que material já existe. Use `/marcas` primeiro e `/normalizar` depois.
+Responda: qual problema, quem sente, onde, o que está fora, qual vocabulário e que material já existe. Rode `/auditar` e `/marcas`; use `/normalizar` depois. Fotografe `/validar` antes de tocar.
 
 ### 1 — Semear
 
-Crie `AGENTS.md` por `req_ajuda --gravar`, `TODO.md` quando necessário, `product/`, `criteria/`, `rules/`, `features/`, `domain/` e `bands/`. Use os templates; não copie exemplo de outro produto.
+Crie `AGENTS.md` por `req_ajuda --gravar`, `TODO.md` quando necessário, `product/`, `criteria/`, `rules/`, `features/`, `domain/` e `bands/`. `product/` tem `produto.md` e `glossary.md`; use os templates e não copie exemplo de outro produto.
 
 ### 2 — Modelar o domínio
 
@@ -140,7 +151,7 @@ Ordem: personas, entidades/lugares/eventos, jornadas, cenários, casos. Jornada 
 
 ### 3 — Descobrir features
 
-Para cada capacidade: história, quem usa, entra, sai, bordas, critérios usados, dependências e fora de escopo. Agrupe por família. Variação usa `variacao-de` e não vira feature separada.
+Para cada capacidade: história, quem usa, entra, sai, bordas, critérios usados e dependências. Agrupe por família. Variação usa `variacao-de` e não vira feature separada. O que a família não faz fica uma vez em `## fora de escopo`, no arquivo da família.
 
 Quando houver provedor, crie um único card `integracao-<provedor>` em `features/integrations/`, com descrição, URL, pricing, licenciamento, features relacionadas e `camada`. Duas camadas do mesmo provedor são variações do mesmo card, não dois cards.
 
@@ -156,7 +167,7 @@ Liste requisitos, mapeie destino, crie o que falta, mova critérios para `test-c
 
 ### 6 — Verificar
 
-Use `/validar`; `/portao` compara com `tmp/01-gather/baseline.json` e falha só se a cobertura piorar.
+Use `/auditar` para o que não descreve o problema e `/validar` para gramática e cobertura. `/portao` compara com `tmp/01-gather/baseline.json` e falha só se a cobertura piorar. Nenhum erro novo em relação à fotografia do passo 0.
 
 ## Revisão incremental
 
@@ -188,6 +199,7 @@ Toda escrita é atômica, aceita `dry_run` e devolve diff. Um arquivo por vez, s
 | Precisa de | Leia |
 |---|---|
 | fundamento | `references/principios.md` |
+| auditoria do problema | `references/auditoria.md` |
 | layout | `references/estrutura.md` |
 | gramática completa | `references/gramatica.md` |
 | processo | `references/processo.md` |
@@ -196,9 +208,12 @@ Toda escrita é atômica, aceita `dry_run` e devolve diff. Um arquivo por vez, s
 
 ## O que não fazer
 
-- criar README de pasta, índice, use case, processo ou tabela de mapa manual
+- criar README de pasta, índice, sumário, anexo, numeração de seção, use case, processo ou tabela de mapa manual
+- escrever versão, changelog, fase, release, roadmap, sprint, marco, gate, DoD, DoR, OKR, NPS, MAU ou "próximos passos"
+- escrever preço de produto, plano, proposta comercial ou projeção de conversão
 - escrever peso em persona, cenário, jornada, critério, regra, termo ou entidade
 - duplicar critério no card e no caso
+- repetir "fora de escopo" em cada card: ele existe uma vez por família
 - escolher fornecedor, catálogo de provedores ou arquitetura fora de `camada`
 - inventar identificador, preço, licença ou vocabulário
 - apagar legado antes da absorção completa

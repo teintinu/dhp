@@ -21,7 +21,7 @@ Sem npm, sem clone: o índice aponta para commits deste repositório com o `path
 
 | Plugin | O que faz |
 |---|---|
-| [`@teintinu/dhp-01-gather`](plugins/01-gather) | fase **01-gather**: usa a skill portátil `skills-and-tools/01-gather` e registra as ferramentas `req_*` no DSH, com validação por tipo, revisão incremental, comandos `/...`, mapa derivado e contadores de pendências e TODOs |
+| [`@teintinu/dhp-01-gather`](plugins/01-gather) | fase **01-gather**: usa a skill portátil `skills-and-tools/01-gather` e registra as ferramentas `req_*` no DSH, com validação por tipo, auditoria do problema, revisão incremental, comandos `/...`, mapa derivado e contadores de pendências e TODOs |
 | [`@teintinu/dhp-02-architect`](plugins/02-architect) | fase **02-architect**: lê o levantamento e mantém os módulos e artefatos conceituais da solução em `02-architect/` — processos, comandos, eventos, queries, entidades, tipos, papéis, ui, config e widgets em markdown, com índice no README, campos tipados e validados, validação, grafo e prompts executáveis |
 | [`@teintinu/dhp-off-peak`](plugins/off-peak) | aviso da tarifa de pico da API DeepSeek e pausa automática do trabalho do modelo até o horário fora de pico |
 | [`@teintinu/dhp-prototipacao`](plugins/prototipacao) | preset **Prototipação**: gera roles, cenários, testes, serviços, telas e componentes a partir do levantamento, no submodule de prototipação |
@@ -66,7 +66,7 @@ node skills-and-tools/01-gather/bin/gather.js req_status --root /caminho/do/proj
 node skills-and-tools/01-gather/bin/gather.js req_validate --json '{"portao":true}' --root /caminho/do/projeto
 ```
 
-O servidor expõe as 37 ferramentas `req_*` com os mesmos nomes e schemas do plugin. O `SKILL.md` explica quando usar cada comando `/...`; o `manifest.json` traz versão, contagem de ferramentas e hashes dos arquivos.
+O servidor expõe as 38 ferramentas `req_*` com os mesmos nomes e schemas do plugin. O `SKILL.md` explica quando usar cada comando `/...`; o `manifest.json` traz versão, contagem de ferramentas e hashes dos arquivos.
 
 - **Claude Desktop, Cursor e clientes MCP:** conecte o servidor via JSON acima.
 - **ChatGPT, Gemini e agentes com shell:** baixe o ZIP, carregue o `SKILL.md` e chame `bin/gather.js` pela CLI.

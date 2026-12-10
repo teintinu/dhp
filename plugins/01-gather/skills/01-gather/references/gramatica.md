@@ -1,6 +1,10 @@
 # Gramática
 
-O validador confere títulos, campos, vínculos e cobertura. Use exatamente estas formas.
+O validador confere títulos, campos, vínculos, cobertura e pertinência. Use exatamente estas formas.
+
+## Pertinência
+
+Antes da forma, o conteúdo responde **qual problema existe, para quem e por quê**. `/auditar` recusa seção numerada, versão, fase, índice, anexo, glossário paralelo, mapa manual, preço de produto e arquivo fora do contrato de `product/`. Solução, contrato de API, arquitetura e modelo de dados não entram em nenhum tipo; quando o assunto é provedor, o único campo de decisão é `camada`.
 
 ## Topo de arquivo
 
@@ -54,11 +58,12 @@ Os ids de card continuam em português kebab-case. Nomes de tipo e de pasta são
 ## usa critério
 ## depende de
 ## variacao-de
-## fora de escopo
 ## Perguntas abertas
 ```
 
 Obrigatórios: `história`, `quem usa`, `entra`, `sai`. `usa critério` cita critério em `criteria/`; `depende de` cita feature; `variacao-de` cita a feature base e tira o card da contagem de features.
+
+`fora de escopo` não é seção do card: existe uma vez por família, em `## fora de escopo` no arquivo da família. Repetir em cada card é erro de validação.
 
 ## Critério
 

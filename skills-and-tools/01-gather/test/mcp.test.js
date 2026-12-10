@@ -36,7 +36,7 @@ test('servidor MCP inicializa, lista e chama req_status', async () => {
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'req_status', arguments: {} } })}\n`)
     await done
     assert.equal(responses.get(1).result.protocolVersion, '2024-11-05')
-    assert.equal(responses.get(2).result.tools.length, 37)
+    assert.equal(responses.get(2).result.tools.length, 38)
     const status = JSON.parse(responses.get(3).result.content[0].text)
     assert.equal(status.features, 1)
   } finally {
