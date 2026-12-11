@@ -1,6 +1,6 @@
 {
   "name": "@teintinu/dhp-01-gather",
-  "version": "0.13.0",
+  "version": "0.15.0",
   "private": true,
   "type": "module",
   "description": "Fase 01-gather: plugin DSH que usa a skill portátil 01-gather e registra as ferramentas req_* sobre o mesmo engine.",

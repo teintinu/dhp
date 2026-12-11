@@ -9,9 +9,9 @@ Fase 01-gather: preset de sessão para manter o levantamento em `01-gather/`, co
 - **preset `01-gather`** no seletor de nova sessão, com persona de engenheiro de requisitos
 - **skill** `01-gather` registrado pelo bundle
 - **tipos de primeira classe**: `feature`, `criterion`, `rule`, `journey`, `scenario`, `test-case`, `persona`, `entity`, `term`, `integration`
-- **pastas por tipo**: `features/`, `criteria/`, `rules/`, `domain/{journeys,scenarios,test-cases,personas,entities}`, `features/integrations/` e `product/` (`produto.md` e `glossary.md`)
+- **pastas por tipo e numeradas**: `01-product/`, `02-features/`, `03-criteria/`, `04-rules/`, `05-domain/` e `06-brand/`; um card por arquivo, com prefixo ordinal
 - **índice em memória**: nada derivado é gravado; o commit contém só a mudança de requisito
-- **peso só em feature e test-case**: inteiro ≥ 0, sem teto; a ordem dos outros tipos é derivada na leitura
+- **ordem no nome**: o prefixo ordinal (`01-`, `02-`…) é a ordem de leitura; a largura cresce quando a pasta passa de 99 itens; `Importância`/`Prioridade` não se escrevem no conteúdo
 - **mapa derivado**: `req_mapa` calcula `feature | quem | flags | cita` dos cards; `fontes` não existe mais
 - **revisão incremental**: journal em `tmp/01-gather/revisao.json`, hash por arquivo, `diff` só do que mudou
 - **estado operacional** em `tmp/01-gather/` (tmp-revisao, baseline e MAP), com backups em `tmp/.req-backup/`, coberto por `.gitignore`
@@ -25,7 +25,7 @@ Os comandos de uso são explícitos com `/` e mapeiam para as ferramentas `req_*
 |---|---|
 | `/status`, `/buscar`, `/mapa`, `/ajuda` | `req_status`, `req_find`, `req_mapa`, `req_ajuda` |
 | `/revisar`, `/revisar-arquivo`, `/registrar` | `req_review` |
-| `/revisar-prioridades`, `/aplicar` | `req_identificadores` |
+| `/ordenar`, `/renumerar`, `/mover-ordem` | `req_ordenar` |
 | `/revisar-tudo`, `/diff-revisao`, `/concluir-revisao` | `req_revisao` |
 | `/validar`, `/auditar`, `/portao` | `req_validate`, `req_audit` |
 | `/marcas`, `/concluir-marca` | `req_marca` |
@@ -40,13 +40,13 @@ O catálogo completo fica em `req_ajuda` e no `AGENTS.md` gerado.
 
 | Pasta | Responde |
 |---|---|
-| `product/` | `produto.md` (por quê, para quem, o que não é e o que fica fora) e `glossary.md` (`term`); nenhum outro arquivo |
-| `criteria/` | o que decide, ordena ou classifica o resultado de uma feature (tipo `criterion`) |
-| `rules/` | restrição ou política acima de qualquer feature (tipo `rule`) |
-| `features/` | o que o produto faz; integração em `features/integrations/` |
-| `domain/` | quem, onde, jornada, cenário e como se verifica |
+| `01-product/` | `01-produto.md` (por quê, para quem, o que não é e o que fica fora) e `02-glossary/` (`term`, um por arquivo) |
+| `03-criteria/` | o que decide, ordena ou classifica o resultado de uma feature (tipo `criterion`) |
+| `04-rules/` | restrição ou política acima de qualquer feature (tipo `rule`) |
+| `02-features/` | o que o produto faz; integração em `02-features/<NN>-integrations/` |
+| `05-domain/` | quem, onde, jornada, cenário e como se verifica |
 
-`criteria/` e `rules/` são irmãs de `features/`. `domain/` guarda `journeys/`, `scenarios/`, `test-cases/`, `personas/` e `entities/`. `product/glossary.md` guarda termos; `bands/` guarda a marca, fora do validador.
+`03-criteria/` e `04-rules/` são irmãs de `02-features/`. `05-domain/` guarda `01-personas/`, `02-entities/`, `03-journeys/`, `04-scenarios/` e `05-test-cases/`. `01-product/02-glossary/` guarda termos; `06-brand/` guarda a marca, fora do validador.
 
 ## Cards
 
@@ -56,7 +56,7 @@ O catálogo completo fica em `req_ajuda` e no `AGENTS.md` gerado.
 - **journey**: `objetivo`, `começa onde`, `termina onde`, `cenários`, `o que faria a pessoa desistir`
 - **scenario**: `quem`, `onde`, `o que acontece`, `o que se espera`, `deriva de`; features cobertas são citações no corpo
 - **test-case**: `cenário:` obrigatório, `feature:`, `dado`, `quando`, `então`
-- **persona/entity**: papel ou objeto do mundo, sem peso
+- **persona/entity**: papel ou objeto do mundo; a ordem é o prefixo do arquivo
 - **term**: `rótulo`, `definição`, `sinônimos`, `especializa`; id em kebab-case
 - **integration**: `descrição`, `url`, `pricing`, `licenciamento` e `camada` (`frontend`, `backend` ou `ambos`); as features atendidas são citações em crase
 
@@ -67,7 +67,7 @@ O catálogo completo fica em `req_ajuda` e no `AGENTS.md` gerado.
 | Leitura | Escrita |
 |---|---|
 | `req_status`, `req_find`, `req_get`, `req_references` | `req_feature_create`, `req_feature_update`, `req_feature_update_lote` |
-| `req_meta`, `req_marca`, `req_mapa` | `req_meta`, `req_marca`, `req_revisao`, `req_identificadores` |
+| `req_meta`, `req_marca`, `req_mapa` | `req_meta`, `req_marca`, `req_revisao`, `req_ordenar` |
 | `req_validate`, `req_audit`, `req_graph`, `req_ajuda` | `req_integration_create`, `req_scenario_create`, `req_case_create`, `req_case_link` |
 | `req_diff`, `req_compare`, `req_todo` | `req_question_add`, `req_question_resolve`, `req_map_row` (exceção) |
 | `req_find_duplicates`, `req_suggest_name` | `req_doc_edit`, `req_card_edit`, `req_aplicar`, `req_feature_move` |
@@ -78,7 +78,7 @@ O catálogo completo fica em `req_ajuda` e no `AGENTS.md` gerado.
 `/validar` devolve erros e avisos por tipo, cobertura em três camadas e carimbo `commit` + `corpusHash`.
 
 - **erro**: vínculo quebrado, cenário/caso citando card inexistente, caso sem `cenário:`, README de índice, clone provável, critério/termo/regra inválidos, solução/histórico/índice/anexo/numeração e arquivo fora do contrato de `product/`
-- **aviso**: cobertura por família em porcentagem (feature sem cenário e/ou sem caso), campos ausentes, peso em tipo derivado
+- **aviso**: cobertura por família em porcentagem (feature sem cenário e/ou sem caso), campos ausentes, peso legado no conteúdo e numeração com lacuna
 - **portão**: `/portao` compara com `tmp/01-gather/baseline.json` e falha só se a cobertura piorar
 
 ## Revisão

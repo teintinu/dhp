@@ -1,6 +1,6 @@
 {
   "name": "@teintinu/dhp-skill-01-gather",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Skill portátil 01-gather: gramática, CLI e servidor MCP com as ferramentas req_* para levantamento de requisitos.",
   "type": "module",
   "license": "MIT",

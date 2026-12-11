@@ -12,7 +12,7 @@ Pergunte, nesta ordem: problema, pessoa, mundo, limite, material, marca e como s
 
 Crie `AGENTS.md` com `req_ajuda --gravar`. Depois `product/`, `criteria/`, `rules/`, `domain/` e só então `features/`. `product/` tem `produto.md` e `glossary.md`; use templates e não copie exemplo de outro produto.
 
-Todo documento nasce com título e resumo `>`. Só feature e test-case nascem com `Importância`/`Prioridade`.
+Todo documento nasce com título e resumo `>` e prefixo ordinal no nome (`01-`, `02-`…). Um card por arquivo; a ordem é o prefixo, não um campo de peso.
 
 ## 3. Modelar o domínio
 

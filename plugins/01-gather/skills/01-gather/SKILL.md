@@ -18,12 +18,14 @@ Ao auditar, aplique o teste de pertinência por trecho: que problema concreto is
 
 ## Contrato
 
-- `product/` responde **por quê, para quem, o que não é e o que fica fora**, em `produto.md`; inclui `glossary.md` (`term`). Nenhum outro arquivo.
-- `criteria/` responde **o que decide, ordena ou classifica** o resultado de uma feature (`criterion`).
-- `rules/` responde **que restrição ou política vale acima de qualquer feature** (`rule`).
-- `features/` responde **o que o produto faz**; integração fica em `features/integrations/` (`integration`).
-- `domain/` responde **quem, onde, a jornada, o episódio e como se verifica**: `journeys/`, `scenarios/`, `test-cases/`, `personas/` e `entities/`.
-- `bands/` guarda a marca: logomarca, `paleta.md` e regras de uso.
+- A raiz é numerada na ordem de leitura: `01-product/`, `02-features/`, `03-criteria/`, `04-rules/`, `05-domain/`, `06-brand/`.
+- `01-product/` responde **por quê, para quem, o que não é e o que fica fora**, em `produto.md`; o glossário é `02-glossary/`, um `term` por arquivo.
+- `03-criteria/` responde **o que decide, ordena ou classifica** o resultado de uma feature (`criterion`).
+- `04-rules/` responde **que restrição ou política vale acima de qualquer feature** (`rule`).
+- `02-features/` responde **o que o produto faz**; integração fica em `02-features/<NN>-integrations/` (`integration`).
+- `05-domain/` responde **quem, onde, a jornada, o episódio e como se verifica**: `01-personas/`, `02-entities/`, `03-journeys/`, `04-scenarios/` e `05-test-cases/`.
+- `06-brand/` guarda a marca: logomarca, paleta e regras de uso.
+- Um card por arquivo, com prefixo ordinal (`02-receber-promocao.md`); a largura começa em dois dígitos e cresce quando a pasta passa de 99 itens.
 - `AGENTS.md` é **gerado** por `req_ajuda --gravar`; `TODO.md` é texto livre e opcional.
 
 Preço de produto, plano, proposta comercial e projeção de conversão **não pertencem** a 01-gather; preço de provedor existe só em `## pricing` do card de integração.
@@ -50,8 +52,9 @@ Todo comando de uso é explícito com `/`; a ferramenta `req_*` é o motor, o co
 | `/revisar` | `req_review {acao:"diagnostico"}` | diagnóstico e lotes |
 | `/revisar-arquivo` | `req_review {acao:"arquivo"}` | lê um arquivo por faixa |
 | `/registrar` | `req_review {acao:"registrar"}` | anexa achado ao `TODO.md` |
-| `/revisar-prioridades` | `req_identificadores` | abre `tmp/01-gather/tmp-revisao.txt` |
-| `/aplicar` | `req_identificadores {acao:"aplicar"}` | grava a revisão de prioridades |
+| `/ordenar` | `req_ordenar {acao:"listar"}` | lista a ordem, lacunas e largura de uma pasta |
+| `/renumerar` | `req_ordenar {acao:"renumerar"}` | refaz `01..N` com zero-padding dinâmico |
+| `/mover-ordem` | `req_ordenar {acao:"mover"}` | coloca um item antes, depois ou entre outros |
 | `/revisar-tudo` | `req_revisao {acao:"iniciar"}` | inicia o journal por hash |
 | `/diff-revisao` | `req_revisao {acao:"diff"}` | revisa só o que mudou |
 | `/concluir-revisao` | `req_revisao {acao:"concluir"}` | fecha o journal e lista o diff |
@@ -69,7 +72,7 @@ Todo comando de uso é explícito com `/`; a ferramenta `req_*` é o motor, o co
 | `/apagar` | `req_delete` | remove documento com confirmação |
 | `/limpar-todo` | `req_todo {acao:"limpar"}` | limpa duplicata e referência morta |
 | `/abrir`, `/referencias` | `req_get`, `req_references` | lê card ou citações |
-| `/normalizar`, `/peso`, `/resumo` | `req_meta` | remove peso indevido, define peso ou resumo |
+| `/normalizar`, `/resumo` | `req_meta` | remove Importância/Prioridade legada ou grava o resumo |
 | `/grafo`, `/comparar`, `/duplicatas`, `/sugerir-nome` | `req_graph`, `req_compare`, `req_find_duplicates`, `req_suggest_name` | análise |
 | `/pergunta`, `/responder` | `req_question_add`, `req_question_resolve` | perguntas abertas |
 | `/editar-feature`, `/atualizar-lote`, `/ligar-casos` | `req_feature_update`, `req_feature_update_lote`, `req_case_link` | edição em lote |
@@ -109,7 +112,7 @@ Sem CLI, carregue este `SKILL.md` e os arquivos de `references/` no contexto e t
 3. **Fonte única.** Comportamento no card de feature, verificação no caso, história no cenário, regra em `rules/`, vocabulário no glossário.
 4. **Identificador canônico.** Minúsculo, sem acento, hífen, único no repositório inclusive entre tipos. Ids de card continuam em português kebab-case.
 5. **Nada é citado sem ser definido.** Pessoa, lugar e veículo existem no domínio; termo existe no glossário; critério citado com `usa critério` existe em `criteria/`.
-6. **Peso só onde há peso.** `Importância` e `Prioridade` são inteiras ≥ 0, sem teto, e existem **somente em feature e test-case**. Nos demais tipos a ordem é derivada na leitura e nunca escrita.
+6. **A ordem é o nome.** Todo arquivo e pasta de leitura tem prefixo ordinal (`01-`, `02-`, `03-`…), com largura que cresce quando a pasta passa de 99 itens. Um card por arquivo. `Importância`/`Prioridade` não se escrevem no conteúdo; para inserir algo entre A e B use `/mover-ordem`.
 7. **Variação não é feature nova.** Uma variação declara `**variacao-de.** \`feature-base\``; não entra na contagem de features.
 8. **Regra, critério e feature são coisas diferentes.** Regra vale acima de todas; critério decide/ordena; feature descreve comportamento com quem/entra/sai.
 9. **Jornada não é cenário nem caso.** Jornada é objetivo ponta a ponta; cenário é episódio; caso é verificação.
@@ -122,8 +125,8 @@ Sem CLI, carregue este `SKILL.md` e os arquivos de `references/` no contexto e t
 
 ## Gramática resumida
 
-- **feature**: `história`, `quem usa`, `entra`, `sai`, `bordas`, `usa critério`, `variacao-de`.
-- **família**: `## fora de escopo` uma vez no arquivo, fora dos cards.
+- **feature**: um arquivo por card, `#` + id, com `história`, `quem usa`, `entra`, `sai`, `bordas`, `usa critério`, `variacao-de`.
+- **família**: arquivo `01-<família>.md` com título, resumo e `## fora de escopo`, uma vez, fora dos cards.
 - **criterion**: `o que decide`, `entradas consideradas`, `resultado`, `desempate`, `perguntas abertas`.
 - **rule**: `enunciado`, `como verificar`.
 - **journey**: `objetivo`, `começa onde`, `termina onde`, `cenários`, `o que faria a pessoa desistir`.
@@ -145,7 +148,7 @@ Responda: qual problema, quem sente, onde, o que está fora, qual vocabulário e
 
 ### 1 — Semear
 
-Crie `AGENTS.md` por `req_ajuda --gravar`, `TODO.md` quando necessário, `product/`, `criteria/`, `rules/`, `features/`, `domain/` e `bands/`. `product/` tem `produto.md` e `glossary.md`; use os templates e não copie exemplo de outro produto.
+Crie `AGENTS.md` por `req_ajuda --gravar`, `TODO.md` quando necessário, `01-product/`, `02-features/`, `03-criteria/`, `04-rules/`, `05-domain/` e `06-brand/`. `01-product/` tem `01-produto.md` e `02-glossary/`; use os templates e não copie exemplo de outro produto.
 
 ### 2 — Modelar o domínio
 
@@ -155,7 +158,7 @@ Ordem: personas, entidades/lugares/eventos, jornadas, cenários, casos. Jornada 
 
 Para cada capacidade: história, quem usa, entra, sai, bordas e critérios usados. Agrupe por família. Relações não se escrevem: cite a outra feature em crase no texto. Variação usa `variacao-de` e não vira feature separada. O que a família não faz fica uma vez em `## fora de escopo`, no arquivo da família.
 
-Quando houver provedor, crie um único card `integracao-<provedor>` em `features/integrations/`, com descrição, URL, pricing, licenciamento e `camada`; cite em crase as features que ele atende. Duas camadas do mesmo provedor são variações do mesmo card, não dois cards.
+Quando houver provedor, crie um único card `integracao-<provedor>` em `02-features/<NN>-integrations/`, com descrição, URL, pricing, licenciamento e `camada`; cite em crase as features que ele atende. Duas camadas do mesmo provedor são variações do mesmo card, não dois cards.
 
 ### 4 — Critérios, regras e termos
 
@@ -178,15 +181,21 @@ Use `/auditar` para o que não descreve o problema e `/validar` para gramática 
 3. `/revisar` em lotes percorre o corpus com cursor `arquivo:linha`, que sobrevive a edição anterior.
 4. `/concluir-revisao` atualiza o journal e lista alterados por diff real.
 
-## Revisão de identificadores
+## Ordenação de arquivos
 
-`/revisar-prioridades` abre `tmp/01-gather/tmp-revisao.txt`: problemas e recomendações no topo, feature/test-case com colunas de peso, demais tipos em ordem derivada e sem colunas editáveis de peso. Edite só as linhas de feature/test-case e rode `/aplicar`.
+A ordem vive no prefixo. `/ordenar` lista a pasta com ordem, lacunas e largura; `/renumerar` refaz `01..N` e cresce a largura quando preciso; `/mover-ordem` aceita `antes`, `depois` ou `entre` e renomeia os irmãos, reescrevendo os links relativos:
+
+```
+/mover-ordem arquivo=relevancia entre=escolha-de-rota,custo-e-apuracao
+```
+
+Cite os itens pelo nome sem prefixo. Para ver o plano antes de gravar, use `dry_run`.
 
 ## Correção segura
 
 Toda escrita é atômica, aceita `dry_run` e devolve diff. Um arquivo por vez, só o trecho pedido.
 
-- `req_doc_edit` — prosa fora de card em `product/`, `criteria/`, `rules/`, `domain/` e `features/`.
+- `req_doc_edit` — prosa fora de card em `01-product/`, `03-criteria/`, `04-rules/`, `05-domain/` e `02-features/`.
 - `req_card_edit` — bloco dentro do card, por id + trecho ou intervalo, sem atravessar o card.
 - `req_aplicar` — correção/recomendação pontual em um único arquivo.
 - `req_feature_update` — campo de feature/integração, cria a seção na ordem canônica.

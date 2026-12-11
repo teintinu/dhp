@@ -18,25 +18,17 @@ Todo documento de `product/`, `criteria/`, `rules/`, `features/` e `domain/` com
 
 `TODO.md` é texto livre e não tem schema. `AGENTS.md` é gerado por `req_ajuda --gravar`. README de pasta é proibido.
 
-## Peso
+## Ordem
 
-`Importância` e `Prioridade` são inteiras ≥ 0, sem teto, e existem **apenas** em feature e test-case:
+A ordem de leitura é o **prefixo numérico do arquivo**, não um campo. A largura começa em dois dígitos e cresce quando a pasta passa de 99 itens:
 
 ```markdown
-## `caso-lider-ve-todos`
-> O líder do comboio vê todos os veículos e a localização de cada um.
-> Importância: 1 Prioridade: 1
+01-conta.md
+02-criar-conta.md
+03-entrar-sem-conta.md
 ```
 
-`produto = importância × prioridade`. Os demais tipos têm ordem derivada e nunca escrevem peso:
-
-| Tipo | Ordem derivada |
-|---|---|
-| scenario | importância da feature mais importante que cobre |
-| journey | importância da feature (ou jornada) mais importante que cobre |
-| criterion | prioridade da feature que mais o usa; sem uso, arquivo |
-| rule, persona | ordem de arquivo |
-| term | rótulo alfabético |
+Um card por arquivo: `#` + id em crase, uma descrição `>` e as seções do tipo. Não se escreve `Importância` nem `Prioridade` no conteúdo; `req_meta normalizar` remove o peso legado. Para inserir um arquivo entre dois, use `req_ordenar {acao:"mover", arquivo:"X", entre:["A","B"]}`; a ferramenta renumera os irmãos e reescreve os links.
 
 Os ids de card continuam em português kebab-case. Nomes de tipo e de pasta são em inglês.
 
@@ -46,8 +38,6 @@ Os ids de card continuam em português kebab-case. Nomes de tipo e de pasta são
 # `planejar-rota`
 
 > frase curta que diz o que a feature resolve
-
-> Importância: 1 Prioridade: 1
 
 ## história
 ## quem usa
