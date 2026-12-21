@@ -163,15 +163,20 @@ test('auditoria aponta campos-lista e origem como legado', async () => {
   }
 })
 
-test('req_feature_create insere antes do fora de escopo da família', async () => {
+test('req_feature_create cria card em arquivo numerado na família', async () => {
   const repo = await fixture({
     'features/a/f.md': `# a\n\n> a\n\n## \`x\`\n> x\n${META}\n\n**história.** h\n**entra.** e\n**sai.** s\n\n## fora de escopo\n\n- nada\n`,
   })
   try {
-    await repo.call('req_feature_create', { familia: 'a', id: 'z', historia: 'h', sai: 's' })
-    const text = await repo.read('features/a/f.md')
-    assert.ok(text.indexOf('## `z`') > 0)
-    assert.ok(text.indexOf('## `z`') < text.indexOf('## fora de escopo'))
+    const result = await repo.call('req_feature_create', { familia: 'a', id: 'z', historia: 'h', sai: 's' })
+    assert.equal(result.criado, 'z')
+    assert.equal(result.arquivo, 'features/a/02-z.md')
+    const created = await repo.read('features/a/02-z.md')
+    assert.match(created, /# `z`/)
+    assert.match(created, /\*\*história\.\*\* h/)
+    const family = await repo.read('features/a/f.md')
+    assert.match(family, /## fora de escopo/)
+    assert.equal(family.includes('## `z`'), false)
   } finally {
     await repo.cleanup()
   }

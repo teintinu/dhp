@@ -136,25 +136,21 @@ test('req_meta normaliza tipos sem peso e aceita dry_run', async () => {
     const real = await repo.call('req_meta', { acao: 'normalizar' })
     assert.ok(real.relatorio.some(item => item.arquivo === 'domain/personas/p.md'))
     assert.doesNotMatch(await repo.read('domain/personas/p.md'), /Importância/)
-    await assert.rejects(repo.call('req_meta', { acao: 'definir', arquivo: 'domain/personas/p.md', id: 'maria', prioridade: 2 }), /derivado|não pode ser escrito/)
+    await assert.rejects(repo.call('req_meta', { acao: 'definir', arquivo: 'domain/personas/p.md', id: 'maria', prioridade: 2 }), /peso não existe mais|derivado|não pode ser escrito/)
   } finally {
     await repo.cleanup()
   }
 })
 
-test('identificadores fica em tmp e só tem colunas de peso nos tipos com peso', async () => {
+test('req_identificadores é obsoleto e aponta req_ordenar sem criar tmp-revisao.txt', async () => {
   const repo = await fixture({
     'features/a/f.md': `# a\n\n> a\n\n## \`x\`\n> x\n${META}\n\n**história.** h\n`,
-    'criteria/c.md': '# c\n\n> c\n\n## `c`\n> c\n\n**o que decide.** custo\n',
   })
   try {
     const out = await repo.call('req_identificadores')
-    assert.equal(out.arquivo, 'tmp/01-gather/tmp-revisao.txt')
-    const text = await repo.read('tmp/01-gather/tmp-revisao.txt')
-    assert.match(text, /## Identificadores com peso/)
-    assert.match(text, /## Identificadores sem peso/)
-    const derived = text.split('## Identificadores sem peso')[1]
-    assert.doesNotMatch(derived, /importancia,prioridade/)
+    assert.equal(out.obsoleto, true)
+    assert.equal(out.use, 'req_ordenar')
+    assert.equal(await repo.exists('tmp/01-gather/tmp-revisao.txt'), false)
   } finally {
     await repo.cleanup()
   }
@@ -169,7 +165,8 @@ test('req_ajuda grava AGENTS curto, sem índice, e README vira erro', async () =
     assert.ok(text.split('\n').length <= 20)
     assert.match(text, /gerado por req_ajuda/)
     assert.match(text, /\/revisar/)
-    assert.match(text, /\/revisar-prioridades/)
+    assert.match(text, /\/normalizar/)
+    assert.match(text, /\/ordenar/)
     assert.doesNotMatch(text, /features\/a\//)
     const helpAll = await repo.call('req_ajuda')
     assert.ok(helpAll.comandos.some(item => item.comando === '/status'))
