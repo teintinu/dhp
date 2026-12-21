@@ -1,0 +1,37 @@
+{
+  "name": "@teintinu/dhp-skill-02-architect",
+  "version": "0.7.0",
+  "description": "Skill portátil 02-architect: gramática, CLI e servidor MCP com as ferramentas arch_* para arquitetura conceitual da solução.",
+  "type": "module",
+  "license": "MIT",
+  "author": "teintinu",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/teintinu/dhp.git",
+    "directory": "skills-and-tools/02-architect"
+  },
+  "bin": {
+    "architect": "./bin/architect.js",
+    "architect-mcp": "./bin/mcp.js"
+  },
+  "exports": {
+    ".": "./lib/toolset.js",
+    "./engine": "./lib/engine.js",
+    "./mcp": "./bin/mcp.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "SKILL.md",
+    "README.md",
+    "lib/**",
+    "bin/**",
+    "references/**",
+    "templates/**"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:dist": "node scripts/build.mjs --dist",
+    "check": "node scripts/build.mjs --check",
+    "test": "node --test test/*.test.js"
+  }
+}

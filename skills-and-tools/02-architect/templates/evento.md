@@ -2,10 +2,6 @@
 
 > <o fato que aconteceu, no passado>
 
-```
-Importância: 1
-Prioridade : 1
-```
 
 **disparado por.** `<statement>` | `<processo>`
 **quem reage.** `<processo>`, `<ui>` | —

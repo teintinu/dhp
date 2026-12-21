@@ -2,10 +2,6 @@
 
 > <o que o processo entrega, em uma frase>
 
-```
-Importância: 1
-Prioridade : 1
-```
 
 **inicia com.** <ação na UI, evento, agendamento ou outra origem>
 **instâncias.** única | uma por `ref-para-<entidade>`

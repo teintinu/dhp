@@ -1,22 +1,31 @@
 # 02-architect
 
-> fase 02-architect: módulos e artefatos conceituais da solução em `02-architect/`, com índice no README, tipos, validação, marcas de revisão e revisão em lote.
+> fase 02-architect: módulos e artefatos conceituais da solução em `02-architect/`, com índice no README, tipos, validação em três camadas, comandos `/...`, marcas inline e revisão incremental.
 
-Fase 02-architect: preset de sessão que lê o levantamento em `01-gather/` e mantém, em `02-architect/`, os módulos e os artefatos conceituais da solução — ainda sem implementação.
+Fase 02-architect: preset de sessão que lê o levantamento em `01-gather/` e mantém, em `02-architect/`, os módulos e os artefatos conceituais da solução — ainda sem implementação. Usa a skill portátil `skills-and-tools/02-architect`; o plugin só contém cópias geradas (index, engine e skill). A fonte única é `skills-and-tools/02-architect`; não edite as cópias.
+
+## Comandos
+
+Todo comando de uso é explícito com `/`; o catálogo sai de `arch_ajuda` e aparece em `SKILL.md`, no preset e no `AGENTS.md` gerado.
+
+- **Leitura:** `/status`, `/buscar`, `/abrir`, `/listar`, `/validar`, `/portao`, `/grafo`, `/referencias`, `/requisitos`, `/marcas`, `/concluir-marca`, `/todo`, `/diff`
+- **Revisão:** `/revisar`, `/revisar-arquivo`, `/registrar`, `/revisar-tudo`, `/diff-revisao`, `/concluir-revisao`, `/revisar-diff`
+- **Escrita:** `/semear`, `/modulos`, `/escrever`, `/escrever-lote`, `/patch`, `/refs`, `/meta`, `/limpar-todo`, `/gravar-agents`, `/ajuda`
 
 ## O que oferece
 
 - **preset `02-architect`** no seletor de nova sessão, com persona de arquiteto de solução e as ferramentas `req_*` do plugin 01-gather
-- **skill** `02-architect` registrado pelo próprio bundle, visível só nesta sessão
-- **índice versionado `02-architect/README.md`**: título, resumo `>` e todos os módulos com dependências internas e externas (API ou SDK)
+- **skill portátil** `02-architect` registrado pelo bundle com `source` e `content` em string
+- **índice versionado `02-architect/README.md`**: título, resumo `>` e todos os módulos com dependências internas e externas (API ou SDK); é a única exceção ao padrão de sem README de pasta
 - **ferramentas `arch_*`**: ler, procurar, validar, criar e corrigir artefatos sem despejar arquivos no contexto
-- **validação de gramática, tipos e referências**: campos, seções, tabelas, identificadores, id tipado, referências, índices e ciclos entre módulos
-- **cobertura do levantamento**: features de `01-gather/` que nenhum artefato cita
-- **marcas de revisão**: linhas `!!`, `@@` ou `##` (sem espaço) são marcas de revisão que a sessão executa e remove
-- **prioridade herdada**: todo artefato e o `TODO.md` têm o bloco `Importância`/`Prioridade`; o valor é o maior entre as features citadas em `**features.**` (maior importância e maior prioridade, separadas). `README.md` e `AGENTS.md` não têm o bloco
+- **validação em três camadas**: erro de vínculo quebrado agregado por causa raiz, aviso de cobertura agrupado por família em porcentagem e portão contra `tmp/02-architect/baseline.json`
+- **cobertura do levantamento**: features de `01-gather/` sem arquitetura, por família; detecção de clone/duplicata citando arquivo:linha e irmão; filtros de linguagem de solução com allowlist `@@`
+- **marcas inline**: `!!`, `@@` e `##` só depois de texto na mesma linha; `/concluir-marca` remove só marcador e comentário, preservando o texto
+- **peso derivado**: derivado das features citadas em `**features.**` (maior importância e maior prioridade); não editável e nunca escrito no artefato nem no `TODO.md`
 - **referências ao final**: cada artefato termina com `## referências`, listando identificadores e o porquê
-- **revisão em lote**: "revisar tudo" marca cada arquivo com uma linha em branco, para revisar um a um pelo `git status`; "concluir revisão" descarta as marcas sem alteração real e lista o que mudou
-- **revisão geral `arch_review`**: diagnóstico, leitura em lotes e registro de achados no `TODO.md`
+- **revisão incremental**: `/revisar-tudo` grava hash por arquivo em `tmp/02-architect/revisao.json` sem tocar documentos; `/diff-revisao` mostra só o que mudou; `/revisar` usa cursor estável `arquivo:linha`; `/concluir-revisao` atualiza o journal
+- **revisão geral `arch_review`**: diagnóstico paginado com total/exibidos/cursor/aviso, lotes, diff dos alterados e registro normalizado no `TODO.md`
+- **TODO livre e opcional**: `/limpar-todo` remove duplicata exata e referência `arquivo:linha` morta; não tem id, estado nem schema
 
 ## Estrutura gerada
 
@@ -29,7 +38,7 @@ Fase 02-architect: preset de sessão que lê o levantamento em `01-gather/` e ma
     roles/       ui/          config/     widgets/
 ```
 
-Um artefato por arquivo, `<id>.md`, com título, resumo `>` e campos/seções. A gramática completa está em `skills/02-architect/references/gramatica.md`.
+Um artefato por arquivo, `<id>.md`, com título, resumo `>` e campos/seções. A gramática completa está em `skills-and-tools/02-architect/references/gramatica.md` (cópia em `skills/02-architect/references/`).
 
 ## Os conceitos
 
@@ -46,32 +55,21 @@ Um artefato por arquivo, `<id>.md`, com título, resumo `>` e campos/seções. A
 | `config` | parâmetro | o que muda sem código |
 | `widgets` | widget | que dado exige componente visual próprio |
 
-## Dados com tipo
+## Estado e ferramentas
 
-Nenhum campo é número, texto ou data solto.
+O estado operacional fica em `tmp/02-architect/` (`revisao.json`, `baseline.json`) e backups em `tmp/.req-backup/`; não existe `.req/` nem `02-architect/.req/`. `tmp/.gitignore` cobre `01-gather/`, `02-architect/` e `.req-backup/`.
 
-- `posto` define `PostoId`; o campo é `id-do-posto`, do tipo `PostoId`
-- referência a posto é `ref-para-posto`, do tipo `PostoId`
-- atributo local carrega a entidade: `nome-do-posto`, `preco-da-gasolina-no-posto`
-- preço é `moeda`; distância é `distancia`; tempo é `duracao`
-- consumo tem tipo próprio: `consumo-de-eletricidade`, `consumo-gasolina`, `consumo-flex`
-- enumeração é um tipo do módulo com `id`, `descrição` e `ícone sugerido` por opção
-- todo campo de tabela tem validação
+| Leitura | Revisão | Escrita |
+|---|---|---|
+| `arch_status`, `arch_find`, `arch_get`, `arch_list` | `arch_review`, `arch_revisao`, `arch_marca` | `arch_scaffold`, `arch_modules`, `arch_write`, `arch_write_lote` |
+| `arch_validate`, `arch_graph`, `arch_references` | `arch_diff` | `arch_patch`, `arch_refs`, `arch_meta`, `arch_todo`, `arch_ajuda` |
+| `arch_requirements` | | |
 
-## Ferramentas
-
-| Leitura | Escrita |
-|---|---|
-| `arch_status`, `arch_find`, `arch_get`, `arch_list` | `arch_write`, `arch_write_lote`, `arch_patch` |
-| `arch_validate`, `arch_graph`, `arch_references` | `arch_modules`, `arch_todo`, `arch_scaffold` |
-| `arch_requirements`, `arch_review`, `arch_marca`, `arch_refs` | `arch_revisao`, `arch_meta` |
-
-- toda escrita aceita `dry_run`, devolve diff e anexa a validação
-- `arch_write_lote` grava vários artefatos e valida uma vez
-- `arch_patch` edita campo, acrescenta em seção ou troca trecho exato, sem reescrever o arquivo
-- `arch_marca` lista as marcas `!!`, `@@` e `##` e conclui removendo a linha
-- `arch_revisao` inicia, mostra o andamento e conclui a revisão em lote, devolvendo alterados e sem alteração
-- `arch_meta` lista, define, normaliza e herda a prioridade dos artefatos a partir das features citadas
+- toda escrita aceita `dry_run`, devolve diff de linhas, anexa validação, é atômica e informa quando não fez nada
+- `arch_write_lote` grava vários artefatos e valida uma vez; `arch_patch` edita um arquivo por vez
+- `arch_marca` lista e conclui as marcas inline preservando o texto anterior
+- `arch_meta` mostra o peso derivado e não editável; `normalizar` remove blocos manuais com relatório por arquivo
+- `arch_ajuda` imprime gramática e catálogo; `arch_ajuda {gravar:true}` gera `02-architect/AGENTS.md` curto, sem índice
 - `arch_refs` lista as referências de saída e gera `## referências` ao final dos artefatos
 - `arch_modules migrar` move um `MODULES.md` antigo para o índice do `README.md`
 
@@ -82,5 +80,15 @@ Nenhum campo é número, texto ou data solto.
 - mudar variável de processo não dispara evento, a menos que a variável declare o evento
 - identificador é único dentro do tipo, minúsculo, com hífen
 - dependência externa é fronteira, não arquitetura
-- revisão em lote só mexe em `02-architect/` e termina com `arch_revisao` ação `concluir`
 - `01-gather/` não é editado nesta fase
+- o agente nunca executa `git add`, `git commit` nem `git push` sem pedido explícito
+
+## Desenvolvimento
+
+```bash
+node skills-and-tools/02-architect/scripts/build.mjs --check
+node --test skills-and-tools/02-architect/test/*.test.js
+node --test plugins/02-architect/test/*.test.js
+```
+
+Fonte única: `skills-and-tools/02-architect`. Gere as cópias com `node skills-and-tools/02-architect/scripts/build.mjs`.

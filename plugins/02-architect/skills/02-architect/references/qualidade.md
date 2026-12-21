@@ -4,8 +4,8 @@
 
 Uma rodada está pronta quando:
 
-- `arch_validate` não tem erro
-- revisão em lote concluída: `arch_revisao` ação `concluir` sem arquivo esquecido
+- `/validar` não tem erro; `/portao` não piorou a cobertura; `commit` e `corpusHash` foram devolvidos
+- revisão incremental concluída: `arch_revisao` ação `concluir` sem arquivo esquecido; nenhum documento foi mutado por `iniciar`
 - os avisos restantes foram lidos e aceitos de propósito
 - `README.md` bate com as pastas: nenhum módulo fora do índice
 - todo arquivo tem resumo `>` como segunda linha não vazia
@@ -14,7 +14,7 @@ Uma rodada está pronta quando:
 - todo processo tem progresso e variáveis tipadas coerentes com os passos
 - toda escrita tem comando; toda leitura tem consulta
 - todo campo tem tipo e validação; todo atributo carrega a entidade
-- todo artefato e o `TODO.md` têm o bloco `Importância`/`Prioridade`, herdado do maior valor das features citadas
+- o peso é derivado das features citadas em `**features.**`; não há bloco `Importância`/`Prioridade` em artefato nem no `TODO.md`
 - todo artefato termina com `## referências`, com identificadores e o porquê
 - nenhuma marca de revisão pendente
 - o que ficou em aberto está em `arch_todo`, com impacto
@@ -79,7 +79,7 @@ Toda linha de tabela de dados tem validação concreta. `—` não vale.
 
 ### Marca de revisão esquecida
 
-`!!`, `@@` ou `##` no arquivo e a rodada terminou. Execute e conclua com `arch_marca`.
+`!!`, `@@` ou `##` inline no arquivo e a rodada terminou. Execute e conclua com `/concluir-marca`; o texto anterior é preservado.
 
 ### Índice por precaução
 
@@ -121,13 +121,13 @@ Pendência sem impacto não ajuda. Se a resposta depende de alguém, a pendênci
 
 ## Revisão geral
 
-Peça **"revisar"**. `arch_review` faz, nesta ordem:
+Use `/revisar` (`arch_review`) ou `/revisar-tudo` (`arch_revisao`). `arch_review` faz, nesta ordem:
 
 | Ação | O que faz |
 |---|---|
 | `diagnostico` | cobertura, módulos sem processo/ui/entidade, referências, ciclos, avisos |
-| `lote` | devolve os arquivos em unidades citáveis, com cursor até o fim |
+| `lote` | devolve os arquivos em unidades citáveis, com cursor estável `arquivo:linha` até o fim |
 | `arquivo` | relê um arquivo com faixa de linhas |
-| `registrar` | anexa achados ao bloco `revisar` do `TODO.md`, sem duplicar |
+| `registrar` | anexa achado normalizado ao bloco `revisar` do `TODO.md`, sem duplicar impacto |
 
 O modelo lê o diagnóstico, percorre os lotes, corrige o que é claro e transforma o resto em pendência registrada.

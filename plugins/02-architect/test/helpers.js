@@ -284,7 +284,7 @@ export function baseFiles() {
   }
   const out = {}
   for (const [key, value] of Object.entries(files)) {
-    out[key] = key.endsWith('README.md') ? value : withMeta(value)
+    out[key] = value
   }
   return out
 }

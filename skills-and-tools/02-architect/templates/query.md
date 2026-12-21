@@ -2,10 +2,6 @@
 
 > <o que a consulta devolve e para quem>
 
-```
-Importância: 1
-Prioridade : 1
-```
 
 **papéis.** `<papel>`
 **lê de.** `<entidade>`

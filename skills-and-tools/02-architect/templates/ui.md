@@ -2,10 +2,6 @@
 
 > <o que a pessoa vê e faz aqui>
 
-```
-Importância: 1
-Prioridade : 1
-```
 
 **papéis.** `<papel>`
 **widgets.** `<widget>`, `<widget>`

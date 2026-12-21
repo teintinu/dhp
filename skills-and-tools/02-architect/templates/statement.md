@@ -2,10 +2,6 @@
 
 > <o que o comando registra ou muda, em uma frase>
 
-```
-Importância: 1
-Prioridade : 1
-```
 
 **papéis.** `<papel>`
 **recebe.** `ref-para-<entidade>`, `<campo>`

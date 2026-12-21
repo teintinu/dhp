@@ -21,10 +21,18 @@ jobs:
       - run: node skills-and-tools/01-gather/scripts/build.mjs --check
       - run: node --test skills-and-tools/01-gather/test/*.test.js
       - run: node skills-and-tools/01-gather/scripts/build.mjs --dist
+      - run: node skills-and-tools/02-architect/scripts/build.mjs --check
+      - run: node --test skills-and-tools/02-architect/test/*.test.js
+      - run: node skills-and-tools/02-architect/scripts/build.mjs --dist
       - uses: actions/upload-artifact@v4
         with:
           name: skill-01-gather
           path: skills-and-tools/01-gather/dist/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skill-02-architect
+          path: skills-and-tools/02-architect/dist/*
           if-no-files-found: error
   publicar:
     needs: empacotar-skill
@@ -55,9 +63,13 @@ jobs:
         with:
           name: skill-01-gather
           path: _site/skills-and-tools/01-gather
+      - uses: actions/download-artifact@v4
+        with:
+          name: skill-02-architect
+          path: _site/skills-and-tools/02-architect
       - run: |
-          cd _site/skills-and-tools/01-gather
-          zip -qr ../01-gather.zip .
+          (cd _site/skills-and-tools/01-gather && zip -qr ../01-gather.zip .)
+          (cd _site/skills-and-tools/02-architect && zip -qr ../02-architect.zip .)
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

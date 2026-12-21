@@ -1,9 +1,9 @@
 {
   "name": "@teintinu/dhp-02-architect",
-  "version": "0.6.2",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
-  "description": "Fase 02-architect: lê o levantamento em 01-gather/ e mantém os módulos e artefatos conceituais da solução em 02-architect/, com índice de módulos, validação e ferramentas de escrita.",
+  "description": "Fase 02-architect: plugin DSH que usa a skill portátil skills-and-tools/02-architect e registra as ferramentas arch_* sobre o mesmo engine.",
   "exports": {
     ".": "./index.js",
     "./locale/*.json": "./locale/*.json",
@@ -14,10 +14,10 @@
     "index.js",
     "cordis.patch.yml",
     "skills/**",
-    "templates/**",
     "locale/*.json",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "lib/**"
   ],
   "dsh": {
     "bundle": {

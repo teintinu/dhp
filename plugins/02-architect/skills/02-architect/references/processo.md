@@ -20,7 +20,7 @@ Responda:
 
 ## Fase 1 — Semear e cumprir marcas
 
-Se `02-architect/` não existe, rode `arch_scaffold`. Ele cria README (com o índice), AGENTS e TODO. Se já existe, leia `AGENTS.md` local antes de editar.
+Se `02-architect/` não existe, rode `/semear` (`arch_scaffold`). Ele cria README (com o índice), AGENTS gerado e TODO. Gere/atualize o AGENTS com `/gravar-agents`. Se já existe, leia `AGENTS.md` local antes de editar.
 
 Rode `arch_marca` e execute cada marca `!!`, `@@` ou `##` deixado nos arquivos; conclua com `arch_marca` ação `concluir`. Uma rodada só fecha com a lista vazia.
 
@@ -101,16 +101,17 @@ Para cada processo:
 
 A ui não inventa operação: toda ação aponta para processo, comando ou consulta existente.
 
-## Revisão em lote (quando pedirem)
+## Revisão incremental (comandos)
 
-Quando a pessoa disser "revisar tudo":
+Quando a pessoa pedir `/revisar-tudo`:
 
-1. rode `arch_revisao` com `acao: iniciar`; todo arquivo de `02-architect/` ganha uma linha em branco no fim e aparece no `git status`
-2. revise um arquivo por vez: perguntas, recomendações, ligações com outros artefatos (`arch_references`, `arch_graph`) e o efeito da mudança (melhora ou piora o conceito)
-3. edite o que for claro; o resto vira `arch_todo`
-4. quando a pessoa disser "concluir revisão", rode `arch_revisao` com `acao: concluir`; as marcas sem alteração real são restauradas e a ferramenta lista `alterados` e `semAlteracao`
+1. rode `/revisar-tudo` (`arch_revisao {acao:"iniciar"}`): grava hash por arquivo em `tmp/02-architect/revisao.json` e não toca em documento nenhum
+2. revise um arquivo por vez: perguntas, recomendações, ligações com outros artefatos (`/referencias`, `/grafo`) e o efeito da mudança (melhora ou piora o conceito)
+3. edite o que for claro; o resto vira `/registrar` (`arch_review {acao:"registrar"}`) no `TODO.md`
+4. `/diff-revisao` mostra só o que mudou; `/revisar` percorre em lotes com cursor `arquivo:linha`; `/revisar-diff` lê só os alterados
+5. `/concluir-revisao` atualiza o journal e lista alterados por diff real
 
-Mexa apenas em `02-architect/`.
+Mexa apenas em `02-architect/`. O `TODO.md` é texto livre e opcional; `/limpar-todo` remove duplicata exata e referência `arquivo:linha` morta.
 
 ## Fase 7 — Fechar
 

@@ -2,10 +2,6 @@
 
 > <quem é esse papel e o que ele faz>
 
-```
-Importância: 1
-Prioridade : 1
-```
 
 **herda de.** `<papel>` | —
 **features.** `<feature>`

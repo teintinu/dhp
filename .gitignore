@@ -3,8 +3,9 @@ _site/
 .DS_Store
 index.json
 
-# estado operacional do 01-gather (revisão, baseline, backup, mapa)
+# estado operacional das fases (revisão, baseline, backup, mapa)
 /tmp/
 
-# build de publicação da skill
+# build de publicação das skills
 skills-and-tools/01-gather/dist/
+skills-and-tools/02-architect/dist/

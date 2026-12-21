@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "02-architect",
-    "description": "Phase 02-architect: reads the requirements gathered under 01-gather/ and maintains the solution's modules and conceptual artifacts under 02-architect/ — processes, statements, events, queries, entities, types, roles, ui, config, and widgets in markdown. Adds a module index in README with internal and external dependencies, grammar, type and reference validation, typed and validated fields, a dependency graph, feature coverage, review marks (!!, @@, ##), batched review, and priority inherited from cited features."
+    "description": "Phase 02-architect: reads the requirements gathered under 01-gather/ and maintains the solution's modules and conceptual artifacts under 02-architect/ — processes, statements, events, queries, entities, types, roles, ui, config, and widgets in markdown. Uses the portable skill in skills-and-tools/02-architect, with a module index in README, three-layer validation, feature coverage, weight derived from cited features (not editable), inline marks (!!, @@, ##), hash-based incremental review without mutating documents, /... commands, and an MCP/CLI server."
   }
 }

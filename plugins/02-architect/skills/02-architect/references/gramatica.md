@@ -4,17 +4,12 @@ Todo artefato é um arquivo markdown em `02-architect/<módulo>/<pasta>/<id>.md`
 
 ## Forma comum
 
-Todo artefato começa com título, resumo `>` e o bloco `Importância`/`Prioridade`; depois vêm campos e seções.
+Todo artefato começa com título e resumo `>`; depois vêm campos e seções. Não existe bloco de peso no arquivo.
 
 ````md
 # `<id>`
 
 > <o que é, em uma frase>
-
-```
-Importância: 1
-Prioridade : 1
-```
 
 **campo.** valor
 
@@ -25,7 +20,7 @@ conteúdo
 
 - a primeira linha é `# \`<id>\`` e o id é igual ao nome do arquivo
 - a segunda linha não vazia é o resumo `> ...`: obrigatório em todo arquivo de documentação
-- o bloco de prioridade vem em seguida, em três crases
+- não escreva bloco `Importância`/`Prioridade`; o peso é derivado das features
 - campos são linhas `**rótulo.** valor` antes da primeira seção
 - seções são `## rótulo`
 - tabelas usam `|` e o cabeçalho exato descrito abaixo
@@ -34,22 +29,14 @@ conteúdo
 
 O validador confere campos e seções obrigatórios, cabeçalho e mínimo de linhas das tabelas, identificador, unicidade por tipo, módulo, tipos de dado e referências.
 
-## Prioridade e importância
+## Peso derivado (não editável)
 
-Todo artefato tem o bloco, inclusive o `TODO.md`. Só `README.md` e `AGENTS.md` não têm.
+O peso de um artefato é derivado das features citadas em `**features.**`: a maior importância e a maior prioridade entre elas, aplicadas separadamente; peso = prioridade × importância. Sem feature conhecida, usa 1 e 1.
 
-````md
-```
-Importância: 3
-Prioridade : 2
-```
-````
-
-- `produto = importância × prioridade`; 0 significa sem prioridade
-- o valor de um artefato é o **maior** entre as features citadas em `**features.**`: a maior importância e a maior prioridade, aplicadas separadamente
-- `arch_write`, `arch_write_lote` e `arch_patch` já aplicam esse maior valor ao gravar
-- `arch_meta` ação `herdar` recalcula todos e `normalizar` escreve o padrão 1 onde falta
-- `arch_meta` ação `definir` muda um arquivo; `README.md` e `AGENTS.md` são recusados
+- não se escreve bloco `Importância`/`Prioridade` em artefato nem no `TODO.md`
+- `arch_status`, `arch_meta` e a revisão mostram `derivado: true`, `editavel: false` e a origem nas features
+- `arch_meta {acao:"normalizar", dry_run:true}` relata blocos manuais; aplicado, remove-os com relatório por arquivo
+- `arch_meta definir` recusa editar peso
 
 ## `## referências` em todo artefato
 
@@ -238,12 +225,12 @@ Lista de identificadores de `01-gather/` que o artefato atende. Identificador de
 
 ## Marcas de revisão `!!`, `@@`, `##`
 
-Uma linha que começa com `!!`, `@@` ou `##` sem espaço é uma marca de revisão deixada no arquivo, não documentação. `##` com espaço é título e não conta.
+`!!`, `@@` e `##` são comentários **inline**: aparecem sempre depois de texto na mesma linha. O texto antes é conteúdo; o texto depois do marcador é comentário. Nunca são reconhecidos no início da linha, mesmo com espaços antes; `##` inline não confunde com título markdown.
 
 ```md
-!! trocar a lista por mapa
-@@ conferir o papel do operador
-##revisar este preço
+lista mostra pedidos recentes !! trocar por mapa
+papel do operador @@ conferir permissão
+preço exibido ##revisar formatação
 ```
 
-`arch_marca` lista essas marcas; depois de cumprir, `acao: concluir` remove a linha. Uma rodada só termina com a lista vazia.
+`arch_marca` lista essas marcas; `acao: concluir` remove só o marcador e o comentário, preservando o texto anterior. Se a linha ficar vazia, ela é removida. Uma rodada só termina com a lista vazia. `@@` também serve de allowlist inline para linguagem de solução.

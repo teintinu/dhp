@@ -24,7 +24,7 @@ Um módulo existe pela linha no `README.md`. A pasta nasce no primeiro artefato.
 
 `README.md` é o único derivado que fica versionado. Os demais arquivos são a fonte; não existe índice de artefatos em disco. O README não tem seção "como ler": só o resumo `>` e o índice.
 
-Todo arquivo começa com `# título` e tem o resumo `> o que este arquivo é` como segunda linha não vazia. Todo artefato e o `TODO.md` têm, em seguida, o bloco `Importância`/`Prioridade`; `README.md` e `AGENTS.md` não têm. O valor do artefato é o maior entre as features que ele cita em `**features.**`, aplicado separadamente para importância e prioridade.
+Todo arquivo começa com `# título` e tem o resumo `> o que este arquivo é` como segunda linha não vazia. O peso não é escrito no arquivo: ele é derivado das features citadas em `**features.**` (maior importância e maior prioridade, aplicadas separadamente; peso = prioridade × importância). `arch_meta` mostra o valor derivado e não editável; nenhum artefato nem o `TODO.md` leva bloco `Importância`/`Prioridade`.
 
 ## `README.md`
 
@@ -118,4 +118,8 @@ API ou SDK aparece no índice quando o módulo depende de algo que não é dele.
 
 ## Marcas de revisão
 
-Linhas começando com `!!`, `@@` ou `##` sem espaço são marcas de revisão, não documentação. `arch_marca` lista; `arch_marca` com `acao: concluir` remove depois de cumprida. `##` com espaço é título.
+`!!`, `@@` e `##` são comentários inline: aparecem sempre depois de texto na mesma linha. O texto antes é conteúdo; depois do marcador é comentário. Nunca são reconhecidos no início da linha, mesmo com espaços antes, e `##` inline não é título markdown. `arch_marca` lista; `arch_marca` com `acao: concluir` remove só o marcador e o comentário, preservando o texto anterior; se a linha ficar vazia, ela é removida.
+
+## Estado operacional
+
+Estado em `tmp/02-architect/` (`revisao.json`, `baseline.json`); backups em `tmp/.req-backup/`. Nada em `.req/` ou `02-architect/.req/`. O cálculo do corpus não inclui `tmp/`. O `README.md` de `02-architect/` é o índice de módulos versionado, exceção deliberada ao padrão de sem README; outro README de pasta é erro de índice de pasta.

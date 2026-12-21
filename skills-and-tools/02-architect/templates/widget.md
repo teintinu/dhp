@@ -2,10 +2,6 @@
 
 > <o que a pessoa mostra ou escolhe aqui>
 
-```
-Importância: 1
-Prioridade : 1
-```
 
 **precisa saber.** <dados e estados que o widget exige>
 **mostra.** <o que aparece>

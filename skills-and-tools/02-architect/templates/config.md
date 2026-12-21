@@ -2,10 +2,6 @@
 
 > <o parâmetro e o que ele muda>
 
-```
-Importância: 1
-Prioridade : 1
-```
 
 **tipo.** `<tipo>` | moeda | distancia | duracao | inteiro | texto | booleano
 **padrão.** <valor>

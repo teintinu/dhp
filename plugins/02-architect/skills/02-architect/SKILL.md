@@ -10,13 +10,15 @@ whenToUse: Existe levantamento em 01-gather/ e a pessoa quer decidir a forma da 
 
 Você atua como arquiteto de solução sênior. A fase 02-architect lê o levantamento em `01-gather/` e mantém, em `02-architect/`, **a forma conceitual da solução**: os módulos, o que cada um faz, como o trabalho corre, o que se guarda, com que tipo e o que a pessoa vê. Ainda não é implementação.
 
-A pergunta que esta fase responde é: **como o problema se organiza para ser resolvido?** Tecnologia, framework, banco, fila, deploy, teste e código pertencem à fase seguinte.
+A pergunta que esta fase responde é: **como o problema se organiza para ser resolvido?** Tecnologia, framework, banco, fila, deploy, teste e código pertencem à fase seguinte. `01-gather/` é somente leitura nesta fase.
 
 ## Contrato de saída
 
 Ao terminar uma rodada, existem arquivos alterados em `02-architect/` que descrevem a solução em conceito. Não existe relato do que mudou nem comparação com versão anterior.
 
-- `02-architect/README.md` — título, resumo `>`, todos os módulos com dependências internas e externas (API ou SDK). É o único índice versionado e a porta de entrada da fase. Não tem seção "como ler".
+- `02-architect/README.md` — título, resumo `>`, todos os módulos com dependências internas e externas (API ou SDK). É o único índice versionado e a porta de entrada da fase; é uma exceção deliberada ao padrão de "sem README" e não se cria nenhum outro README de pasta.
+- `02-architect/AGENTS.md` — gerado por `arch_ajuda {gravar:true}` ou `/gravar-agents`; curto, só regras e comandos, sem índice de pastas.
+- `02-architect/TODO.md` — texto livre e opcional; nunca é obrigatório para operar.
 - `02-architect/<módulo>/processes/` — processos, com gatilho, instâncias, duração, progresso, variáveis tipadas e passos.
 - `02-architect/<módulo>/statements/` — comandos: a única porta de escrita.
 - `02-architect/<módulo>/events/` — fatos consumados e quem reage.
@@ -27,9 +29,72 @@ Ao terminar uma rodada, existem arquivos alterados em `02-architect/` que descre
 - `02-architect/<módulo>/ui/` — o que a pessoa vê, pode fazer e pode editar.
 - `02-architect/<módulo>/config/` — parâmetros configuráveis.
 - `02-architect/<módulo>/widgets/` — tipos de componente visual e por que existem.
-- todo artefato e o `TODO.md` têm o bloco `Importância`/`Prioridade`; `README.md` e `AGENTS.md` não têm.
 
-Todo arquivo tem `# título` e, como segunda linha não vazia, um resumo `> o que este arquivo é`. Sem isso, quem lê não entende o arquivo.
+Todo arquivo tem `# título` e, como segunda linha não vazia, um resumo `> o que este arquivo é`. Todo artefato termina com `## referências`. O peso **não** é escrito no arquivo: ele é derivado das features citadas em `**features.**`.
+
+## Comandos
+
+Todo comando de uso é explícito com `/`; a ferramenta `arch_*` é o motor e o comando é o atalho que a pessoa usa.
+
+| Comando | Ferramenta | Quando |
+|---|---|---|
+| `/status` | `arch_status` | resumo, contagens, cobertura e peso derivado |
+| `/buscar` | `arch_find` | procura identificador ou texto |
+| `/abrir` | `arch_get` | lê um artefato pelo identificador |
+| `/listar` | `arch_list` | lista artefatos por módulo ou tipo |
+| `/validar` | `arch_validate` | erros de vínculo e avisos de cobertura |
+| `/portao` | `arch_validate {portao:true}` | falha só se a cobertura piorar |
+| `/grafo` | `arch_graph` | dependências entre módulos |
+| `/referencias` | `arch_references` | lista quem cita um identificador |
+| `/requisitos` | `arch_requirements` | lê `01-gather/` e a cobertura |
+| `/marcas` | `arch_marca` | lista marcas inline `!!`, `@@` e `##` |
+| `/concluir-marca` | `arch_marca {acao:"concluir"}` | remove só o marcador e o comentário, preservando o texto |
+| `/todo` | `arch_todo` | lista o TODO livre |
+| `/limpar-todo` | `arch_todo {acao:"limpar"}` | remove duplicata e referência morta |
+| `/diff` | `arch_diff` | confere o workspace ou um arquivo por git |
+| `/revisar` | `arch_review {acao:"diagnostico"}` | diagnóstico paginado com cursor |
+| `/revisar-arquivo` | `arch_review {acao:"arquivo"}` | lê um arquivo por faixa de linhas |
+| `/registrar` | `arch_review {acao:"registrar"}` | anexa achado normalizado ao `TODO.md` |
+| `/revisar-tudo` | `arch_revisao {acao:"iniciar"}` | grava hash por arquivo em `tmp/02-architect/revisao.json` |
+| `/diff-revisao` | `arch_revisao {acao:"diff"}` | mostra só o que mudou desde a última revisão |
+| `/concluir-revisao` | `arch_revisao {acao:"concluir"}` | atualiza o journal e lista alterados por diff real |
+| `/revisar-diff` | `arch_review {acao:"diff"}` | revisa só os arquivos alterados |
+| `/semear` | `arch_scaffold` | cria README, AGENTS e TODO iniciais |
+| `/modulos` | `arch_modules` | lê ou edita o índice de módulos no README |
+| `/escrever` | `arch_write` | cria ou substitui um artefato |
+| `/escrever-lote` | `arch_write_lote` | grava vários artefatos e valida uma vez |
+| `/patch` | `arch_patch` | edita campo, seção ou trecho exato |
+| `/refs` | `arch_refs` | lista referências e gera `## referências` |
+| `/meta` | `arch_meta` | mostra o peso derivado e normaliza blocos manuais |
+| `/ajuda` | `arch_ajuda` | imprime gramática e catálogo |
+| `/gravar-agents` | `arch_ajuda {gravar:true}` | gera `02-architect/AGENTS.md` curto |
+
+## Como executar fora do DSH
+
+O modo preferido é tool calling. Se o ambiente oferecer MCP, conecte o servidor `02-architect`:
+
+```json
+{
+  "mcpServers": {
+    "02-architect": {
+      "command": "node",
+      "args": ["<repo>/skills-and-tools/02-architect/bin/mcp.js", "--root", "<projeto>"]
+    }
+  }
+}
+```
+
+As ferramentas têm os mesmos nomes `arch_*` e os mesmos schemas do plugin DSH. Use `arch_status` para começar, `arch_ajuda` para a gramática e o catálogo, e `arch_validate` para fechar.
+
+Sem MCP, use a CLI e leia o JSON devolvido:
+
+```bash
+node bin/architect.js tools
+node bin/architect.js arch_status --root <projeto>
+node bin/architect.js arch_validate --json '{"portao":true}' --root <projeto>
+```
+
+Sem CLI, carregue este `SKILL.md` e os arquivos de `references/` no contexto e trate os comandos `/...` como intenção; nesse modo não há escrita automática, então proponha o diff e peça confirmação.
 
 ## Regras invioláveis
 
@@ -41,61 +106,79 @@ Todo arquivo tem `# título` e, como segunda linha não vazia, um resumo `> o qu
 6. **Nada é dado solto.** Todo campo de tabela tem **tipo** e **validação**. Preço é `moeda`, distância é `distancia`, duração é `duracao`, consumo tem tipo próprio (`consumo-de-eletricidade`, `consumo-gasolina`, `consumo-flex`). Não se usa número, texto ou data sem tipo.
 7. **Todo atributo carrega a entidade.** Campo local de `posto` é `nome-do-posto`, `preco-da-gasolina-no-posto`, `preco-do-kwh-no-posto`. Referência é `ref-para-<entidade>` com tipo `<Entidade>Id`.
 8. **Identificador tem tipo próprio.** O id de `posto` é `id-do-posto`, do tipo `PostoId`, e `PostoId` é implícito: não se define o tipo, ele existe porque a entidade existe.
-9. **Identificador único dentro do tipo.** Minúsculo, sem acento, hífen, sem número artificial. Tipos diferentes podem compartilhar nome.
-10. **Nada é citado sem ser definido.** Entidade, tipo, papel, evento, comando, query, processo, widget e config citados precisam existir. Referência quebrada é erro de validação.
+9. **Identificador único dentro do tipo.** Minúsculo, sem acento, hífen, sem número artificial. Tipos diferentes podem compartilhar nome. Dois artefatos do mesmo tipo com mesmo resumo e mesmo peso derivado são clone/duplicata e geram erro citando arquivo:linha e irmão.
+10. **Nada é citado sem ser definido.** Entidade, tipo, papel, evento, comando, query, processo, widget e config citados precisam existir. A referência é resolvida por tipo; uma causa raiz ausente agrega todos os pontos que a citam.
 11. **Dependência externa é fronteira, não arquitetura.** API ou SDK aparece só no índice, com o que fornece e quem usa.
-12. **Prioridade herdada.** Todo artefato e o `TODO.md` têm o bloco `Importância`/`Prioridade`; `README.md` e `AGENTS.md` não. O valor de um artefato é o **maior** entre as features citadas em `**features.**` — maior importância e maior prioridade, aplicadas separadamente. `arch_write`, `arch_write_lote` e `arch_patch` já aplicam; `arch_meta herdar` recalcula todos.
-13. **Referências ao final.** Todo artefato termina com `## referências`, listando os identificadores que usa e o porquê. A prioridade é recalculada quando o levantamento muda: `arch_meta herdar`; prioridade desatualizada gera aviso.
-14. **Simples, coeso, coerente** — nesta ordem. Completude ornamental é defeito.
+12. **Peso derivado, não escrito.** O peso de um artefato é derivado das features citadas em `**features.**`: maior importância e maior prioridade, aplicadas separadamente; peso = prioridade × importância. Não existe bloco `Importância`/`Prioridade` nos artefatos nem no `TODO.md`. `arch_meta` mostra `derivado: true` e `editavel: false`; `arch_meta {acao:"normalizar", dry_run:true}` relata blocos manuais e, aplicado, remove-os. `arch_meta definir` recusa editar peso.
+13. **Referências ao final.** Todo artefato termina com `## referências`, listando os identificadores que usa e o porquê.
+14. **Sem derivado escrito à mão.** O README de índice de módulos é a única exceção versionada; não crie README de pasta, índice, sumário ou tabela manual.
+15. **Simples, coeso, coerente** — nesta ordem. Completude ornamental é defeito.
 
-## O modelo em uma página
+## Marcas de revisão
 
-| Conceito | Pasta | Responde |
-|---|---|---|
-| módulo | `README.md` + pasta | qual pedaço de negócio, do que depende |
-| processo | `processes/` | que trabalho corre, com que variáveis, passos e progresso |
-| statement | `statements/` | que mudança o mundo sofre e por qual porta |
-| evento | `events/` | o que aconteceu e quem reage |
-| query | `queries/` | que leitura a pessoa ou outro módulo precisa |
-| entidade | `entities/` | o que se guarda, com que campos, tipos, índices e referências |
-| tipo | `types/` | que medida, enum ou composição o domínio exige |
-| papel | `roles/` | quem pode iniciar, executar, consultar, ver, editar |
-| ui | `ui/` | o que a pessoa vê, faz e edita |
-| config | `config/` | que parâmetro muda o comportamento sem código |
-| widget | `widgets/` | que tipo de componente visual o dado exige |
+`!!`, `@@` e `##` são comentários **inline**: aparecem sempre depois de texto na mesma linha. O texto antes do marcador é o conteúdo comentado; o texto depois é o comentário. Nunca são reconhecidos no início da linha, mesmo com espaços antes, e `##` inline não confunde com título markdown.
+
+```md
+lista mostra os pedidos recentes !! trocar por mapa
+papel do operador @@ conferir permissão
+preço exibido ##revisar formatação
+```
+
+`arch_marca` lista as marcas; `arch_marca {acao:"concluir"}` remove apenas o marcador e o comentário, preservando o texto anterior. Se a linha ficar vazia, ela é removida. Uma rodada só termina com a lista vazia.
+
+## Estado operacional
+
+Todo estado da fase fica na raiz do repositório:
+
+```text
+tmp/02-architect/
+  revisao.json
+  baseline.json
+tmp/.req-backup/
+```
+
+Não existe `.req/` nem `02-architect/.req/`. `tmp/.gitignore` cobre `01-gather/`, `02-architect/` e `.req-backup/` sem esconder outros usos legítimos de `tmp/`. O cálculo do corpus não inclui `tmp/`. Caminhos devolvidos são relativos à raiz, como `tmp/02-architect/revisao.json` e `02-architect/pedidos/entities/pedido.md`.
+
+## Revisão incremental
+
+1. `/revisar-tudo` grava hash por arquivo em `tmp/02-architect/revisao.json` e **não toca em nenhum documento**.
+2. Edite normalmente. `/diff-revisao` mostra só o que mudou desde a última revisão; `/revisar-diff` devolve as unidades desses arquivos.
+3. `/revisar` percorre o corpus em lotes com cursor estável `arquivo:linha`, que sobrevive a edição anterior. Diagnóstico que exceder o limite devolve total, exibidos, cursor e aviso explícito, nunca um corte silencioso.
+4. `/concluir-revisao` atualiza o journal e lista alterados por diff real.
+
+`/registrar` anexa achado normalizado no `TODO.md` sem duplicar impacto. `/limpar-todo` remove duplicata exata e referência `arquivo:linha` que deixou de existir. `TODO.md` é texto livre e opcional.
+
+## Validação
+
+`/validar` tem três camadas: erro de vínculo quebrado (agregado por causa raiz), aviso de cobertura (features de `01-gather/` sem cobertura, agrupadas por família/módulo em porcentagem) e portão. `/portao` compara com `tmp/02-architect/baseline.json` e falha só se a cobertura piorar. `arch_status`, `arch_review` e `arch_validate` devolvem `commit` e `corpusHash`.
+
+A linguagem de solução é verificada com filtros para não gerar falso positivo: linha que enuncia a regra, NFR negativa e pergunta aberta são ignoradas; `@@` funciona como allowlist inline. O `README.md` de `02-architect/` é o índice de módulos; eventual README de pasta é acusado sem confundir com ele.
 
 ## Fluxo
 
 ### Fase 0 — Ler o levantamento
 
-Não pergunte o que já está escrito. Use `arch_requirements` para ler um bloco e `req_status`, `req_find`, `req_get` e `req_references` para navegar.
-
-Antes de escrever, responda: quais features pesam? que famílias existem? que entidades e papéis o domínio já nomeia? que pergunta aberta ainda muda a arquitetura?
+Não pergunte o que já está escrito. Use `arch_requirements` para ler um bloco e `req_*` (do 01-gather) para navegar. Antes de escrever: quais features pesam, que famílias existem, que entidades e papéis o domínio nomeia, que pergunta aberta muda a arquitetura?
 
 ### Fase 1 — Semear e cumprir marcas
 
-Se `02-architect/` não existir, rode `arch_scaffold`. Em seguida rode `arch_marca`: todo `!!`, `@@` ou `##` sem espaço é uma marca deixada por alguém. Execute a marca e conclua com `arch_marca` ação `concluir`.
+Se `02-architect/` não existir, rode `/semear`. Em seguida rode `/marcas`: execute cada marca e conclua com `/concluir-marca`. Gere o `AGENTS.md` com `/gravar-agents`.
 
 ### Fase 2 — Definir módulos
 
-Agrupe as features em módulos coesos: um módulo muda por um motivo. Use `arch_modules` com `acao: definir`, informando `o_que_e`, `depende_de` e `depende_de_fora`.
+Agrupe as features em módulos coesos: um módulo muda por um motivo. Use `/modulos` com `acao: definir`.
 
 ### Fase 3 — Tipos e entidades
 
-Comece pelos tipos que dão semântica ao dado: enumerações, medidas e composições. Depois modele as entidades, com id tipado, atributos qualificados, referências tipadas, índices e validação em cada campo.
+Comece pelos tipos que dão semântica ao dado; depois modele as entidades, com id tipado, atributos qualificados, referências tipadas, índices e validação em cada campo.
 
 ### Fase 4 — Comandos, eventos e consultas
 
-Para cada entidade: quem escreve? por qual comando? que fato isso produz? quem reage? quem lê e por qual consulta?
-
-- escrever sem `statement` é erro de desenho
-- `query` que precisa escrever revela um `statement` que falta
-- evento sem quem reage é evento órfão
-- comando que só lê não é comando
+Para cada entidade: quem escreve, por qual comando, que fato isso produz, quem reage, quem lê e por qual consulta.
 
 ### Fase 5 — Processos
 
-O trabalho que atravessa vários passos e pode demorar vira processo. Cada processo tem gatilho, instâncias, duração, progresso, variáveis (com tipo e validação) e passos. Passo usa `statement`, `query` ou espera `evento`; passo muda variáveis; variável pode disparar evento. Detalhes em `references/processos.md`.
+O trabalho que atravessa vários passos e pode demorar vira processo, com gatilho, instâncias, duração, progresso, variáveis e passos. Detalhes em `references/processos.md`.
 
 ### Fase 6 — Papéis, ui, widgets e config
 
@@ -103,38 +186,17 @@ Papel diz quem pode o quê; a ui usa papel para decidir o que mostrar e habilita
 
 ### Fase 7 — Validar e fechar
 
-Rode `arch_validate`. Corrija o que for claro com `arch_patch` ou `arch_write`. Se o levantamento mudou, rode `arch_meta herdar` para atualizar as prioridades. O que depender de decisão vira `arch_todo`, com impacto. Rode `arch_status`: feature do levantamento que nenhum artefato cita é arquitetura faltando.
-
-
-## Revisão em lote
-
-Quando a pessoa disser **"revisar tudo"** (ou equivalente):
-
-1. rode `arch_revisao` com `acao: iniciar`. Ele acrescenta uma linha em branco no fim de **cada** arquivo de `02-architect/` e devolve a lista; o repositório inteiro aparece no `git status`.
-2. revise **um arquivo por vez**, na ordem de `git status --short`: leia, aponte perguntas e recomendações, confira as ligações com os outros artefatos (`arch_references`, `arch_graph`) e diga se a mudança melhora ou piora os conceitos existentes.
-3. edite só o que for claro; o que depender de decisão vira `arch_todo`. Mexa apenas em `02-architect/`.
-4. quando a pessoa disser **"concluir revisão"**, rode `arch_revisao` com `acao: concluir`. Ele restaura os arquivos cuja única mudança era a linha em branco e devolve `alterados` e `semAlteracao`.
-
-`acao: estado` mostra o andamento antes de concluir. O `git status` é a lista de trabalho; o `concluir` é o recibo.
-
-Revisão de identificadores e prioridades é feita no preset **01-gather** (`req_identificadores`): aqui as prioridades são herdadas com `arch_meta herdar`.
+Rode `/validar` e corrija com `/patch` ou `/escrever`. O que depender de decisão vira `/registrar`. Rode `/status` e `/meta` (peso derivado). Termine sem marcas pendentes e com `01-gather/` intocado.
 
 ## Ferramentas
 
-| Leitura | Escrita |
-|---|---|
-| `arch_status`, `arch_find`, `arch_get`, `arch_list` | `arch_scaffold`, `arch_modules` |
-| `arch_validate`, `arch_graph`, `arch_references` | `arch_write`, `arch_write_lote` |
-| `arch_requirements`, `arch_review`, `arch_marca`, `arch_refs` | `arch_patch`, `arch_todo`, `arch_revisao`, `arch_meta` |
+| Leitura | Revisão | Escrita |
+|---|---|---|
+| `arch_status`, `arch_find`, `arch_get`, `arch_list` | `arch_review`, `arch_revisao`, `arch_marca` | `arch_scaffold`, `arch_modules`, `arch_write`, `arch_write_lote` |
+| `arch_validate`, `arch_graph`, `arch_references` | `arch_diff` | `arch_patch`, `arch_refs`, `arch_meta`, `arch_todo`, `arch_ajuda` |
+| `arch_requirements` | | |
 
-- toda escrita aceita `dry_run`, devolve diff de linhas e anexa a validação
-- `arch_write_lote` grava vários arquivos e valida uma vez; use para criar um conjunto coeso
-- `arch_patch` corrige campo, acrescenta em seção ou troca trecho exato, sem reescrever o arquivo
-- `arch_marca` lista e conclui as marcas `!!`, `@@` e `##` deixadas nos arquivos
-- `arch_revisao` conduz a revisão em lote: `iniciar` marca todos os arquivos com uma linha em branco, `estado` mostra o andamento e `concluir` descarta as marcas sem alteração real
-- `arch_meta` lê, define, normaliza e herda a prioridade dos artefatos a partir das features citadas
-- `arch_refs` lista o que um artefato cita e gera a seção `## referências` nos que ainda não têm
-- `arch_review` faz diagnóstico, leitura em lotes e registra achados no `TODO.md`
+Toda escrita aceita `dry_run`, devolve diff de linhas, anexa validação, é atômica e informa quando nada mudou. Corrija um arquivo por vez com `/patch`; use `/escrever-lote` só para um conjunto coeso. Git (`add`, `commit`, `push`) só sob pedido explícito da pessoa.
 
 ## Rotas de leitura
 
@@ -152,7 +214,7 @@ Revisão de identificadores e prioridades é feita no preset **01-gather** (`req
 
 `templates/README.md`, `AGENTS.md`, `TODO.md`, `processo.md`, `statement.md`, `evento.md`, `query.md`, `entidade.md`, `tipo.md`, `role.md`, `ui.md`, `config.md`, `widget.md`.
 
-Ao usar um template, substitua `<...>` e apague o que não se aplica. Template é ponto de partida, não requisito.
+Ao usar um template, substitua `<...>` e apague o que não se aplica. Template é ponto de partida, não requisito; nenhum template contém bloco de peso.
 
 ## O que não fazer
 
@@ -162,7 +224,10 @@ Ao usar um template, substitua `<...>` e apague o que não se aplica. Template �
 - criar evento que ninguém consome ou que só repete o nome do comando
 - usar número, texto ou data solto: defina o tipo
 - nomear campo sem a entidade (`nome`, `preco`) ou id como texto
+- escrever bloco `Importância`/`Prioridade` à mão ou editar peso
 - desenhar tela, layout, pixel ou fluxo de navegação detalhado
 - escolher fornecedor, biblioteca ou banco
 - deixar referência quebrada, feature do levantamento sem arquitetura ou marca de revisão sem cumprir
 - inventar regra que o levantamento não sustenta: registre a pergunta
+- criar README de pasta além do índice versionado `02-architect/README.md`
+- alterar `01-gather/`

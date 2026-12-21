@@ -2,10 +2,6 @@
 
 > <o objeto do mundo que a entidade guarda>
 
-```
-Importância: 1
-Prioridade : 1
-```
 
 **tabela.** `<schema>.<tabela>`
 **features.** `<feature>`
