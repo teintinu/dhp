@@ -33,8 +33,15 @@ Se duas features diferem só no provedor, a capacidade é uma feature e a integr
 ## 5. Critérios, regras e termos
 
 - Critério que ordena/corta/classifica vai em `criteria/`; a feature o cita com `usa critério`.
-- Restrição que vale acima de tudo (lei, consentimento, "sem SDK de advertising", acessibilidade, custo só com IA ≥ 80%) vai em `rules/`.
-- Vocabulário vai em `product/glossary.md`; a hierarquia `condutor` → `ear` → `chofer`/`entregador` é registrada com `especializa`.
+- Restrição ou **requisito não funcional (NFR)** que vale acima de tudo vai em `rules/` (sempre em linguagem de problema, sem citar ferramentas/frameworks). Checklist obrigatório para perguntar ao usuário antes de fechar a fase 01:
+  - **Desempenho e latência**: tempos máximos percebidos pelo usuário;
+  - **Escala e volume**: usuários simultâneos, volume esperado de registros/eventos;
+  - **Disponibilidade e offline**: tolerância a falhas, funcionamento sem internet e sincronização;
+  - **Segurança, privacidade e conformidade**: LGPD/GDPR, consentimento, retenção, criptografia, "sem SDK de advertising";
+  - **Plataformas-alvo e alcance**: web, iOS nativo, Android nativo, desktop, idiomas/fuso/moedas;
+  - **Acessibilidade e usabilidade**: padrões de leitura/contraste/teclado;
+  - **Custo e operação**: teto de custo operacional e necessidade de auditoria/observabilidade.
+- Vocabulário vai em `01-product/02-glossary/`; especializações são registradas com `especializa` e termos a normalizar em `sinônimos`.
 
 ## 6. Integrações
 

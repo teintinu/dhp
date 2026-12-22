@@ -1,0 +1,29 @@
+{
+  "name": "@teintinu/fred",
+  "version": "0.1.0",
+  "description": "Fred: orquestrador unificado das 4 fases (01-gather → 02-architect → 03-prototype → 04-code), CLI JSON, servidor MCP unificado e gerador dos plugins DSH e Antigravity.",
+  "type": "module",
+  "license": "MIT",
+  "author": "teintinu",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/teintinu/dhp.git",
+    "directory": "skills-and-tools/fred"
+  },
+  "bin": {
+    "fred": "./bin/fred.js",
+    "fred-mcp": "./bin/mcp.js"
+  },
+  "exports": {
+    ".": "./lib/toolset.js",
+    "./pipeline": "./lib/pipeline.js",
+    "./mcp": "./bin/mcp.js",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:dist": "node scripts/build.mjs --dist",
+    "check": "node scripts/build.mjs --check",
+    "test": "node --test test/*.test.js"
+  }
+}

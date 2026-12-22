@@ -103,10 +103,10 @@ test('marcas inline preservam o texto anterior ao concluir', async () => {
   }
 })
 
-test('arch_meta mostra peso derivado e recusa edição manual', async () => {
+test('arch_meta mostra prioridade derivada e recusa edição manual', async () => {
   const repo = await fixture({
     ...baseFiles(),
-    '01-gather/features/x/x.md': FEATURE_X,
+    '01-gather/02-features/01-x/01-feature-x.md': '# `feature-x`\n\n> feature x\n',
     '02-architect/pedidos/statements/abrir-pedido-x.md': [
       '# `abrir-pedido-x`', '', '> cobre a feature x', '',
       '**papéis.** `cliente`', '**recebe.** `x`', '**devolve.** nada', '**escreve em.** `pedido`',
@@ -120,7 +120,8 @@ test('arch_meta mostra peso derivado e recusa edição manual', async () => {
     const row = meta.itens.find((item) => item.arquivo === '02-architect/pedidos/statements/abrir-pedido-x.md')
     assert.equal(row.derivado, true)
     assert.equal(row.editavel, false)
-    assert.equal(row.peso, 6)
+    assert.equal(row.prioridade, 1)
+    assert.equal(row.ordem, '02.01.01')
     await assert.rejects(() => repo.call('arch_meta', { acao: 'definir', arquivo: '02-architect/README.md', prioridade: 1 }), /não editáveis/)
   } finally {
     await repo.cleanup()

@@ -97,7 +97,7 @@ const KINDS = {
     pl: 'tipos',
     fields: ['módulo', 'base', 'unidade padrão', 'unidades', 'conversão', 'features'],
     required: ['base'],
-    sections: ['opções', 'regras'],
+    sections: ['opções', 'regras', 'formatação', 'parse'],
     requiredSections: [],
     tables: { 'opções': ['id', 'descrição', 'ícone sugerido'] },
     minimum: {},
@@ -309,18 +309,22 @@ function outgoingIds(data, art) {
   return [...ids].sort()
 }
 
-/** Peso derivado das features citadas em **features.**; nunca escrito no artefato. */
+/** Ordem/prioridade derivada das features citadas em **features.** (sempre do prefixo ordinal de 01-gather/); nunca escrita no artefato. */
 function derivedMeta(data, art) {
   const ids = tokensOf(fieldOf(art, 'features'))
   const known = ids
     .map((id) => data.gather.features.find((feature) => feature.id === id))
     .filter(Boolean)
-  const prioridade = known.length ? Math.max(...known.map((feature) => feature.prioridade ?? 0)) : 1
-  const importancia = known.length ? Math.max(...known.map((feature) => feature.importancia ?? 0)) : 1
+  known.sort((a, b) => (a.posicao ?? 999999) - (b.posicao ?? 999999))
+  const top = known[0] || null
+  const posicao = top ? top.posicao : null
+  const ordem = top ? top.ordem : null
+  const peso = top ? top.peso : 0
   return {
-    prioridade,
-    importancia,
-    peso: prioridade * importancia,
+    ordem,
+    posicao,
+    prioridade: posicao,
+    peso,
     derivado: true,
     editavel: false,
     origem: known.map((feature) => feature.id),
@@ -467,12 +471,12 @@ function renderIndex(modules, externos) {
   return out.join('\n')
 }
 
-/** `sessao-de-recarga` → `SessaoDeRecarga`. */
+/** `item-de-pedido` → `ItemDePedido`. */
 function pascal(id) {
   return String(id).split('-').filter(Boolean).map((word) => word[0].toUpperCase() + word.slice(1)).join('')
 }
 
-/** Tipo implícito de identificador de uma entidade: `posto` → `PostoId`. */
+/** Tipo implícito de identificador de uma entidade: `pedido` → `PedidoId`. */
 function entityType(id) {
   return `${pascal(id)}Id`
 }
@@ -557,101 +561,71 @@ function gatherBlocks(file, text) {
   return blocks
 }
 
-/** Descrição e prioridade declaradas nas linhas `>` logo abaixo do identificador. */
-function gatherCardMeta(body) {
-  const lines = linesOf(body)
-  let description = null
-  let prioridade = null
-  let importancia = null
-  let i = 1
-  while (i < lines.length && (!lines[i].trim() || /^\s*>/.test(lines[i]))) {
-    if (!lines[i].trim()) { i++; continue }
-    const text = lines[i].trim().replace(/^>\s?/, '')
-    const imp = /import[aâ]ncia\s*:\s*([\d.,]+)/i.exec(text)
-    const pri = /prioridade\s*:\s*([\d.,]+)/i.exec(text)
-    if (imp) importancia = Number(imp[1].replace(',', '.'))
-    if (pri) prioridade = Number(pri[1].replace(',', '.'))
-    if (!imp && !pri && description === null) description = clean(text)
-    i++
+/** Extrai chave ordinal numérica dos prefixos do caminho relativo em 01-gather/ (ex.: 02-features/01-core/03-x.md -> [2, 1, 3]). */
+function ordinalParts(rel) {
+  return String(rel || '').split('/').map((seg) => {
+    const m = /^(\d+)-/.exec(seg)
+    return m ? Number(m[1]) : Number.MAX_SAFE_INTEGER
+  })
+}
+
+function compareOrdinalPath(a, b) {
+  const pa = ordinalParts(a)
+  const pb = ordinalParts(b)
+  const len = Math.max(pa.length, pb.length)
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] ?? Number.MAX_SAFE_INTEGER
+    const vb = pb[i] ?? Number.MAX_SAFE_INTEGER
+    if (va !== vb) return va - vb
   }
-  return { description, prioridade, importancia }
+  return String(a).localeCompare(String(b))
+}
+
+function ordinalLabel(rel) {
+  const nums = String(rel || '').split('/').map((seg) => /^(\d+)-/.exec(seg)?.[1]).filter(Boolean)
+  return nums.length ? nums.join('.') : null
 }
 
 async function scanGather(gather) {
   const ids = new Set()
   const features = []
+  const criteria = []
+  const rules = []
+  const scenarios = []
   const files = []
   await walk(gather, files)
+  files.sort((a, b) => compareOrdinalPath(relative(gather, a), relative(gather, b)))
   for (const file of files) {
     const rel = relative(gather, file).split(path.sep).join('/')
     if (path.basename(file) === 'AGENTS.md' || path.basename(file) === 'TODO.md') continue
     const norm = normGatherRel(rel)
     if (!/^(product|features|domain|criteria|rules)\//.test(norm)) continue
     const text = await readFile(file, 'utf8')
-    const meta = gatherMeta(text)
     for (const block of gatherBlocks(file, text)) {
       if (ids.has(block.id)) continue
       ids.add(block.id)
+      const entry = { id: block.id, arquivo: rel, linha: block.line, ordem: ordinalLabel(rel) }
       if (norm.startsWith('features/') && !norm.startsWith('features/integrations/') && !norm.startsWith('features/integracoes/')) {
-        const card = gatherCardMeta(block.body)
-        const prioridade = card.prioridade ?? meta.prioridade
-        const importancia = card.importancia ?? meta.importancia
-        features.push({
-          id: block.id,
-          arquivo: rel,
-          linha: block.line,
-          prioridade,
-          importancia,
-          peso: prioridade * importancia,
-        })
+        features.push(entry)
+      } else if (norm.startsWith('criteria/')) {
+        criteria.push(entry)
+      } else if (norm.startsWith('rules/')) {
+        rules.push(entry)
+      } else if (norm.startsWith('domain/scenarios/') || norm.startsWith('domain/cenarios/')) {
+        scenarios.push(entry)
       }
     }
   }
-  return { ids, features }
-}
-
-/** Prioridade e importância do topo de um arquivo de 01-gather/: bloco ``` Importância/Prioridade ``` ou formato antigo. */
-function gatherMeta(text) {
-  const lines = linesOf(text)
-  let fence = false
-  let block = null
-  let current = { prioridade: null, importancia: null }
-  for (const line of lines) {
-    if (/^\s*```\s*$/.test(line)) {
-      if (fence) {
-        if (current.prioridade !== null && current.importancia !== null) { block = current; break }
-        current = { prioridade: null, importancia: null }
-      }
-      fence = !fence
-      continue
-    }
-    if (!fence) continue
-    const imp = /import[aâ]ncia\s*:\s*([\d.,]+)/i.exec(line)
-    const pri = /prioridade\s*:\s*([\d.,]+)/i.exec(line)
-    if (imp) {
-      const value = Number(imp[1].replace(',', '.'))
-      if (Number.isFinite(value)) current.importancia = value
-    }
-    if (pri) {
-      const value = Number(pri[1].replace(',', '.'))
-      if (Number.isFinite(value)) current.prioridade = value
-    }
-  }
-  if (block) {
-    return { prioridade: block.prioridade, importancia: block.importancia, peso: block.prioridade * block.importancia }
-  }
-
-  let prioridade = 1
-  let importancia = 1
-  for (const line of lines) {
-    const legacy = /^\*\*(prioridade|importância|importancia)\.\*\*\s*(.+)$/i.exec(line.trim())
-    if (!legacy) continue
-    const value = Number(legacy[2].replace(',', '.'))
-    if (!Number.isFinite(value)) continue
-    if (accentless(legacy[1]) === 'prioridade') prioridade = value
-    else importancia = value
-  }
-  return { prioridade, importancia, peso: prioridade * importancia }
+  const total = features.length
+  features.forEach((f, idx) => {
+    f.posicao = idx + 1
+    f.prioridade = idx + 1
+    f.peso = Math.max(1, total - idx)
+  })
+  criteria.forEach((c, idx) => { c.posicao = idx + 1 })
+  rules.forEach((r, idx) => { r.posicao = idx + 1 })
+  scenarios.forEach((s, idx) => { s.posicao = idx + 1 })
+  return { ids, features, criteria, rules, scenarios }
 }
 
 /** Reconstrói os índices em memória a partir dos artefatos. */
@@ -690,7 +664,8 @@ async function load(main) {
     baseTexts: new Map(),
     strayReadmes: [],
     marcas: [],
-    gather: { dir: gatherBase(main), ids: new Set(), features: [] },
+    escopo: null,
+    gather: { dir: gatherBase(main), ids: new Set(), features: [], criteria: [], rules: [], scenarios: [] },
   }
 
   const indexFile = path.join(arch, INDEX_FILE)
@@ -742,8 +717,15 @@ async function load(main) {
     }
   }
   for (const art of data.artifacts) collectMarcas(data.marcas, art.file, art.text)
-  for (const [file, text] of data.baseTexts) collectMarcas(data.marcas, file, text)
+  for (const [file, text] of data.baseTexts) {
+    if (path.basename(file) === 'AGENTS.md') continue
+    collectMarcas(data.marcas, file, text)
+  }
   if (existsSync(data.gather.dir)) Object.assign(data.gather, await scanGather(data.gather.dir))
+  const scopeFile = path.join(main, STATE_REL, 'escopo.json')
+  if (existsSync(scopeFile)) {
+    try { data.escopo = JSON.parse(await readFile(scopeFile, 'utf8')) } catch { data.escopo = null }
+  }
   return data
 }
 
@@ -922,12 +904,12 @@ function validate(data) {
     if (rules) rules({ art, data, error, warn, check, checkType, ruleOf, where })
   }
 
-  // Clones: mesmo tipo, mesmo resumo e mesmo peso derivado, com identificadores diferentes.
+  // Clones: mesmo tipo, mesmo resumo e mesma ordem/prioridade derivada, com identificadores diferentes.
   const cloneGroups = new Map()
   for (const art of data.artifacts) {
     if (!art.summaryOk) continue
     const meta = derivedMeta(data, art)
-    const key = `${art.tipo}\u0000${accentless(art.summary)}\u0000${meta.prioridade}\u0000${meta.importancia}`
+    const key = `${art.tipo}\u0000${accentless(art.summary)}\u0000${meta.prioridade ?? 0}`
     if (!cloneGroups.has(key)) cloneGroups.set(key, [])
     cloneGroups.get(key).push(art)
   }
@@ -937,13 +919,13 @@ function validate(data) {
         const a = group[i]
         const b = group[j]
         if (a.id === b.id) continue
-        error(`${locOf(a)}: possível clone de \`${b.id}\` (${a.tipo}) em ${locOf(b)}; mesmo resumo e mesmo peso derivado — confirme se é duplicata ou artefato distinto`)
+        error(`${locOf(a)}: possível clone de \`${b.id}\` (${a.tipo}) em ${locOf(b)}; mesmo resumo e mesma prioridade derivada — confirme se é duplicata ou artefato distinto`)
       }
     }
   }
 
   // Linguagem de solução, com filtros para regra, NFR negativa, pergunta aberta e allowlist @@.
-  const SOLUTION_RE = /\b(react|vue|angular|svelte|next\.js|node\.js|typescript|javascript|python|java|golang|rust|postgres(?:ql)?|mysql|mongodb|redis|sqlite|sql|docker|kubernetes|kafka|rabbitmq|graphql|rest|http|endpoint|framework|biblioteca|banco de dados|microservi[cç]o|deploy|ci\/cd)\b/i
+  const SOLUTION_RE = /\b(react|vue|angular|svelte|next\.js|node\.js|typescript|javascript|python|java|golang|rust|postgres(?:ql)?|mysql|mongodb|redis|sqlite|sql|ddl|dml|arktype|migrations?|docker|kubernetes|kafka|rabbitmq|graphql|rest|http|endpoint|framework|biblioteca|banco de dados|microservi[cç]o|deploy|ci\/cd)\b/i
   const scanSolution = (file, text) => {
     let fence = false
     const lines = linesOf(text)
@@ -963,7 +945,7 @@ function validate(data) {
   for (const art of data.artifacts) scanSolution(art.file, art.text)
   if (data.todo) scanSolution(path.join(data.arch, 'TODO.md'), data.todo)
 
-  // Cobertura agrupada por família/módulo, em porcentagem.
+  // Cobertura agrupada por família/módulo, em porcentagem (respeitando escopo seletivo quando ativo).
   const cov = coverage(data)
   const byFamily = coverageByFamily(data)
   for (const [family, entry] of Object.entries(byFamily)) {
@@ -972,6 +954,16 @@ function validate(data) {
     const missingIds = entry.faltam.slice(0, 12).map((id) => `\`${id}\``).join(', ')
     const rest = entry.faltam.length > 12 ? ` e mais ${entry.faltam.length - 12}` : ''
     warn(`cobertura: família \`${family}\` ${entry.cobertas}/${entry.total} features cobertas (${percentual}%); faltam: ${missingIds}${rest}`)
+  }
+  if (cov.criterios.descobertas.length) {
+    const ids = cov.criterios.descobertas.slice(0, 12).map((item) => `\`${item.id}\``).join(', ')
+    const rest = cov.criterios.descobertas.length > 12 ? ` e mais ${cov.criterios.descobertas.length - 12}` : ''
+    warn(`cobertura: critérios ${cov.criterios.cobertas}/${cov.criterios.total} cobertos (${cov.criterios.percentual}%); faltam: ${ids}${rest}`)
+  }
+  if (cov.regras.descobertas.length) {
+    const ids = cov.regras.descobertas.slice(0, 12).map((item) => `\`${item.id}\``).join(', ')
+    const rest = cov.regras.descobertas.length > 12 ? ` e mais ${cov.regras.descobertas.length - 12}` : ''
+    warn(`cobertura: regras ${cov.regras.cobertas}/${cov.regras.total} cobertas (${cov.regras.percentual}%); faltam: ${ids}${rest}`)
   }
 
   for (const item of missing.values()) {
@@ -1212,19 +1204,56 @@ function moduleGraph(data) {
   return { order, cycles, dependents }
 }
 
-function coverage(data) {
+function scopeActive(escopo) {
+  if (!escopo) return false
+  return Boolean((escopo.features && escopo.features.length) || (escopo.familias && escopo.familias.length) || (escopo.cenarios && escopo.cenarios.length))
+}
+
+function inScopeFeature(feature, escopo) {
+  if (!scopeActive(escopo)) return true
+  const featSet = new Set(escopo.features ?? [])
+  const famSet = new Set(escopo.familias ?? [])
+  if (featSet.has(feature.id)) return true
+  if (famSet.has(featureFamily(feature))) return true
+  return false
+}
+
+function citedSet(data, list) {
   const used = new Set()
   for (const art of data.artifacts) {
-    for (const feature of data.gather.features) {
-      if (art.text.includes(`\`${feature.id}\``)) used.add(feature.id)
+    for (const item of list) {
+      if (art.text.includes(`\`${item.id}\``)) used.add(item.id)
     }
   }
-  const total = data.gather.features.length
+  return used
+}
+
+function coverageForList(data, list) {
+  const used = citedSet(data, list)
+  const total = list.length
   return {
     total,
     cobertas: used.size,
     percentual: total ? Math.round((used.size / total) * 100) : 100,
-    descobertas: data.gather.features.filter((feature) => !used.has(feature.id)),
+    descobertas: list.filter((item) => !used.has(item.id)),
+  }
+}
+
+function coverage(data) {
+  const active = scopeActive(data.escopo)
+  const scopedFeatures = active ? data.gather.features.filter((f) => inScopeFeature(f, data.escopo)) : data.gather.features
+  const backlogFeatures = active ? data.gather.features.filter((f) => !inScopeFeature(f, data.escopo)) : []
+  const featCov = coverageForList(data, scopedFeatures)
+  const critCov = coverageForList(data, data.gather.criteria ?? [])
+  const ruleCov = coverageForList(data, data.gather.rules ?? [])
+  const scenCov = coverageForList(data, data.gather.scenarios ?? [])
+  return {
+    ...featCov,
+    escopoAtivo: active,
+    backlogGather: backlogFeatures,
+    criterios: critCov,
+    regras: ruleCov,
+    cenarios: scenCov,
   }
 }
 
@@ -1237,14 +1266,11 @@ function featureFamily(feature) {
 }
 
 function coverageByFamily(data) {
-  const used = new Set()
-  for (const art of data.artifacts) {
-    for (const feature of data.gather.features) {
-      if (art.text.includes(`\`${feature.id}\``)) used.add(feature.id)
-    }
-  }
+  const active = scopeActive(data.escopo)
+  const list = active ? data.gather.features.filter((f) => inScopeFeature(f, data.escopo)) : data.gather.features
+  const used = citedSet(data, list)
   const by = {}
-  for (const feature of data.gather.features) {
+  for (const feature of list) {
     const family = featureFamily(feature)
     if (!by[family]) by[family] = { total: 0, cobertas: 0, percentual: 100, faltam: [] }
     by[family].total++
@@ -1473,6 +1499,7 @@ const COMMANDS = [
   { comando: '/grafo', ferramenta: 'arch_graph', quando: 'dependências entre módulos' },
   { comando: '/referencias', ferramenta: 'arch_references', quando: 'lista quem cita um identificador' },
   { comando: '/requisitos', ferramenta: 'arch_requirements', quando: 'lê 01-gather/ e a cobertura' },
+  { comando: '/pendentes', ferramenta: 'arch_pendentes', quando: 'mostra o que já está e o que ainda não está feito em 02, e gerencia escopo seletivo' },
   { comando: '/marcas', ferramenta: 'arch_marca', quando: 'lista marcas inline !! @@ ##' },
   { comando: '/concluir-marca', ferramenta: 'arch_marca {acao:"concluir"}', quando: 'remove a marca cumprida preservando o texto' },
   { comando: '/todo', ferramenta: 'arch_todo', quando: 'lista o TODO livre e opcional' },
@@ -1491,7 +1518,7 @@ const COMMANDS = [
   { comando: '/escrever-lote', ferramenta: 'arch_write_lote', quando: 'grava vários artefatos e valida uma vez' },
   { comando: '/patch', ferramenta: 'arch_patch', quando: 'edita campo, seção ou trecho exato' },
   { comando: '/refs', ferramenta: 'arch_refs', quando: 'lista referências e gera ## referências' },
-  { comando: '/meta', ferramenta: 'arch_meta', quando: 'mostra o peso derivado e normaliza blocos manuais' },
+  { comando: '/meta', ferramenta: 'arch_meta', quando: 'mostra prioridade derivada de 01-gather/ e normaliza blocos manuais' },
   { comando: '/ajuda', ferramenta: 'arch_ajuda', quando: 'imprime gramática e catálogo de comandos' },
   { comando: '/gravar-agents', ferramenta: 'arch_ajuda {gravar:true}', quando: 'gera 02-architect/AGENTS.md curto' },
 ]
@@ -1504,13 +1531,13 @@ const HELP_RULES = [
   '- Leia 01-gather/ só para consultar; nunca edite 01-gather/ nesta fase.',
   '- Cada módulo nasce no índice 02-architect/README.md; um artefato por arquivo em <módulo>/<tipo>/<id>.md.',
   '- Todo artefato tem título com o id entre crases, resumo `>` e termina com `## referências`.',
-  '- O peso é derivado das features citadas em `**features.**`; não escreva bloco Importância/Prioridade.',
+  '- A prioridade é derivada da ordem por prefixo de 01-gather/; não escreva bloco Importância/Prioridade.',
   '- Só statement escreve entidade; query só lê; evento é fato; todo campo tem tipo e validação.',
   '- `!!`, `@@` e `##` são marcas inline depois de texto na mesma linha; cumpra e remova com /concluir-marca.',
   '- Relações são citações em crase; nada é citado sem existir. O validador agrega referência quebrada por causa.',
   '- `TODO.md` é texto livre e opcional; o que não fecha vira /registrar e depois /limpar-todo.',
   '- Estado operacional em `tmp/02-architect/`; revisão incremental por hash sem tocar documentos.',
-  '- Comandos de leitura: /status /buscar /abrir /listar /validar /portao /grafo /referencias /requisitos /marcas /concluir-marca /todo /diff.',
+  '- Comandos de leitura: /status /buscar /abrir /listar /validar /portao /grafo /referencias /requisitos /pendentes /marcas /concluir-marca /todo /diff.',
   '- Comandos de revisão: /revisar /revisar-arquivo /registrar /revisar-tudo /diff-revisao /concluir-revisao.',
   '- Comandos de escrita: /semear /modulos /escrever /escrever-lote /patch /refs /meta /limpar-todo /gravar-agents.',
   '- Use /ajuda para gramática e catálogo; corrija com /patch ou /escrever, um arquivo por vez.',
@@ -1523,7 +1550,7 @@ const TYPE_GRAMMAR = {
   events: 'Evento: **disparado por.**, **quem reage.**; seções ## dados e ## quando acontece.',
   queries: 'Consulta: **lê de.**, **devolve.**; seção opcional ## filtros; nunca escreve.',
   entities: 'Entidade: **tabela.**; seção ## campos com id tipado, atributos qualificados e ref-para-*; ## índices opcional.',
-  types: 'Tipo: **base.**; ## opções para enum com id, descrição e ícone sugerido; unidades e conversão.',
+  types: 'Tipo: **base.**; ## opções para enum com id, descrição e ícone sugerido; unidades, conversão e seções opcionais ## regras, ## formatação e ## parse.',
   roles: 'Papel: **herda de.**; ## pode com ação | alvo | onde.',
   ui: 'Superfície: **papéis.**, **widgets.**; seções ## ações, ## mostra e ## edita.',
   config: 'Configuração: **tipo.**, **padrão.**, **efeito.**; ## vale para opcional.',
@@ -1605,8 +1632,18 @@ export function apply(ctx, config = {}) {
         truncamento: { erros: { total: result.errors.length, exibidos: Math.min(8, result.errors.length), cursor: 8 }, avisos: { total: result.warnings.length, exibidos: Math.min(8, result.warnings.length), cursor: 8 } },
         avisoTruncamento: 'listas curtas; use arch_validate ou arch_review para ver os demais itens',
       } : {}),
-      requisitos: { features: cov.total, cobertas: cov.cobertas, descobertas: cov.descobertas.length, percentual: cov.percentual, porFamilia: covSummary(byFamily).porFamilia },
-      derivacao: { regra: 'maior Importância e maior Prioridade entre as features citadas em **features.**; peso = prioridade × importância', editavel: false, prioridades },
+      requisitos: {
+        features: cov.total,
+        cobertas: cov.cobertas,
+        descobertas: cov.descobertas.length,
+        percentual: cov.percentual,
+        escopoAtivo: cov.escopoAtivo,
+        backlogGather: cov.backlogGather.length,
+        criterios: { total: cov.criterios.total, cobertas: cov.criterios.cobertas, descobertas: cov.criterios.descobertas.length, percentual: cov.criterios.percentual },
+        regras: { total: cov.regras.total, cobertas: cov.regras.cobertas, descobertas: cov.regras.descobertas.length, percentual: cov.regras.percentual },
+        porFamilia: covSummary(byFamily).porFamilia,
+      },
+      derivacao: { regra: 'ordem/prioridade derivada dos prefixos ordinais de 01-gather/ das features citadas em **features.**; não editável', editavel: false, prioridades },
       revisar: todoItems(data.todo).filter((item) => !item.done && item.section === 'revisar').length,
       marcas: data.marcas.length,
     })
@@ -2185,6 +2222,95 @@ export function apply(ctx, config = {}) {
     throw new Error(`bloco não encontrado em ${GATHER_DIR}: ${args.id}`)
   })
 
+  tool('arch_pendentes', 'Mostra rapidamente o que de 01-gather/ (features, cenários, critérios e regras) já está feito e o que ainda não está feito em 02-architect/, e gerencia o escopo seletivo da onda atual.', {
+    acao: { type: 'string', description: 'listar (padrão), definir-escopo ou limpar-escopo.' },
+    tipo: { type: 'string', description: 'Filtra listagem: todos (padrão), features, criterios, regras ou cenarios.' },
+    familia: { type: 'string', description: 'Filtra features por família.' },
+    features: { type: 'array', items: { type: 'string' }, description: 'Na ação definir-escopo: ids de features selecionadas para a onda atual.' },
+    cenarios: { type: 'array', items: { type: 'string' }, description: 'Na ação definir-escopo: ids de cenários selecionados.' },
+    familias: { type: 'array', items: { type: 'string' }, description: 'Na ação definir-escopo: nomes de famílias selecionadas.' },
+    dry_run: { type: 'boolean', description: 'Na alteração de escopo: relata sem gravar.' },
+    raiz: { type: 'string', description: 'Raiz do projeto.' },
+  }, async (args, exec) => {
+    const data = await load(rootOf(args, exec))
+    const action = accentless(args.acao || 'listar')
+    const scopeFile = path.join(data.main, STATE_REL, 'escopo.json')
+    const scopeRel = `${STATE_REL}/escopo.json`
+
+    if (action === 'definir-escopo') {
+      const next = {
+        atualizadoEm: new Date().toISOString(),
+        features: Array.isArray(args.features) ? [...new Set(args.features.map(clean).filter(Boolean))] : [],
+        cenarios: Array.isArray(args.cenarios) ? [...new Set(args.cenarios.map(clean).filter(Boolean))] : [],
+        familias: Array.isArray(args.familias) ? [...new Set(args.familias.map(clean).filter(Boolean))] : [],
+      }
+      if (!scopeActive(next)) throw new Error('informe ao menos uma feature, cenário ou família em definir-escopo')
+      const desconhecidos = next.features.filter((id) => !data.gather.ids.has(id))
+      if (desconhecidos.length) throw new Error(`identificadores não encontrados em ${GATHER_DIR}/: ${desconhecidos.join(', ')}`)
+      if (args.dry_run !== true) {
+        await ensureTmpIgnore(data.main)
+        await writeAtomic(scopeFile, `${JSON.stringify(next, null, 2)}\n`)
+      }
+      return ok({ acao: 'definir-escopo', arquivo: scopeRel, escopo: next, seco: args.dry_run === true, mudou: true })
+    }
+
+    if (action === 'limpar-escopo') {
+      const existed = existsSync(scopeFile)
+      if (existed && args.dry_run !== true) {
+        await writeAtomic(scopeFile, `${JSON.stringify({ atualizadoEm: new Date().toISOString(), features: [], cenarios: [], familias: [] }, null, 2)}\n`)
+      }
+      return ok({ acao: 'limpar-escopo', arquivo: scopeRel, escopoAtivo: false, seco: args.dry_run === true, mudou: existed })
+    }
+
+    if (action !== 'listar') throw new Error(`ação inválida: ${args.acao}`)
+    const cov = coverage(data)
+    const filtroTipo = accentless(args.tipo || 'todos')
+    const filtroFam = args.familia ? accentless(args.familia) : null
+
+    const mapGroup = (list, cited, extraFn) => {
+      const feitos = []
+      const pendentes = []
+      for (const item of list) {
+        const row = { id: item.id, ordem: item.ordem, posicao: item.posicao, arquivo: `${GATHER_DIR}/${item.arquivo}`, ...(extraFn ? extraFn(item) : {}) }
+        if (cited.has(item.id)) feitos.push(row)
+        else pendentes.push(row)
+      }
+      return { total: list.length, feitos: feitos.length, pendentes: pendentes.length, percentual: list.length ? Math.round((feitos.length / list.length) * 100) : 100, listaFeitos: feitos, listaPendentes: pendentes }
+    }
+
+    const active = scopeActive(data.escopo)
+    const scopedFeatures = (active ? data.gather.features.filter((f) => inScopeFeature(f, data.escopo)) : data.gather.features)
+      .filter((f) => !filtroFam || accentless(featureFamily(f)) === filtroFam)
+    const backlogFeatures = (active ? data.gather.features.filter((f) => !inScopeFeature(f, data.escopo)) : [])
+      .filter((f) => !filtroFam || accentless(featureFamily(f)) === filtroFam)
+
+    const out = {
+      ...corpusStamp(data.main, data),
+      escopoAtivo: active,
+      escopo: data.escopo,
+      resumo: {
+        features: { total: cov.total, feitos: cov.cobertas, pendentes: cov.descobertas.length, percentual: cov.percentual, backlogForaDoEscopo: cov.backlogGather.length },
+        criterios: { total: cov.criterios.total, feitos: cov.criterios.cobertas, pendentes: cov.criterios.descobertas.length, percentual: cov.criterios.percentual },
+        regras: { total: cov.regras.total, feitos: cov.regras.cobertas, pendentes: cov.regras.descobertas.length, percentual: cov.regras.percentual },
+        cenarios: { total: cov.cenarios.total, feitos: cov.cenarios.cobertas, pendentes: cov.cenarios.descobertas.length, percentual: cov.cenarios.percentual },
+      },
+    }
+    if (filtroTipo === 'todos' || filtroTipo === 'features') {
+      out.features = mapGroup(scopedFeatures, citedSet(data, scopedFeatures), (f) => ({ familia: featureFamily(f) }))
+      out.backlogGather = backlogFeatures.map((f) => ({ id: f.id, ordem: f.ordem, posicao: f.posicao, familia: featureFamily(f), arquivo: `${GATHER_DIR}/${f.arquivo}` }))
+    }
+    if (filtroTipo === 'todos' || filtroTipo === 'criterios') {
+      out.criterios = mapGroup(data.gather.criteria ?? [], citedSet(data, data.gather.criteria ?? []))
+    }
+    if (filtroTipo === 'todos' || filtroTipo === 'regras') {
+      out.regras = mapGroup(data.gather.rules ?? [], citedSet(data, data.gather.rules ?? []))
+    }
+    if (filtroTipo === 'todos' || filtroTipo === 'cenarios') {
+      out.cenarios = mapGroup(data.gather.scenarios ?? [], citedSet(data, data.gather.scenarios ?? []))
+    }
+    return ok(out)
+  })
+
   tool('arch_review', 'Revisão geral de 02-architect/: diagnóstico paginado com total/cursor/aviso, lote com cursor estável arquivo:linha, diff só dos alterados, leitura por faixa e registro normalizado no TODO.md.', {
     acao: { type: 'string', description: 'diagnostico (padrão), lote, arquivo, diff ou registrar.' },
     cursor: { type: 'string', description: 'Cursor estável "arquivo:linha" devolvido no lote; aceita número antigo.' },
@@ -2521,7 +2647,7 @@ export function apply(ctx, config = {}) {
         })
       }
       return ok({
-        regra: 'peso = maior prioridade × maior importância das features citadas em **features.**; derivado e não editável',
+        regra: 'ordem/prioridade derivada dos prefixos ordinais de 01-gather/ das features citadas em **features.**; derivada e não editável',
         editavel: false,
         total: rows.length,
         itens: rows,

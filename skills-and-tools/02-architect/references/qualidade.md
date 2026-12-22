@@ -71,7 +71,7 @@ Campo `preco` do tipo `decimal`, `distancia` do tipo `inteiro`, `duracao` em min
 
 ### Atributo sem a entidade
 
-`nome`, `preco`, `status` dentro de `posto`. O nome é `nome-do-posto`, `preco-da-gasolina-no-posto`, `status-do-posto`.
+`nome`, `preco`, `status` dentro de `item`. O nome é `nome-do-item`, `preco-do-item`, `status-do-item`.
 
 ### Campo sem validação
 

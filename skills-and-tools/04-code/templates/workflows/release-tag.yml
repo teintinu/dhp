@@ -1,0 +1,30 @@
+name: release-tag
+on:
+  push:
+    branches: [main]
+    paths:
+      - "04-code/VERSION"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  criar-git-tag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - name: Criar e publicar git tag anotada a partir de 04-code/VERSION
+        run: |
+          APP_VERSION=$(tr -d '\r\n' < 04-code/VERSION)
+          TAG="v${APP_VERSION}"
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG já existe; nada a fazer."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Release $TAG"
+          git push origin "$TAG"
+          echo "Tag $TAG criada e publicada com sucesso."

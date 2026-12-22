@@ -1,0 +1,15 @@
+{
+  "project": "__PROJECT__",
+  "size": "desktop",
+  "sizes": {
+    "mobile": { "width": 390, "height": 844 },
+    "tablet": { "width": 834, "height": 1024 },
+    "desktop": { "width": 1280, "height": 820 }
+  },
+  "prototype": "inicial",
+  "variant": "padrao",
+  "role": null,
+  "scenario": null,
+  "testCase": null,
+  "approved": {}
+}

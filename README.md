@@ -1,160 +1,125 @@
-# dhp
+# dhp — Fred e plugins
 
-Plugins para o [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).
+Pipeline unificado **Fred** em 4 fases (`01-gather` → `02-architect` → `03-prototype` → `04-code`) e plugins utilitários para [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) e **Google Antigravity**.
 
-Cada plugin é um bundle independente. O índice de market fica na raiz e é publicado pelo GitHub Pages:
+O índice do market DSH fica na raiz e é publicado pelo GitHub Pages:
 
-```
+```text
 https://teintinu.github.io/dhp/index.json
 ```
 
+## O ciclo Fred em 4 fases
 
-## Instalar
+```text
+01-gather  →  02-architect  →  03-prototype  →  04-code
+```
 
-1. No DSH, abra **Plugins → Discover**.
-2. **Add index source** e cole a URL acima.
-3. Escolha o plugin e clique em **Install**.
+| Fase | Pasta | Modo | O que entrega |
+|---|---|---|---|
+| **01-gather** | `01-gather/` | Interativo | Levantamento do **problema** em markdown (produto, glossário, features, critérios, regras e **requisitos não funcionais — NFRs** em `04-rules/`, personas, jornadas, cenários, casos). Zero código, zero stack. Prioridade definida pela ordem nos prefixos (`01-`, `02-`…). |
+| **02-architect** | `02-architect/` | Interativo | **Arquitetura conceitual de negócio** (módulos semânticos, processos BPM, statements, events, queries, entities, types, roles, ui, config, widgets). Sem tecnologia e sem migrations. Suporta recorte/escopo seletivo de features e ferramenta `/pendentes` (`arch_pendentes`). |
+| **03-prototype** | `03-prototype/` | Interativo | **App único Vite + TypeScript + Bun** com barra superior (protótipo, variante, persona/role, cenário fake, testcase, tamanho de tela), **SQLite em memória (`bun:sqlite`, `:memory:`)** em **TypeScript + `arktype` + SQL em template strings** (`types/*.ts` com `parse`/`format`/`convert`, `schema/*.ts`, `queries/*.ts` e `statements/*.ts` com `input`/`output` tipados, sem `.sql` e sem migrations), **Simulador e Inspetor de Processos BPM**, `/pendentes` (`proto_pendentes`) e testes **Gherkin + `bun:test`** validando regras de negócio e permissões (nunca software real). |
+| **04-code** | `04-code/` | Revisão contínua de infra → Sprints autônomas | **Revisão de infra (`revisao-infra`)**: inicial e automática sempre que novos NFRs/módulos aumentarem a complexidade, com propostas comparadas em `infrastructure.md` + `subprojetos.json` (submodules git, linguagens, **migrations exclusivas desta fase**) até `/aprovar-infra`. **Sprints autônomas**: **Time Scrum de agentes LLM em paralelo** (PO, SM/Gerente, Tech Lead, Devs por submodule, QA traduzindo Gherkin para a linguagem alvo, Segurança/Revisão), **versão única SemVer** (`04-code/VERSION` + `/versao` + **`git tag` `v<VERSION>` exclusiva da fase 04** via `workflows/release-tag.yml`), `/pendentes` (`code_pendentes`) e pipelines GitHub Actions (`alpha` a cada push, `beta`, `prod` e testes A/B). |
 
-Sem npm, sem clone: o índice aponta para commits deste repositório com o `path` de cada plugin.
+- **Início fixo**: o Fred sempre inicia em `01-gather`, mesmo se pastas de fases posteriores já existirem.
+- **Trava de fase em runtime**: fases anteriores são sempre somente leitura; escrita fora da fase ativa é bloqueada até o portão ficar verde e avançar via `/avancar` (`pipeline_avancar`) ou reabrir explicitamente com `/reabrir-fase` (`pipeline_reabrir`).
+- **Apenas estado consolidado & zero contadores/índices versionados**: os arquivos guardam somente a definição atual consolidada (sem histórico, changelog ou "antes/agora" — histórico pertence ao Git) e o estado operacional/derivado fica em `tmp/`, economizando tokens via ferramentas (`/status`, `/pendentes`, `/listar`, `/buscar`, `/rastreabilidade`) e evitando diffs ruidosos no Git.
+- **Regra de Git**: todas as ferramentas (`req_*`, `arch_*`, `proto_*`, `code_*`, `pipeline_*`) são livres de escrita no Git (nunca rodam `git add`, `git commit`, `git push` ou `git tag`). Nas fases `01`, `02` e `03`, o agente só altera o Git com autorização explícita.
 
-## Plugins
+## Plugins publicados no market DSH
 
 | Plugin | O que faz |
 |---|---|
-| [`@teintinu/dhp-01-gather`](plugins/01-gather) | fase **01-gather**: usa a skill portátil `skills-and-tools/01-gather` e registra as ferramentas `req_*` no DSH, com validação por tipo, auditoria do problema, revisão incremental, comandos `/...`, mapa derivado e contadores de pendências e TODOs |
-| [`@teintinu/dhp-02-architect`](plugins/02-architect) | fase **02-architect**: usa a skill portátil `skills-and-tools/02-architect` e mantém os módulos e artefatos conceituais da solução em `02-architect/` — processos, comandos, eventos, queries, entidades, tipos, papéis, ui, config e widgets em markdown, com índice no README, validação em três camadas, cobertura de features, peso derivado das features, marcas inline, revisão incremental por hash e comandos `/...` |
-| [`@teintinu/dhp-off-peak`](plugins/off-peak) | aviso da tarifa de pico da API DeepSeek e pausa automática do trabalho do modelo até o horário fora de pico |
-| [`@teintinu/dhp-prototipacao`](plugins/prototipacao) | preset **Prototipação**: gera roles, cenários, testes, serviços, telas e componentes a partir do levantamento, no submodule de prototipação |
-| [`@teintinu/dhp-anexar-comentario`](plugins/anexar-comentario) | cita um trecho do arquivo aberto com um comentário e o anexa à mensagem, com edição e remoção pelo próprio anexo |
+| [`@teintinu/dhp-fred`](plugins/fred) | **Fred (4 fases)**: plugin único instalável com as 4 skills, todos os motores (`req_*`, `arch_*`, `proto_*`, `code_*`, `pipeline_*`), trava de fase e preset único |
+| [`@teintinu/dhp-off-peak`](plugins/off-peak) | aviso da tarifa de pico da API DeepSeek e pausa automática até o horário fora de pico |
+| [`@teintinu/dhp-anexar-comentario`](plugins/anexar-comentario) | cita trecho de arquivo com comentário anexado à mensagem |
 
-## Skill portátil 01-gather
+*(Os pacotes antigos `01-gather` e `02-architect` foram consolidados em `@teintinu/dhp-fred` e removidos do índice público do market; o legado `plugins/prototipacao` foi absorvido por `03-prototype` e removido.)*
 
-A skill `01-gather` também é publicada fora do DSH, com as mesmas ferramentas `req_*`, em:
+### Instalar no DSH
 
-- [`skills-and-tools/01-gather`](skills-and-tools/01-gather)
-- `https://teintinu.github.io/dhp/skills-and-tools/01-gather/SKILL.md`
-- `https://teintinu.github.io/dhp/skills-and-tools/01-gather/manifest.json`
-- `https://teintinu.github.io/dhp/skills-and-tools/01-gather.zip`
+1. No DSH, abra **Plugins → Discover**.
+2. Clique em **Add index source** e cole `https://teintinu.github.io/dhp/index.json`.
+3. Instale **Fred (4 fases)**.
 
-O estado operacional fica em `tmp/01-gather/`; backups de exclusão/mescla ficam em `tmp/.req-backup/`. O plugin `@teintinu/dhp-01-gather` usa uma cópia gerada dessa fonte única. Não edite `plugins/01-gather/lib/engine.js` nem `plugins/01-gather/skills/`; rode o build.
+## Instalar no Google Antigravity
 
-### Usar em outra LLM
+O plugin nativo do Antigravity é gerado em [`antigravity/fred/`](antigravity/fred) com `plugin.json`, `mcp_config.json` (servidor MCP unificado), `rules/AGENTS.md`, `hooks.json` (`PreToolUse` `phase-guard.mjs`) e as 4 skills em *progressive disclosure*.
 
-1. Baixe o ZIP ou copie `SKILL.md`, `references/` e `templates/` para o diretório de skills do ambiente.
-2. Para tool calling, conecte o servidor MCP:
+No repositório do seu projeto, crie `.agents/plugins.json`:
+
+```json
+{
+  "entries": [
+    { "path": "/caminho/para/dhp/antigravity", "include_only": ["fred"] }
+  ]
+}
+```
+
+Ou baixe o pacote pronto publicado no Pages:
+- `https://teintinu.github.io/dhp/skills-and-tools/fred-antigravity.zip`
+
+## Skills portáteis (MCP, CLI e ZIP)
+
+As quatro skills continuam independentes e portáteis em `skills-and-tools/`:
+
+| Skill | Código | SKILL.md | Manifest | ZIP |
+|---|---|---|---|---|
+| `01-gather` | [`skills-and-tools/01-gather`](skills-and-tools/01-gather) | `.../01-gather/SKILL.md` | `.../01-gather/manifest.json` | `.../01-gather.zip` |
+| `02-architect` | [`skills-and-tools/02-architect`](skills-and-tools/02-architect) | `.../02-architect/SKILL.md` | `.../02-architect/manifest.json` | `.../02-architect.zip` |
+| `03-prototype` | [`skills-and-tools/03-prototype`](skills-and-tools/03-prototype) | `.../03-prototype/SKILL.md` | `.../03-prototype/manifest.json` | `.../03-prototype.zip` |
+| `04-code` | [`skills-and-tools/04-code`](skills-and-tools/04-code) | `.../04-code/SKILL.md` | `.../04-code/manifest.json` | `.../04-code.zip` |
+
+Base das URLs no GitHub Pages: `https://teintinu.github.io/dhp/skills-and-tools/`.
+
+### Usar via MCP (unificado ou por fase)
 
 ```json
 {
   "mcpServers": {
-    "01-gather": {
+    "fred": {
       "command": "node",
-      "args": [
-        "/caminho/para/skills-and-tools/01-gather/bin/mcp.js",
-        "--root",
-        "/caminho/do/projeto"
-      ]
+      "args": ["/caminho/para/dhp/skills-and-tools/fred/bin/mcp.js", "--root", "/caminho/do/projeto"]
     }
   }
 }
 ```
 
-3. Sem MCP, use a CLI:
+### Usar via CLI (sem MCP)
 
 ```bash
-node skills-and-tools/01-gather/bin/gather.js tools
-node skills-and-tools/01-gather/bin/gather.js req_status --root /caminho/do/projeto
-node skills-and-tools/01-gather/bin/gather.js req_validate --json '{"portao":true}' --root /caminho/do/projeto
+node skills-and-tools/fred/bin/fred.js tools
+node skills-and-tools/fred/bin/fred.js pipeline_status --root /caminho/do/projeto
+node skills-and-tools/03-prototype/bin/prototype.js proto_status --root /caminho/do/projeto
+node skills-and-tools/04-code/bin/code.js code_status --root /caminho/do/projeto
 ```
 
-O servidor expõe as 38 ferramentas `req_*` com os mesmos nomes e schemas do plugin. O `SKILL.md` explica quando usar cada comando `/...`; o `manifest.json` traz versão, contagem de ferramentas e hashes dos arquivos.
+### Ambientes sem execução
 
-- **Claude Desktop, Cursor e clientes MCP:** conecte o servidor via JSON acima.
-- **ChatGPT, Gemini e agentes com shell:** baixe o ZIP, carregue o `SKILL.md` e chame `bin/gather.js` pela CLI.
-- **Ambientes sem execução:** carregue `SKILL.md` + `references/` e peça a correção como diff, sem escrita automática.
+Carregue o `SKILL.md` e os arquivos de `references/` da fase atual no contexto e trate os comandos `/...` como intenção, propondo diffs para confirmação.
 
-A publicação é feita pelo workflow de Pages a cada push na `main`; o CI falha se as cópias do plugin estiverem fora de sincronia com a fonte.
-
-A skill não executa `git add`, `git commit` nem `git push` por conta própria: isso só acontece quando a pessoa pede explicitamente.
-
-## Skill portátil 02-architect
-
-A skill `02-architect` usa a fonte única [`skills-and-tools/02-architect`](skills-and-tools/02-architect) e é publicada fora do DSH com as mesmas ferramentas `arch_*`:
-
-- [`skills-and-tools/02-architect`](skills-and-tools/02-architect)
-- `https://teintinu.github.io/dhp/skills-and-tools/02-architect/SKILL.md`
-- `https://teintinu.github.io/dhp/skills-and-tools/02-architect/manifest.json`
-- `https://teintinu.github.io/dhp/skills-and-tools/02-architect.zip`
-
-O plugin `@teintinu/dhp-02-architect` continua instalável pelo market e usa apenas cópias geradas dessa fonte: `index.js`, `lib/engine.js` e `skills/02-architect/**`. Não edite as cópias em `plugins/02-architect`; rode o build.
-
-O estado operacional fica em `tmp/02-architect/` (`revisao.json`, `baseline.json`); backups operacionais ficam em `tmp/.req-backup/`. O `README.md` de `02-architect/` é o índice de módulos versionado, exceção deliberada ao padrão de sem README de pasta. O peso de um artefato é derivado das features citadas em `**features.**` e não é escrito nem editável. As marcas `!!`, `@@` e `##` são comentários inline, sempre depois de texto na mesma linha. A revisão é incremental por hash e não muta documentos.
-
-### Usar em outra LLM
-
-1. Baixe o ZIP ou copie `SKILL.md`, `references/` e `templates/` para o diretório de skills do ambiente.
-2. Para tool calling, conecte o servidor MCP:
-
-```json
-{
-  "mcpServers": {
-    "02-architect": {
-      "command": "node",
-      "args": [
-        "/caminho/para/skills-and-tools/02-architect/bin/mcp.js",
-        "--root",
-        "/caminho/do/projeto"
-      ]
-    }
-  }
-}
-```
-
-3. Sem MCP, use a CLI:
+## Desenvolvimento e verificação
 
 ```bash
-node skills-and-tools/02-architect/bin/architect.js tools
-node skills-and-tools/02-architect/bin/architect.js arch_status --root /caminho/do/projeto
-node skills-and-tools/02-architect/bin/architect.js arch_validate --json '{"portao":true}' --root /caminho/do/projeto
-```
-
-O servidor expõe as 21 ferramentas `arch_*` com os mesmos nomes e schemas do plugin. O `SKILL.md` cataloga os comandos `/status`, `/buscar`, `/abrir`, `/listar`, `/validar`, `/portao`, `/grafo`, `/referencias`, `/requisitos`, `/marcas`, `/concluir-marca`, `/todo`, `/diff`, `/revisar`, `/revisar-arquivo`, `/registrar`, `/revisar-tudo`, `/diff-revisao`, `/concluir-revisao`, `/revisar-diff`, `/semear`, `/modulos`, `/escrever`, `/escrever-lote`, `/patch`, `/refs`, `/meta`, `/limpar-todo`, `/gravar-agents` e `/ajuda`; o `manifest.json` traz versão, contagem de ferramentas e hashes dos arquivos.
-
-- **Claude Desktop, Cursor e clientes MCP:** conecte o servidor via JSON acima.
-- **ChatGPT, Gemini e agentes com shell:** baixe o ZIP, carregue o `SKILL.md` e chame `bin/architect.js` pela CLI.
-- **Ambientes sem execução:** carregue `SKILL.md` + `references/` e peça a correção como diff, sem escrita automática.
-
-A skill publicada não depende de `01-gather` em runtime; ela apenas consome os arquivos do levantamento em `01-gather/`, que são somente leitura nesta fase. O plugin DSH `@teintinu/dhp-02-architect` continua instalável pelo market.
-
-A publicação de `/skills-and-tools/02-architect/` e `/skills-and-tools/02-architect.zip` é automática no push da `main`, integrada ao mesmo workflow de Pages do 01-gather; o CI roda os testes do plugin e da skill, o `build --check`, a verificação do market e a checagem de sincronia das cópias geradas.
-
-A skill não executa `git add`, `git commit` nem `git push` por conta própria: isso só acontece quando a pessoa pede explicitamente.
-
-## Estrutura
-
-```
-plugins/<nome>/              bundle instalável (package.json + cordis.patch.yml)
-skills-and-tools/01-gather/  fonte única da skill 01, CLI e servidor MCP
-skills-and-tools/02-architect/ fonte única da skill 02, CLI e servidor MCP
-scripts/                    geração e verificação do índice do market
-index.json                  market index formato 1 (gerado)
-tmp/                        estado operacional das fases (ignorado pelo git)
-```
-
-## Desenvolvimento
-
-```bash
-node scripts/gerar-market.mjs       # gera index.json com o commit atual
-node scripts/verificar-market.mjs   # valida o índice
-node --check plugins/01-gather/index.js
 node skills-and-tools/01-gather/scripts/build.mjs --check
-node --test skills-and-tools/01-gather/test/*.test.js
-node --check plugins/02-architect/index.js
 node skills-and-tools/02-architect/scripts/build.mjs --check
+node skills-and-tools/03-prototype/scripts/build.mjs --check
+node skills-and-tools/04-code/scripts/build.mjs --check
+node skills-and-tools/fred/scripts/build.mjs --check
+
+node --test skills-and-tools/01-gather/test/*.test.js
+node --test plugins/01-gather/test/*.test.js
 node --test skills-and-tools/02-architect/test/*.test.js
 node --test plugins/02-architect/test/*.test.js
+node --test skills-and-tools/03-prototype/test/*.test.js
+node --test skills-and-tools/04-code/test/*.test.js
+node --test plugins/fred/test/*.test.js
+
+node scripts/gerar-market.mjs
+node scripts/verificar-market.mjs
 ```
 
-O índice é gerado no deploy do Pages e não é versionado; os ícones saem do próprio pacote de cada plugin.
+A publicação é automática no push para `main` via `.github/workflows/pages.yml` em um único deploy.
 
 ## Licença
 

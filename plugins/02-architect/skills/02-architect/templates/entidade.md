@@ -13,7 +13,7 @@
 | `id-do-<id>` | `<IdDaEntidade>` | sim | identificador | imutável |
 | `nome-do-<id>` | `texto` | sim | como a pessoa reconhece | 1 a 120 caracteres |
 | `ref-para-<outra-entidade>` | `<OutraEntidade>Id` | não | vínculo com a outra entidade | precisa existir |
-| `preco-da-gasolina-no-<id>` | `moeda` | não | preço do litro | maior ou igual a zero |
+| `valor-do-<id>` | `moeda` | não | valor monetário associado | maior ou igual a zero |
 
 ## índices
 

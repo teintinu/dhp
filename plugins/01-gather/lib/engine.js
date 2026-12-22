@@ -1171,24 +1171,34 @@ function validate(data) {
     if (contradictions.length) warnings.push(`${loc(rule)}: regra \`${rule.id}\` contradita em ${page(contradictions, 6)}`)
   }
 
-  // termos: id minúsculo, aliases a normalizar e citação sem card.
+  // termos: id minúsculo, sinônimos declarados no glossário a normalizar e citação sem card.
   const terms = data.blocks.filter(b => b.type === 'term')
   const termIds = new Set(terms.map(b => b.id))
   const allIds = new Set(data.blocks.map(b => b.id))
-  const aliases = ['motorista', 'piloto', 'ciclista', 'motociclista', 'camioneiro']
+  const synonymPairs = []
+  for (const term of terms) {
+    const synMatch = /^\*\*sin[oô]nimos\.\*\*\s*(.+)$/im.exec(term.body || '')
+    const rawSyn = clean(synMatch ? synMatch[1] : '')
+    if (!rawSyn || /^[-—–]+$/.test(rawSyn)) continue
+    for (const part of rawSyn.split(/[,;]/).map(s => clean(s).replace(/^`|`$/g, '')).filter(Boolean)) {
+      if (part.length < 2 || part.toLowerCase() === term.id.toLowerCase()) continue
+      const escaped = part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')
+      synonymPairs.push({ synonym: part, termId: term.id, re: new RegExp(`\\b${escaped}\\b`, 'i') })
+    }
+  }
+  synonymPairs.sort((a, b) => b.synonym.length - a.synonym.length)
   for (const [file, text] of data.texts) {
     const rel = relative(data.root, file).split(path.sep).join('/')
-    if (rel.includes('product/glossary') || rel.includes('product/metaphors')) continue
-    if (!/^(product|features|criteria|rules|domain)\//.test(rel)) continue
+    const normRel = rel.split('/').map(seg => seg.replace(/^\d+-/, '')).join('/')
+    if (normRel.includes('product/glossary') || normRel.includes('product/metaphors')) continue
+    if (!/^(product|features|criteria|rules|domain)\//.test(normRel)) continue
+    if (!synonymPairs.length) continue
     const lines = text.split('\n')
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]
       if (!line.trim()) continue
-      if (/\bmotorista\s+de\s+aplicativo\b/i.test(line)) warnings.push(`${rel}:${i + 1}: normalizar "motorista de aplicativo" para \`chofer\` (pessoas) ou \`entregador\` (mercadorias)`)
-      else {
-        const hit = aliases.find(word => new RegExp(`\\b${word}\\b`, 'i').test(line))
-        if (hit) warnings.push(`${rel}:${i + 1}: normalizar "${hit}" para \`condutor\``)
-      }
+      const hit = synonymPairs.find(item => item.re.test(line))
+      if (hit) warnings.push(`${rel}:${i + 1}: normalizar "${hit.synonym}" para \`${hit.termId}\``)
     }
   }
   for (const [file, text] of data.texts) {
@@ -4261,7 +4271,7 @@ export function apply(ctx, config) {
     const file = safeInside(root, clean(args.arquivo))
     const rel = relOf(root, file)
     const relPosix = rel.split(path.sep).join('/')
-    const allowed = /^(product\/|criteria\/|rules\/|domain\/|features\/)/.test(relPosix) && relPosix.endsWith('.md') && !relPosix.endsWith('/README.md')
+    const allowed = /^(?:\d+-)?(product\/|criteria\/|rules\/|domain\/|features\/)/.test(relPosix) && relPosix.endsWith('.md') && !relPosix.endsWith('/README.md')
     if (!allowed) throw new Error(`${rel}: req_doc_edit edita prosa em product/, criteria/, rules/, domain/ e features/. Para card use req_card_edit; README de índice não é permitido.`)
     if (!existsSync(file)) throw new Error(`${rel}: arquivo não encontrado. Confira o caminho relativo a 01-gather.`)
     const data = await load(root, true)

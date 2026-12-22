@@ -1,0 +1,37 @@
+name: promote-prod
+on:
+  workflow_dispatch:
+    inputs:
+      beta_version:
+        description: "Versão imutável já validada em Beta"
+        required: true
+      ab_split_percent:
+        description: "Opcional: percentual de tráfego para variante B (0-50)"
+        required: false
+        default: "0"
+      rollback:
+        description: "Ativar rollback para versão estável anterior"
+        type: boolean
+        required: false
+        default: false
+jobs:
+  promover-producao:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Promover artefato imutável Beta -> Prod (com suporte A/B e rollback)
+        env:
+          DEPLOY_PROD_CMD: ${{ vars.DEPLOY_PROD_CMD }}
+          ROLLBACK_PROD_CMD: ${{ vars.ROLLBACK_PROD_CMD }}
+          BETA_VERSION: ${{ inputs.beta_version }}
+          AB_SPLIT_PERCENT: ${{ inputs.ab_split_percent }}
+          IS_ROLLBACK: ${{ inputs.rollback }}
+        run: |
+          if [ "$IS_ROLLBACK" = "true" ]; then
+            if [ -n "$ROLLBACK_PROD_CMD" ]; then eval "$ROLLBACK_PROD_CMD"; else echo "Configure vars.ROLLBACK_PROD_CMD"; fi
+          else
+            if [ -n "$DEPLOY_PROD_CMD" ]; then eval "$DEPLOY_PROD_CMD"; else echo "Configure vars.DEPLOY_PROD_CMD para promover $BETA_VERSION (A/B split: ${AB_SPLIT_PERCENT}%)"; fi
+          fi

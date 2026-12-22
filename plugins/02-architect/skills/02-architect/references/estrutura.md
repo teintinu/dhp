@@ -62,16 +62,16 @@ O nome responde "que pedaço do negócio é este?", não "que camada é esta?".
 
 | Bom | Ruim |
 |---|---|
-| `pedidos`, `abastecimento`, `parceria`, `telemetria` | `core`, `shared`, `utils`, `api`, `backend` |
-| `frota`, `custo`, `navegacao` | `services`, `handlers`, `components` |
+| `pedidos`, `catalogo`, `faturamento`, `parceria` | `core`, `shared`, `utils`, `api`, `backend` |
+| `estoque`, `custo`, `notificacoes` | `services`, `handlers`, `components` |
 
 Um módulo deve mudar por um motivo só. Se duas features compartilham entidades e vocabulário, provavelmente são o mesmo módulo. Se uma depende da outra por um identificador, são módulos diferentes com dependência declarada.
 
 ## Identificadores
 
-- minúsculo, sem acento, hífen, sem número artificial: `finalizar-pedido`, `poltronas-aviao`
-- nome próprio com número continua nome próprio: `pr-444`, `mg4-urban-54kw`
-- único dentro do tipo; tipos diferentes podem compartilhar nome (o papel `motorista` e a entidade `motorista`)
+- minúsculo, sem acento, hífen, sem número artificial: `finalizar-pedido`, `mapa-de-assentos`
+- nome próprio com número continua nome próprio: `iso-8601`, `plano-pro-2026`
+- único dentro do tipo; tipos diferentes podem compartilhar nome (o papel `cliente` e a entidade `cliente`)
 - o nome do arquivo é o identificador: `finalizar-pedido.md`
 - não se renomeia identificador em uso; cria outro e aposenta o antigo
 
@@ -94,11 +94,11 @@ Um módulo deve mudar por um motivo só. Se duas features compartilham entidades
 
 Nenhum campo é texto, número ou data solto. O tipo diz como formatar, comparar, converter e validar.
 
-- `posto` define `PostoId`; o campo é `id-do-posto`, do tipo `PostoId`
-- referência a posto é `ref-para-posto`, do tipo `PostoId`
-- atributo local carrega a entidade: `nome-do-posto`, `preco-da-gasolina-no-posto`
+- `pedido` define `PedidoId`; o campo é `id-do-pedido`, do tipo `PedidoId`
+- referência a pedido é `ref-para-pedido`, do tipo `PedidoId`
+- atributo local carrega a entidade: `codigo-do-pedido`, `valor-total-do-pedido`
 - preço é `moeda`; distância é `distancia`; tempo é `duracao`
-- consumo tem tipo próprio do módulo: `consumo-de-eletricidade`, `consumo-gasolina`, `consumo-flex`
+- regras próprias de medida ou composição viram tipo do módulo: `taxa-de-desconto`, `faixa-de-prazo`
 - enumeração é um tipo do módulo com opções, descrição e ícone sugerido
 
 O catálogo de tipos do núcleo e as regras de validação estão em `gramatica.md`.

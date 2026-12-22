@@ -1,0 +1,33 @@
+name: promote-beta
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_ref:
+        description: "Commit/versão alpha a promover para Beta"
+        required: true
+      ab_experiment:
+        description: "Opcional: id do experimento A/B ativo em Beta"
+        required: false
+        default: ""
+  push:
+    tags:
+      - "v*-beta.*"
+jobs:
+  promover-beta:
+    runs-on: ubuntu-latest
+    environment: beta
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Promover artefato validado para Beta (usuários finais)
+        env:
+          DEPLOY_BETA_CMD: ${{ vars.DEPLOY_BETA_CMD }}
+          ARTIFACT_REF: ${{ inputs.artifact_ref || github.ref_name }}
+          AB_EXPERIMENT: ${{ inputs.ab_experiment }}
+        run: |
+          if [ -n "$DEPLOY_BETA_CMD" ]; then
+            eval "$DEPLOY_BETA_CMD"
+          else
+            echo "Configure vars.DEPLOY_BETA_CMD para promover $ARTIFACT_REF (A/B: $AB_EXPERIMENT) para Beta"
+          fi

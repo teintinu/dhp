@@ -81,7 +81,7 @@ Ao final do arquivo, liste os identificadores que ele usa e o porquê:
 ## `types/` — tipo do módulo
 
 Campos: `base` obrigatório; opcionais `unidade padrão`, `unidades`, `conversão`, `features`.
-Seções: `opções` (enum) e `regras`.
+Seções: `opções` (enum), `regras`, `formatação` (opcional) e `parse` (opcional).
 
 ```md
 **base.** enum
@@ -93,6 +93,7 @@ Seções: `opções` (enum) e `regras`.
 - tipo `enum` exige `## opções` com as colunas `id | descrição | ícone sugerido`, pelo menos uma opção, ids únicos e nenhum campo vazio
 - tipo `decimal` ou `inteiro` deve declarar `unidades` quando for medida; `unidade padrão` precisa estar entre elas
 - `conversão` explica como o valor vira outra unidade ou moeda
+- `## formatação` e `## parse` descrevem em conceito como o valor é exibido e interpretado (o código executável em `arktype` + `format`/`parse`/`convert` nasce na fase `03-prototype/src/data/types/*.ts`)
 - o id do tipo é reutilizável por qualquer módulo
 
 Tipos do núcleo, implícitos, não precisam de arquivo. Quando o módulo precisa restringir unidade ou formatação, declare um tipo em `types/` que reutiliza o nome do núcleo ou o especializa.
@@ -116,7 +117,7 @@ Tipos do núcleo, implícitos, não precisam de arquivo. Quando o módulo precis
 | `temperatura` | `°C`, `°F` |
 | `quantidade` | contagem inteira com unidade declarada |
 
-Tipos de identificador também são implícitos: a entidade `posto` cria `PostoId`; `sessao-de-recarga` cria `SessaoDeRecargaId`.
+Tipos de identificador também são implícitos: a entidade `pedido` cria `PedidoId`; `item-de-pedido` cria `ItemDePedidoId`.
 
 ## `entities/` — entidade
 
@@ -124,7 +125,7 @@ Campos: `tabela` obrigatório; opcional `features`.
 Seções: `campos` obrigatória, `índices` opcional.
 
 ```md
-**tabela.** abastecer.posto
+**tabela.** pedidos.pedido
 ```
 
 `## campos` — colunas `campo | tipo | obrigatório | o que guarda | validação`.
@@ -132,7 +133,7 @@ Seções: `campos` obrigatória, `índices` opcional.
 | Regra | O que significa |
 |---|---|
 | id | existe um campo `id-do-<entidade>` do tipo `<Entidade>Id` |
-| atributo | campo local carrega o nome da entidade: `nome-do-posto`, `preco-da-gasolina-no-posto` |
+| atributo | campo local carrega o nome da entidade: `codigo-do-pedido`, `valor-total-do-pedido` |
 | referência | `ref-para-<entidade>` do tipo `<Entidade>Id`; a entidade alvo precisa existir |
 | tipo | precisa estar no núcleo, em `types/` ou ser `<Entidade>Id` |
 | validação | obrigatória e concreta: faixa, tamanho, formato, regra de existência |
@@ -141,8 +142,8 @@ Seções: `campos` obrigatória, `índices` opcional.
 `## índices` — lista com nome e colunas:
 
 ```md
-- `idx-posto-por-municipio` — (`municipio-do-posto`)
-- `uidx-posto-por-codigo` — único (`codigo-do-posto`)
+- `idx-pedido-por-status` — (`status-do-pedido`)
+- `uidx-pedido-por-codigo` — único (`codigo-do-pedido`)
 ```
 
 Toda coluna citada precisa existir em `## campos`.

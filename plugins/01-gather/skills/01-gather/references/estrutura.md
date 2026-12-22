@@ -41,7 +41,7 @@ Todo documento começa com título e resumo `>` na segunda linha não vazia. `TO
   01-produto.md
   02-glossary/
     01-glossario.md
-    02-condutor.md
+    02-assinante.md
   03-privacidade-e-qualidade.md
   04-dependencias-externas.md
   05-prd/                legado em absorção; não recebe card novo

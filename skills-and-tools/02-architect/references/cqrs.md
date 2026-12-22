@@ -80,7 +80,7 @@ Uma consulta:
 
 Regras:
 
-- o recorte é parte do conceito: "pedidos do cliente", "abastecimentos do mês", "promoções válidas agora"
+- o recorte é parte do conceito: "pedidos do cliente", "faturas do mês", "promoções válidas agora"
 - consulta não esconde regra de negócio; se a leitura precisa decidir algo, isso é processo
 - consulta não é relatório pronto; relatório é composição de consultas na ui
 - consulta não recebe barramento de escrita
@@ -99,7 +99,7 @@ Cada entidade responde:
 Regras:
 
 - toda entidade tem `id-do-<entidade>` do tipo `<Entidade>Id`; o tipo é implícito
-- todo atributo local carrega a entidade: `nome-do-posto`, `preco-da-gasolina-no-posto`
+- todo atributo local carrega a entidade: `titulo-do-item`, `preco-do-item`
 - toda referência usa `ref-para-<entidade>` e o tipo da entidade alvo
 - todo campo tem tipo e validação; número, texto ou data solto não valem
 - índice existe porque uma consulta ou um processo precisa dele, não por precaução
@@ -110,9 +110,9 @@ Regras:
 Tipo é o que dá semântica ao dado: medida, enumeração ou composição.
 
 - `distancia`, `duracao`, `moeda`, `percentual` são tipos do núcleo e já vêm com unidade
-- `consumo-de-eletricidade` (kWh/km), `consumo-gasolina` (km/l), `consumo-alcool` e `consumo-flex` são tipos do módulo; o flex compõe os outros e tem regra própria
+- `taxa-de-desconto`, `faixa-de-prazo` e `status-do-pedido` são tipos próprios do módulo, cada um com sua validação e regra de conversão/formatação
 - enumeração tem `## opções` com id, descrição e ícone sugerido, porque quem mostra precisa saber o que cada valor significa e como representá-lo
-- `unidades` e `conversão` dizem o que pode ser convertido, por exemplo km para milhas ou litros por 100 km para km por litro
+- `unidades` e `conversão` dizem o que pode ser convertido, por exemplo km para milhas ou BRL para USD
 - tipo é reutilizável: qualquer módulo cita o id
 
 Perguntas que revelam entidade faltando:

@@ -1,7 +1,9 @@
 #!/usr/bin/env node
+import { readFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { createToolset } from '../lib/toolset.js'
 
+const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 const rootAt = process.argv.indexOf('--root')
 const root = rootAt >= 0 ? process.argv[rootAt + 1] : process.cwd()
 if (!root || root.startsWith('--')) {
@@ -31,7 +33,7 @@ input.on('line', async (line) => {
       result(request.id, {
         protocolVersion: '2024-11-05',
         capabilities: { tools: {} },
-        serverInfo: { name: '01-gather', version: '0.14.0' },
+        serverInfo: { name: '01-gather', version: pkg.version },
       })
       return
     }

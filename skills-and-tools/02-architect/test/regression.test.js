@@ -299,14 +299,15 @@ test('10 clone de artefato gera erro citando arquivo:linha e o irmão', async ()
   }
 })
 
-test('11 arch_meta mostra peso derivado e não editável', async () => {
+test('11 arch_meta mostra prioridade derivada da ordem de 01-gather e não editável', async () => {
   const repoFixture = await fixture({
     ...baseFiles(),
-    [GATHER_FEATURE]: FEATURE_X,
+    '01-gather/02-features/01-core/01-primeira.md': '# `feature-primeira`\n\n> primeira na ordem\n\n**história.** h\n',
+    '01-gather/02-features/01-core/02-segunda.md': '# `feature-segunda`\n\n> segunda na ordem\n\n**história.** h\n',
     '02-architect/pedidos/statements/abrir-pedido-x.md': [
-      '# `abrir-pedido-x`', '', '> cobre a feature x', '',
+      '# `abrir-pedido-x`', '', '> cobre a segunda feature', '',
       '**papéis.** `cliente`', '**recebe.** `x`', '**devolve.** nada', '**escreve em.** `pedido`',
-      '**features.** `feature-x`', '',
+      '**features.** `feature-segunda`', '',
       '## entradas', '', '| nome | tipo | obrigatório | o que é | validação |', '|---|---|---|---|---|', '| `x` | `texto` | sim | algo | 1 a 10 caracteres |', '',
       '## efeito', '', 'Cria.', '',
     ].join('\n'),
@@ -318,9 +319,8 @@ test('11 arch_meta mostra peso derivado e não editável', async () => {
     assert.equal(row.derivado, true)
     assert.equal(row.editavel, false)
     assert.equal(row.prioridade, 2)
-    assert.equal(row.importancia, 3)
-    assert.equal(row.peso, 6)
-    assert.deepEqual(row.origem, ['feature-x'])
+    assert.equal(row.ordem, '02.01.02')
+    assert.deepEqual(row.origem, ['feature-segunda'])
     await assert.rejects(() => repoFixture.call('arch_meta', { acao: 'definir', arquivo: '02-architect/pedidos/ui/tela-pedidos.md', prioridade: 2 }), /não editáveis/)
   } finally {
     await repoFixture.cleanup()
@@ -410,7 +410,7 @@ test('15 arch_ajuda imprime comandos e --gravar gera AGENTS.md curto sem índice
     const lines = agents.trimEnd().split('\n')
     assert.ok(lines.length <= 20)
     assert.ok(agents.includes('/status'))
-    assert.ok(agents.includes('peso é derivado'))
+    assert.ok(agents.includes('prioridade é derivada'))
     assert.equal(agents.includes('## Estrutura'), false)
     assert.equal(agents.includes('| processes'), false)
   } finally {
@@ -427,7 +427,7 @@ test('16 CLI lista e chama ferramentas', async () => {
     const tools = JSON.parse(list.stdout)
     assert.ok(Array.isArray(tools))
     assert.ok(tools.some((tool) => tool.name === 'arch_status'))
-    assert.equal(tools.length, 21)
+    assert.equal(tools.length, 22)
     const call = spawnSync(process.execPath, [cli, 'arch_status', '--root', repoFixture.base], { encoding: 'utf8' })
     assert.equal(call.status, 0, call.stderr)
     const status = JSON.parse(call.stdout)
@@ -469,7 +469,7 @@ test('17 MCP inicializa, lista e chama ferramenta', async () => {
     assert.equal(responses.get(1).result.protocolVersion, '2024-11-05')
     assert.deepEqual(responses.get(2).result, {})
     const tools = responses.get(3).result.tools
-    assert.equal(tools.length, 21)
+    assert.equal(tools.length, 22)
     assert.ok(tools.some((tool) => tool.name === 'arch_validate'))
     const status = JSON.parse(responses.get(4).result.content[0].text)
     assert.equal(status.modulos, 3)
@@ -583,3 +583,80 @@ test('21 lê features de 01-gather com pastas numeradas e agrupa cobertura por f
     await repoFixture.cleanup()
   }
 })
+
+test('22 valida regras de domínio: query que escreve, ciclo, entidade tipada e enum', async () => {
+  const files = baseFiles()
+  files['02-architect/README.md'] = [
+    '# arquitetura', '', '> módulos', '',
+    '## módulos', '', '| módulo | o que é | depende de |', '|---|---|---|',
+    '| `pedidos` | pedidos | `contas` |',
+    '| `contas` | contas | `pedidos` |', '',
+    '## dependências externas', '', '| dependência | tipo | o que fornece | usada por |', '|---|---|---|---|',
+  ].join('\n')
+  files['02-architect/pedidos/queries/query-invalida.md'] = [
+    '# `query-invalida`', '', '> tenta escrever em query', '',
+    '**papéis.** `cliente`', '**lê de.** `pedido`', '**escreve em.** `pedido`', '**devolve.** lista', '',
+  ].join('\n')
+  files['02-architect/pedidos/entities/ruim.md'] = [
+    '# `ruim`', '', '> entidade sem id tipado', '',
+    '**tabela.** pedidos.ruim', '',
+    '## campos', '', '| campo | tipo | obrigatório | o que é | validação |', '|---|---|---|---|---|',
+    '| `id` | `texto` | sim | id errado | não vazio |',
+    '| `nome` | `texto` | sim | sem entidade | 1 a 10 |', '',
+  ].join('\n')
+  files['02-architect/pedidos/types/enum-ruim.md'] = [
+    '# `enum-ruim`', '', '> enum sem ícone', '',
+    '**base.** enum', '',
+    '## opções', '', '| id | descrição |', '|---|---|', '| `a` | opção a |', '',
+  ].join('\n')
+  const repoFixture = await fixture(files)
+  try {
+    const v = await repoFixture.call('arch_validate')
+    assert.ok(v.erros.some((e) => /query.*nunca escreve|escreve em/i.test(e)))
+    assert.ok(v.erros.some((e) => /ciclo/i.test(e)))
+    assert.ok(v.erros.some((e) => /id-do-ruim|RuimId/i.test(e)))
+    assert.ok(v.erros.some((e) => /ícone/i.test(e)))
+  } finally {
+    await repoFixture.cleanup()
+  }
+})
+
+test('23 cobertura de 03-criteria e 04-rules e ferramenta arch_pendentes com escopo seletivo', async () => {
+  const repoFixture = await fixture({
+    ...baseFiles(),
+    '01-gather/02-features/01-pedidos/01-comprar.md': '# `comprar`\n\n> comprar item\n\n**história.** comprar\n',
+    '01-gather/02-features/01-pedidos/02-cancelar.md': '# `cancelar`\n\n> cancelar item\n\n**história.** cancelar\n',
+    '01-gather/03-criteria/01-ordenar-ofertas.md': '# `ordenar-ofertas`\n\n> ordena ofertas\n',
+    '01-gather/04-rules/01-sem-venda-negativa.md': '# `sem-venda-negativa`\n\n> proíbe valor negativo\n',
+    '02-architect/pedidos/statements/comprar-item.md': [
+      '# `comprar-item`', '', '> executa compra respeitando `sem-venda-negativa`', '',
+      '**papéis.** `cliente`', '**recebe.** `valor`', '**devolve.** `PedidoId`', '**escreve em.** `pedido`',
+      '**features.** `comprar`', '',
+      '## entradas', '', '| nome | tipo | obrigatório | o que é | validação |', '|---|---|---|---|---|', '| `valor` | `moeda` | sim | valor | maior que zero |', '',
+      '## efeito', '', 'Registra compra seguindo `sem-venda-negativa`.', '',
+    ].join('\n'),
+  })
+  try {
+    const before = await repoFixture.call('arch_pendentes')
+    assert.equal(before.resumo.features.feitos, 1)
+    assert.equal(before.resumo.features.pendentes, 1)
+    assert.equal(before.resumo.regras.feitos, 1)
+    assert.equal(before.resumo.criterios.pendentes, 1)
+    const v1 = await repoFixture.call('arch_validate')
+    assert.ok(v1.avisos.some((w) => w.includes('critérios') && w.includes('ordenar-ofertas')))
+
+    // Define escopo seletivo apenas para a feature `comprar`
+    const esc = await repoFixture.call('arch_pendentes', { acao: 'definir-escopo', features: ['comprar'] })
+    assert.equal(esc.mudou, true)
+    const after = await repoFixture.call('arch_pendentes')
+    assert.equal(after.escopoAtivo, true)
+    assert.equal(after.resumo.features.total, 1)
+    assert.equal(after.resumo.features.feitos, 1)
+    assert.equal(after.resumo.features.pendentes, 0)
+    assert.equal(after.resumo.features.backlogForaDoEscopo, 1)
+    assert.equal(after.backlogGather[0].id, 'cancelar')
+  } finally {
+    await repoFixture.cleanup()
+  }
+})
+

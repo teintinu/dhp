@@ -13,14 +13,21 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --check plugins/01-gather/index.js
-      - run: node --test plugins/01-gather/test/*.test.js
+      - run: node --check plugins/fred/index.js
+      - run: node --check antigravity/fred/bin/mcp.js
+      - run: node --check antigravity/fred/scripts/phase-guard.mjs
       - run: node skills-and-tools/01-gather/scripts/build.mjs --check
       - run: node --test skills-and-tools/01-gather/test/*.test.js
-      - run: node --check plugins/02-architect/index.js
-      - run: node --test plugins/02-architect/test/*.test.js
+      - run: node --test plugins/01-gather/test/*.test.js
       - run: node skills-and-tools/02-architect/scripts/build.mjs --check
       - run: node --test skills-and-tools/02-architect/test/*.test.js
+      - run: node --test plugins/02-architect/test/*.test.js
+      - run: node skills-and-tools/03-prototype/scripts/build.mjs --check
+      - run: node --test skills-and-tools/03-prototype/test/*.test.js
+      - run: node skills-and-tools/04-code/scripts/build.mjs --check
+      - run: node --test skills-and-tools/04-code/test/*.test.js
+      - run: node skills-and-tools/fred/scripts/build.mjs --check
+      - run: node --test plugins/fred/test/*.test.js
       - run: node --check plugins/off-peak/index.js
       - run: node --check plugins/off-peak/client.js
       - run: node --check plugins/off-peak/peak-window.js
