@@ -32,6 +32,22 @@ Ao terminar uma rodada, existem arquivos alterados em `02-architect/` que descre
 
 Todo arquivo tem `# título` e, como segunda linha não vazia, um resumo `> o que este arquivo é`. Todo artefato termina com `## referências`. A prioridade pertence à fase `01-gather/` e é apenas herdada das features citadas em `**features.**`; em 02 não se escreve `Importância`/`Prioridade` no markdown — quando refletida, aparece apenas nos nomes de arquivos/pastas.
 
+## Diagramas Mermaid e ASCII
+
+É permitido incluir diagramas Mermaid ou ASCII em cercas de código dentro de qualquer artefato ou no `README.md` de `02-architect/` para clarificar módulos, dependências, processos, eventos, relações entre entidades e fluxos de UI:
+
+````md
+```mermaid
+flowchart LR
+  pedido --> pagamento --> entrega
+```
+````
+
+- o conteúdo da cerca é ignorado pelo parser: `##`, campos `**campo.**`, tabelas e marcas dentro dela não criam seção, campo, referência, tabela nem marca de revisão;
+- o diagrama não substitui campos/seções obrigatórios nem o resumo `>`; mantenha a estrutura do artefato fora da cerca;
+- é apoio visual conceitual: não use a cerca para escolher tecnologia, framework, banco, fila ou implementação;
+- tokens dentro da cerca não contam como referências citadas para cobertura.
+
 ## Comandos
 
 Todo comando de uso é explícito com `/`; a ferramenta `arch_*` é o motor e o comando é o atalho que a pessoa usa.

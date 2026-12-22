@@ -66,7 +66,7 @@ function isWriteInvocation(toolName, args = {}) {
   if (['arch_pendentes'].includes(toolName)) return Boolean(acao) && acao !== 'listar'
   if (['req_review', 'arch_review', 'proto_review', 'infra_review', 'code_review'].includes(toolName)) return acao === 'registrar'
   if (['req_revisao', 'arch_revisao', 'proto_revisao', 'infra_revisao', 'code_revisao'].includes(toolName)) return !['estado', 'diff'].includes(acao)
-  if (['infra_subprojetos', 'code_backlog', 'code_sprint'].includes(toolName)) return Boolean(acao) && acao !== 'listar'
+  if (['infra_subprojetos', 'code_backlog', 'code_sprint', 'code_pr'].includes(toolName)) return Boolean(acao) && acao !== 'listar'
   if (['infra_aprovar', 'code_versao'].includes(toolName)) return Boolean(acao) && acao !== 'estado'
   return true
 }

@@ -414,8 +414,18 @@ function parseArtifact(file, text, modulo, tipo) {
     cursor++
   }
   let section = null
+  let fence = false
   for (; cursor < lines.length; cursor++) {
     const line = lines[cursor]
+    if (/^\s*```/.test(line)) {
+      fence = !fence
+      if (section) section.body.push(line)
+      continue
+    }
+    if (fence) {
+      if (section) section.body.push(line)
+      continue
+    }
     const heading = HEAD_RE.exec(line)
     if (heading) {
       section = { name: heading[1].trim(), key: accentless(heading[1]), line: cursor + 1, body: [] }
@@ -448,7 +458,10 @@ function sectionOf(art, name) {
 function tableOf(text) {
   const rows = []
   let header = null
+  let fence = false
   for (const raw of linesOf(text)) {
+    if (/^\s*```/.test(raw)) { fence = !fence; continue }
+    if (fence) continue
     const line = raw.trim()
     if (!line.startsWith('|')) continue
     const cells = line.replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim())
@@ -470,7 +483,15 @@ function rowObjects(table) {
 
 /** Itens de lista (`- ...`) de uma seção. */
 function bulletsOf(text) {
-  return linesOf(text).map((line) => /^\s*[-*]\s+(.+)$/.exec(line)).filter(Boolean).map((m) => m[1].trim())
+  const out = []
+  let fence = false
+  for (const line of linesOf(text)) {
+    if (/^\s*```/.test(line)) { fence = !fence; continue }
+    if (fence) continue
+    const match = /^\s*[-*]\s+(.+)$/.exec(line)
+    if (match) out.push(match[1].trim())
+  }
+  return out
 }
 
 // ---------------------------------------------------------------------------
@@ -482,7 +503,10 @@ function parseModules(text) {
   const externos = []
   const lines = linesOf(text)
   let section = ''
+  let fence = false
   for (const raw of lines) {
+    if (/^\s*```/.test(raw)) { fence = !fence; continue }
+    if (fence) continue
     const heading = HEAD_RE.exec(raw)
     if (heading) { section = accentless(heading[1]); continue }
     const line = raw.trim()
@@ -592,25 +616,23 @@ function projectRootOf(main) {
 /** Blocos `# \`id\`` e `## \`id\`` do levantamento, fora de cerca de código. */
 function gatherBlocks(file, text) {
   const lines = linesOf(text)
-  const visible = []
-  let fenced = false
-  for (const line of lines) {
-    if (/^\s*```/.test(line)) { fenced = !fenced; continue }
-    if (!fenced) visible.push(line)
-  }
   const heads = []
-  for (let i = 0; i < visible.length; i++) {
-    const match = /^(#{1,2})\s+`([^`]+)`/.exec(visible[i])
+  let fenced = false
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    if (/^\s*```/.test(line)) { fenced = !fenced; continue }
+    if (fenced) continue
+    const match = /^(#{1,2})\s+`([^`]+)`/.exec(line)
     if (match) heads.push({ line: i, level: match[1].length, id: match[2] })
   }
   const blocks = []
   for (let h = 0; h < heads.length; h++) {
     const head = heads[h]
-    let end = visible.length
+    let end = lines.length
     for (let j = h + 1; j < heads.length; j++) {
       if (heads[j].level <= head.level) { end = heads[j].line; break }
     }
-    blocks.push({ id: head.id, file, line: head.line + 1, body: visible.slice(head.line, end).join('\n') })
+    blocks.push({ id: head.id, file, line: head.line + 1, body: lines.slice(head.line, end).join('\n') })
   }
   return blocks
 }
@@ -784,7 +806,10 @@ async function load(main) {
 }
 
 function collectMarcas(out, file, text) {
+  let fence = false
   linesOf(text).forEach((line, index) => {
+    if (/^\s*```/.test(line)) { fence = !fence; return }
+    if (fence) return
     const found = marcaMarker(line)
     if (found) out.push({ file, line: index + 1, marker: found.marker, text: found.text })
   })

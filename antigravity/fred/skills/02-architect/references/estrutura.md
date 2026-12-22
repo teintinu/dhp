@@ -123,3 +123,7 @@ API ou SDK aparece no índice quando o módulo depende de algo que não é dele.
 ## Estado operacional
 
 Estado em `tmp/02-architect/` (`revisao.json`, `baseline.json`); backups em `tmp/.req-backup/`. Nada em `.req/` ou `02-architect/.req/`. O cálculo do corpus não inclui `tmp/`. O `README.md` de `02-architect/` é o índice de módulos versionado, exceção deliberada ao padrão de sem README; outro README de pasta é erro de índice de pasta.
+
+## Diagramas
+
+Mermaid ou ASCII em cerca de código são permitidos em qualquer artefato/README para clarificar a solução; o conteúdo da cerca é ignorado pelo parser e pela validação e não substitui a estrutura nem introduz tecnologia.

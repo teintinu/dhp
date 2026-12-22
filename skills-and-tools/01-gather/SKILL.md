@@ -35,6 +35,22 @@ Tipos de primeira classe: `feature`, `criterion`, `rule`, `journey`, `scenario`,
 - **Apenas estado consolidado (sem histórico nos arquivos)**: nunca escreva changelog, relato de revisão nem comparações "antes era X, agora ficou Y" dentro dos documentos. O histórico fica exclusivamente no Git; cada arquivo deve ser pequeno, claro e fiel ao que está definido hoje.
 - **Ferramentas em vez de contadores/índices**: use `/status`, `/buscar`, `/mapa` e `/listar` para consultar o corpus e economizar tokens, nunca grave contadores nem índices nos arquivos.
 
+## Diagramas Mermaid e ASCII
+
+É permitido incluir diagramas Mermaid ou ASCII em cercas de código dentro de qualquer markdown de `01-gather/` para clarificar relações, jornadas, entidades ou regras:
+
+````md
+```mermaid
+flowchart LR
+  cliente --> pedido --> entrega
+```
+````
+
+- o conteúdo da cerca é ignorado pelo parser, pela validação, pelas marcas `!!`/`@@`/`##`, pelas regras de sinônimos/termos e pela checagem de linguagem de solução;
+- títulos, tabelas, campos e tokens dentro da cerca não viram cards, seções, referências nem marcas;
+- o diagrama é apoio visual: o texto fora da cerca continua sendo a fonte do requisito e não pode ser substituído por ele;
+- use linguagem de problema no diagrama; não use a cerca para introduzir tecnologia ou solução.
+
 ## Comandos
 
 Todo comando de uso é explícito com `/`; a ferramenta `req_*` é o motor, o comando é o atalho que a pessoa usa.

@@ -67,6 +67,7 @@ Nesta fase você deixa de operar como executor linear único e passa a coordenar
 | `/backlog` | `code_backlog` | deriva/lista backlog Scrum em `tmp/05-code/scrum/backlog.json` |
 | `/sprint` | `code_sprint` | cria sprint, planeja ondas paralelas sem conflito e integra onda |
 | `/tarefa` | `code_tarefa` | cria/atualiza tarefa Scrum com papel, arquivos exclusivos, dependências e DoD |
+| `/pr` | `code_pr` | registra branch/PR e devolve comandos `gh` de criação e aplicação/merge |
 | `/escrever` | `code_write` | grava arquivo em `05-code/` com diff e validação |
 | `/escrever-lote` | `code_write_lote` | grava vários arquivos em `05-code/` e valida uma vez |
 | `/patch` | `code_patch` | substitui trecho exato em `05-code/` |

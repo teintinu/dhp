@@ -22,4 +22,4 @@
 
 ## Git e PR na fase 05
 
-O time da fase 05 opera Git de modo independente: pode criar worktrees/branches, fazer `git add`, `git commit`, `git push` e tags de release conforme necessário. Toda entrega deve virar um **PR criado e aplicado/mergeado** para registrar a mudança no histórico do GitHub.
+O time da fase 05 opera Git de modo independente: pode criar worktrees/branches, fazer `git add`, `git commit`, `git push` e tags de release conforme necessário. Toda entrega deve virar um **PR criado e aplicado/mergeado** para registrar a mudança no histórico do GitHub. Use `/pr` (`code_pr`) para registrar a branch/PR em `tmp/05-code/prs.json` e obter os comandos `gh` de criar, verificar e aplicar/mergear o PR (as ferramentas não executam Git).

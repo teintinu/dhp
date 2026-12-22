@@ -223,3 +223,34 @@ test('07 versionamento unificado (lockstep SemVer): VERSION sincroniza manifests
     await f.cleanup()
   }
 })
+
+test('08 code_pr registra branch e PR, devolve comandos gh e marca aplicado/mergeado', async () => {
+  const f = await fixture(baseProject())
+  try {
+    const empty = await f.call('code_pr')
+    assert.equal(empty.total, 0)
+
+    const dry = await f.call('code_pr', { acao: 'registrar', branch: 'feat/pedidos', titulo: 'Pedidos', dry_run: true })
+    assert.equal(dry.seco, true)
+    assert.equal(dry.mudou, true)
+    assert.ok(dry.comandos.criar.includes('gh pr create --base main --head feat/pedidos'))
+    assert.equal(existsSync(path.join(f.base, 'tmp/05-code/prs.json')), false)
+
+    const registered = await f.call('code_pr', { acao: 'registrar', branch: 'feat/pedidos', titulo: 'Pedidos' })
+    assert.equal(registered.pr.status, 'aberto')
+    assert.ok(registered.comandos.verificar.includes('gh pr view feat/pedidos'))
+
+    const applied = await f.call('code_pr', { acao: 'aplicar', branch: 'feat/pedidos', pr: '42', url: 'https://github.com/org/repo/pull/42' })
+    assert.equal(applied.pr.status, 'aplicado')
+    assert.equal(applied.pr.pr, '42')
+    assert.ok(applied.comandos.aplicar.includes('gh pr merge 42 --merge'))
+
+    const listed = await f.call('code_pr')
+    assert.equal(listed.total, 1)
+    assert.equal(listed.aplicados, 1)
+    assert.equal(listed.pendentes, 0)
+    assert.match(await f.read('tmp/05-code/prs.json'), /"branch": "feat\/pedidos"/)
+  } finally {
+    await f.cleanup()
+  }
+})

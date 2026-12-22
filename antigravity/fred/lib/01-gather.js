@@ -582,9 +582,8 @@ function marcaMarker(line) {
 
 function scanMarcas(file, text) {
   const out = []
-  const lines = text.split('\n')
-  for (let i = 0; i < lines.length; i++) {
-    const found = marcaMarker(lines[i])
+  for (const [i, line] of fenceFilter(text.split('\n'))) {
+    const found = marcaMarker(line)
     if (found) out.push({ file, line: i + 1, marker: found.marker, text: found.text })
   }
   return out
@@ -1193,9 +1192,7 @@ function validate(data) {
     if (normRel.includes('product/glossary') || normRel.includes('product/metaphors')) continue
     if (!/^(product|features|criteria|rules|domain)\//.test(normRel)) continue
     if (!synonymPairs.length) continue
-    const lines = text.split('\n')
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i]
+    for (const [i, line] of fenceFilter(text.split('\n'))) {
       if (!line.trim()) continue
       const hit = synonymPairs.find(item => item.re.test(line))
       if (hit) warnings.push(`${rel}:${i + 1}: normalizar "${hit.synonym}" para \`${hit.termId}\``)
@@ -1204,10 +1201,8 @@ function validate(data) {
   for (const [file, text] of data.texts) {
     const rel = relative(data.root, file).split(path.sep).join('/')
     if (!/^(product|features|criteria|rules|domain)\//.test(rel)) continue
-    const lines = text.split('\n')
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i]
-      if (!line.trim() || line.includes('@@') || /^\s*```/.test(line)) continue
+    for (const [i, line] of fenceFilter(text.split('\n'))) {
+      if (!line.trim() || line.includes('@@')) continue
       if (/^(cen[áa]rio|feature|quem|onde|features|depende|usa crit[ée]rio)\s*[:.]/i.test(line.trim()) || /^\*\*(quem|onde|features|usa crit[ée]rio|depende de)\.\*\*/i.test(line.trim())) continue
       for (const id of backtickIds(line)) {
         if (allIds.has(id) || termIds.has(id)) continue

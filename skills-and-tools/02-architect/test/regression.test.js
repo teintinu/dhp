@@ -725,5 +725,3 @@ test('25 arch_refs exige acao explícita (listar ou gerar)', async () => {
     await repoFixture.cleanup()
   }
 })
-
-

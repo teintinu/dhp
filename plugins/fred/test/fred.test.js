@@ -77,6 +77,7 @@ test('01 plugin único Fred registra as 5 skills com source/content strings e fe
     assert.ok(f.tools.has('proto_scaffold'))
     assert.ok(f.tools.has('infra_aprovar'))
     assert.ok(f.tools.has('code_sprint'))
+    assert.ok(f.tools.has('code_pr'))
     assert.match(f.skills.get('05-code').source, /PR criado e aplicado\/mergeado/)
   } finally {
     await f.cleanup()
@@ -303,6 +304,23 @@ test('04 plugin Antigravity Fred: MCP unificado e hook PreToolUse phase-guard (0
       })
       assert.equal(JSON.parse(denied.stdout).decision, 'deny', blockedCmd)
     }
+
+    // HEAD/@ resolvem para o branch atual: em main/master não podem contornar o bloqueio
+    spawnSync('git', ['init', '-q', '-b', 'main'], { cwd: f.base, encoding: 'utf8' })
+    for (const blockedCmd of ['git push origin HEAD', 'git push origin @', 'git push origin +HEAD']) {
+      const denied = spawnSync(process.execPath, [guard], {
+        cwd: f.base,
+        input: JSON.stringify({ toolCall: { name: 'run_command', args: { Cwd: f.base, CommandLine: blockedCmd } } }),
+        encoding: 'utf8',
+      })
+      assert.equal(JSON.parse(denied.stdout).decision, 'deny', blockedCmd)
+    }
+    const branchPush = spawnSync(process.execPath, [guard], {
+      cwd: f.base,
+      input: JSON.stringify({ toolCall: { name: 'run_command', args: { Cwd: f.base, CommandLine: 'git push origin feat/x' } } }),
+      encoding: 'utf8',
+    })
+    assert.equal(JSON.parse(branchPush.stdout).decision, 'allow')
   } finally {
     await f.cleanup()
   }

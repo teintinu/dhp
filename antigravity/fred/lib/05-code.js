@@ -65,6 +65,7 @@ const COMMANDS = [
   { comando: '/backlog', ferramenta: 'code_backlog', quando: 'deriva e lista backlog Scrum em tmp/05-code/scrum/ a partir de 02/03/01' },
   { comando: '/sprint', ferramenta: 'code_sprint', quando: 'planeja ondas paralelas de agentes sem conflito de arquivos e integra resultados' },
   { comando: '/tarefa', ferramenta: 'code_tarefa', quando: 'cria/atualiza tarefa com papel, arquivos exclusivos, dependências e DoD' },
+  { comando: '/pr', ferramenta: 'code_pr', quando: 'registra branch/PR e comandos gh de criação e aplicação/merge; sempre registre e aplique o PR' },
   { comando: '/escrever', ferramenta: 'code_write', quando: 'grava arquivo em 05-code/ com diff e validação' },
   { comando: '/escrever-lote', ferramenta: 'code_write_lote', quando: 'grava vários arquivos em 05-code/ e valida uma vez' },
   { comando: '/patch', ferramenta: 'code_patch', quando: 'edita trecho exato em 05-code/' },
@@ -89,7 +90,7 @@ const HELP_RULES = [
   '- `!!`, `@@` e `##` são marcas inline após texto na mesma linha; cumpra com /concluir-marca.',
   '- Estado operacional em `tmp/05-code/`; revisão incremental por hash sem tocar documentos.',
   '- Leitura: /status /pendentes /versao /listar /buscar /abrir /origem /validar /portao /grafo /rastreabilidade /marcas /todo /diff.',
-  '- Scrum e escrita: /semear /backlog /sprint /tarefa /escrever /patch /verificar /revisar /ajuda.',
+  '- Scrum e escrita: /semear /backlog /sprint /tarefa /pr /escrever /patch /verificar /revisar /ajuda.',
   '- Git independente com PR obrigatório: worktrees, branches, add, commit, push em branch e tags livres; NUNCA faça push direto na main/master — sempre crie e aplique/mergee o PR.',
   '- As ferramentas code_* nunca executam git add, git commit, git push ou git tag.',
 ]
@@ -1431,6 +1432,82 @@ export function apply(ctx, config = {}) {
       await writeAtomic(file, after)
     }
     return ok({ arquivo: rel, sprints: state.sprints, diff, mudou: diff.mudou, seco: args.dry_run === true })
+  })
+
+  tool('code_pr', 'Registra branch/PR em tmp/05-code/prs.json e devolve comandos gh de criar e aplicar/mergear o PR. A fase 05 exige PR criado e aplicado para registrar cada mudança no histórico do GitHub; nunca executa Git.', {
+    acao: { type: 'string', description: 'listar (padrão), registrar ou aplicar.' },
+    branch: { type: 'string', description: 'Branch da mudança (ex.: feat/pedidos).' },
+    titulo: { type: 'string', description: 'Título do PR.' },
+    base: { type: 'string', description: 'Branch de destino (padrão: main).' },
+    pr: { type: 'string', description: 'Número ou URL do PR, quando já existir.' },
+    url: { type: 'string', description: 'URL do PR.' },
+    status: { type: 'string', description: 'aberto, aplicado/mergeado ou fechado (padrão aberto).' },
+    dry_run: { type: 'boolean', description: 'Não grava.' },
+    raiz: { type: 'string', description: 'Raiz do projeto.' },
+  }, async (args, exec) => {
+    const data = await load(rootOf(args, exec))
+    const file = path.join(data.main, STATE_REL, 'prs.json')
+    assertInside(data.main, file)
+    const rel = `${STATE_REL}/prs.json`
+    const before = existsSync(file) ? await readFile(file, 'utf8') : ''
+    const state = readJsonSafe(file, { projeto: path.basename(data.main), prs: [] })
+    const action = accentless(args.acao || 'listar')
+    if (action === 'listar') {
+      const prs = state.prs ?? []
+      return ok({
+        arquivo: rel,
+        projeto: state.projeto || path.basename(data.main),
+        total: prs.length,
+        aplicados: prs.filter((p) => /aplicad|merge/i.test(String(p.status || ''))).length,
+        pendentes: prs.filter((p) => !/aplicad|merge/i.test(String(p.status || ''))).length,
+        prs,
+      })
+    }
+    const branch = clean(args.branch)
+    if (!branch) throw new Error('informe branch')
+    const base = clean(args.base) || 'main'
+    const existing = (state.prs ?? []).find((p) => p.branch === branch)
+    const isAplicar = action === 'aplicar'
+    if (action !== 'registrar' && !isAplicar) throw new Error(`ação inválida: ${args.acao}`)
+    const titulo = clean(args.titulo) || existing?.titulo || branch
+    const prInfo = clean(args.pr) || existing?.pr || null
+    const url = clean(args.url) || existing?.url || null
+    const status = isAplicar ? (clean(args.status) || 'aplicado') : (clean(args.status) || existing?.status || 'aberto')
+    const now = new Date().toISOString()
+    const record = {
+      branch,
+      base,
+      titulo,
+      pr: prInfo,
+      url,
+      status,
+      criadoEm: existing?.criadoEm || now,
+      atualizadoEm: now,
+      ...(isAplicar ? { aplicadoEm: now } : {}),
+    }
+    const prs = [...(state.prs ?? []).filter((p) => p.branch !== branch), record]
+    const next = { projeto: state.projeto || path.basename(data.main), atualizadoEm: now, prs }
+    const after = `${JSON.stringify(next, null, 2)}\n`
+    const diff = diffLines(before, after)
+    if (args.dry_run !== true && diff.mudou) {
+      await ensureTmpIgnore(data.main)
+      await writeAtomic(file, after)
+    }
+    const comandoPr = `gh pr create --base ${base} --head ${branch} --title ${JSON.stringify(titulo)}`
+    const comandoAplicar = `gh pr merge ${prInfo || branch} --merge --delete-branch`
+    return ok({
+      arquivo: rel,
+      acao: action,
+      pr: record,
+      comandos: {
+        criar: comandoPr,
+        aplicar: comandoAplicar,
+        verificar: prInfo ? `gh pr view ${prInfo} --json state,mergeCommit,url` : `gh pr view ${branch} --json state,mergeCommit,url`,
+      },
+      diff,
+      mudou: diff.mudou,
+      seco: args.dry_run === true,
+    })
   })
 
   tool('code_tarefa', 'Cria ou atualiza tarefa Scrum na sprint em tmp/05-code/scrum/sprints.json com papel responsável, arquivos exclusivos, dependências e Definition of Done.', {

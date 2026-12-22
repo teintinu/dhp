@@ -237,3 +237,7 @@ preço exibido ##revisar formatação
 ```
 
 `arch_marca` lista essas marcas; `acao: concluir` remove só o marcador e o comentário, preservando o texto anterior. Se a linha ficar vazia, ela é removida. Uma rodada só termina com a lista vazia. `@@` também serve de allowlist inline para linguagem de solução.
+
+## Diagramas Mermaid e ASCII
+
+Cercas de código `mermaid` ou ASCII são permitidas em qualquer artefato e no `README.md` para clarificar a solução em conceito. O parser ignora o conteúdo da cerca: títulos, campos, tabelas, marcas e tokens dentro dela não criam seção, campo, referência nem marca. O diagrama não substitui os campos/seções obrigatórios e não pode introduzir tecnologia, framework, banco, fila ou implementação.

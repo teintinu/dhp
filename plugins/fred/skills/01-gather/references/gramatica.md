@@ -219,3 +219,7 @@ Não escreva `## Mapa da família` em documento. `req_mapa` calcula:
 ```
 
 Formato: `-` + id em crase + travessão + texto + `impacto:` (`alto`, `médio`, `baixo`).
+
+## Diagramas Mermaid e ASCII
+
+Cercas de código `mermaid` ou ASCII são permitidas em qualquer arquivo para clarificar o problema. O parser, a validação, as marcas inline e as checagens de termos/linguagem ignoram o conteúdo da cerca; títulos, tabelas e tokens dentro dela não criam cards, seções nem referências. O texto fora da cerca continua sendo a fonte do requisito; use linguagem de problema, sem tecnologia.

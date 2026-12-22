@@ -41,15 +41,22 @@ function phaseOfFilePath(targetPath) {
 
 function currentGitBranch(cwd) {
   try {
-    return execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8').trim()
+    const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8').trim()
+    if (branch && branch !== 'HEAD') return branch
+  } catch {}
+  try {
+    return execFileSync('git', ['symbolic-ref', '--short', 'HEAD'], { cwd, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8').trim()
   } catch {
     return ''
   }
 }
 
-function isProtectedRef(token) {
+function isProtectedRef(token, cwd) {
   const clean = String(token || '').replace(/^['"]|['"]$/g, '').replace(/^\+/, '')
   const dest = clean.includes(':') ? clean.split(':').pop() : clean
+  if (/^(HEAD|@)$/i.test(dest)) {
+    return /^(main|master)$/i.test(currentGitBranch(cwd))
+  }
   return /^(refs\/heads\/)?(main|master)$/i.test(dest)
 }
 
@@ -71,8 +78,8 @@ function isDirectPushToProtectedBranch(cmd, cwd) {
     }
     if (isTagsOnly && positionals.length <= 1) continue
     // Se algum argumento (refspec/branch) aponta para main/master, bloqueia
-    if (positionals.slice(1).some(isProtectedRef)) return true
-    if (positionals.length === 1 && isProtectedRef(positionals[0])) return true
+    if (positionals.slice(1).some((token) => isProtectedRef(token, cwd))) return true
+    if (positionals.length === 1 && isProtectedRef(positionals[0], cwd)) return true
     // Push sem refspec explícito enquanto o HEAD local está em main/master
     if (positionals.length <= 1) {
       const branch = currentGitBranch(cwd)
