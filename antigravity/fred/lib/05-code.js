@@ -1493,7 +1493,7 @@ export function apply(ctx, config = {}) {
       await ensureTmpIgnore(data.main)
       await writeAtomic(file, after)
     }
-    const comandoPr = `gh pr create --base ${base} --head ${branch} --title ${JSON.stringify(titulo)}`
+    const comandoPr = `gh pr create --base ${base} --head ${branch} --title ${JSON.stringify(titulo)} --fill`
     const comandoAplicar = `gh pr merge ${prInfo || branch} --merge --delete-branch`
     return ok({
       arquivo: rel,

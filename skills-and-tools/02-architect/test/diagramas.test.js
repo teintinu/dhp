@@ -41,7 +41,7 @@ const DIAGRAM_ENTITY = [
 
 test('diagramas Mermaid/ASCII em artefatos 02 não viram seção, campo, tabela, marca ou referência', async () => {
   const files = baseFiles()
-  files['02-architect/pedidos/entities/diagrama.md'] = DIAGRAM_ENTITY
+  files['02-architect/pedidos/entities/pedido-diagramado.md'] = DIAGRAM_ENTITY
   const repo = await fixture(files)
   try {
     const art = await repo.call('arch_get', { id: 'pedido-diagramado', tipo: 'entities' })
@@ -52,7 +52,7 @@ test('diagramas Mermaid/ASCII em artefatos 02 não viram seção, campo, tabela,
     const marcas = await repo.call('arch_marca')
     assert.equal(marcas.total, 0)
     const validation = await repo.call('arch_validate')
-    assert.equal(validation.erros.some((item) => /secao-falsa|inexistente|React|SQL|marca falsa/.test(String(item))), false)
+    assert.deepEqual(validation.erros, [])
     assert.equal(validation.avisos.some((item) => /secao-falsa|inexistente|React|SQL|marca falsa/.test(String(item))), false)
   } finally {
     await repo.cleanup()

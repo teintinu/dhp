@@ -2,7 +2,7 @@
   "mcpServers": {
     "fred": {
       "command": "node",
-      "args": ["./bin/mcp.js"]
+      "args": ["${PLUGIN_ROOT}/bin/mcp.js"]
     }
   }
 }

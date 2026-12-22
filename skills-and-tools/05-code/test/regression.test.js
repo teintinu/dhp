@@ -234,6 +234,7 @@ test('08 code_pr registra branch e PR, devolve comandos gh e marca aplicado/merg
     assert.equal(dry.seco, true)
     assert.equal(dry.mudou, true)
     assert.ok(dry.comandos.criar.includes('gh pr create --base main --head feat/pedidos'))
+    assert.ok(dry.comandos.criar.includes('--fill'))
     assert.equal(existsSync(path.join(f.base, 'tmp/05-code/prs.json')), false)
 
     const registered = await f.call('code_pr', { acao: 'registrar', branch: 'feat/pedidos', titulo: 'Pedidos' })
