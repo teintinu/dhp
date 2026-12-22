@@ -427,7 +427,7 @@ test('16 CLI lista e chama ferramentas', async () => {
     const tools = JSON.parse(list.stdout)
     assert.ok(Array.isArray(tools))
     assert.ok(tools.some((tool) => tool.name === 'arch_status'))
-    assert.equal(tools.length, 22)
+    assert.equal(tools.length, 23)
     const call = spawnSync(process.execPath, [cli, 'arch_status', '--root', repoFixture.base], { encoding: 'utf8' })
     assert.equal(call.status, 0, call.stderr)
     const status = JSON.parse(call.stdout)
@@ -469,7 +469,7 @@ test('17 MCP inicializa, lista e chama ferramenta', async () => {
     assert.equal(responses.get(1).result.protocolVersion, '2024-11-05')
     assert.deepEqual(responses.get(2).result, {})
     const tools = responses.get(3).result.tools
-    assert.equal(tools.length, 22)
+    assert.equal(tools.length, 23)
     assert.ok(tools.some((tool) => tool.name === 'arch_validate'))
     const status = JSON.parse(responses.get(4).result.content[0].text)
     assert.equal(status.modulos, 3)
@@ -659,4 +659,71 @@ test('23 cobertura de 03-criteria e 04-rules e ferramenta arch_pendentes com esc
     await repoFixture.cleanup()
   }
 })
+
+test('24 prefixo numérico Opção A (<NN>-<id>.md) não faz parte do identificador e é herdado via arch_ordenar', async () => {
+  const repoFixture = await fixture({
+    ...baseFiles(),
+    '01-gather/02-features/01-pedidos/01-fechar.md': '# `fechar`\n\n> fechar pedido (prioridade 1)\n\n**história.** fechar\n',
+    '01-gather/02-features/01-pedidos/02-abrir.md': '# `abrir`\n\n> abrir pedido (prioridade 2)\n\n**história.** abrir\n',
+    '02-architect/pedidos/statements/abrir-pedido.md': [
+      '# `abrir-pedido`', '', '> abre pedido', '',
+      '**papéis.** `cliente`', '**recebe.** `valor`', '**devolve.** `PedidoId`', '**escreve em.** `pedido`',
+      '**features.** `abrir`', '',
+      '## entradas', '', '| nome | tipo | obrigatório | o que é | validação |', '|---|---|---|---|---|', '| `valor` | `moeda` | sim | valor | positivo |', '',
+      '## efeito', '', 'Abre pedido.', '',
+      '## referências', '', '- `abrir` — feature', '',
+    ].join('\n'),
+    '02-architect/pedidos/statements/fechar-pedido.md': [
+      '# `fechar-pedido`', '', '> fecha pedido', '',
+      '**papéis.** `cliente`', '**recebe.** `id-do-pedido`', '**devolve.** `booleano`', '**escreve em.** `pedido`',
+      '**features.** `fechar`', '',
+      '## entradas', '', '| nome | tipo | obrigatório | o que é | validação |', '|---|---|---|---|---|', '| `id-do-pedido` | `PedidoId` | sim | id | existente |', '',
+      '## efeito', '', 'Fecha pedido.', '',
+      '## referências', '', '- `fechar` — feature', '',
+    ].join('\n'),
+  })
+  try {
+    const plan = await repoFixture.call('arch_ordenar', { acao: 'listar', modulo: 'pedidos', tipo: 'statements' })
+    const fecharItem = plan.itens.find((i) => i.id === 'fechar-pedido')
+    const abrirItem = plan.itens.find((i) => i.id === 'abrir-pedido')
+    assert.equal(fecharItem.prefixoEsperado, '01')
+    assert.equal(abrirItem.prefixoEsperado, '02')
+
+    const dry = await repoFixture.call('arch_ordenar', { acao: 'aplicar', modulo: 'pedidos', tipo: 'statements', dry_run: true })
+    assert.equal(dry.seco, true)
+    assert.equal(dry.renomeados, 2)
+
+    const applied = await repoFixture.call('arch_ordenar', { acao: 'aplicar', modulo: 'pedidos', tipo: 'statements' })
+    assert.equal(applied.mudou, true)
+    assert.equal(applied.erros, 0)
+    assert.ok(applied.plano.some((p) => p.para.endsWith('01-fechar-pedido.md')))
+    assert.ok(applied.plano.some((p) => p.para.endsWith('02-abrir-pedido.md')))
+
+    // Identificador continua sem prefixo e arch_write atualiza o arquivo prefixado sem duplicar
+    const got = await repoFixture.call('arch_get', { id: 'fechar-pedido' })
+    assert.equal(got.id, 'fechar-pedido')
+    assert.ok(got.arquivo.endsWith('01-fechar-pedido.md'))
+    const updated = await repoFixture.call('arch_write', {
+      tipo: 'statements', modulo: 'pedidos', id: 'fechar-pedido',
+      conteudo: got.corpo.replace('Fecha pedido.', 'Fecha pedido validado.'),
+    })
+    assert.ok(updated.arquivo.endsWith('01-fechar-pedido.md'))
+    assert.equal(updated.erros, 0)
+  } finally {
+    await repoFixture.cleanup()
+  }
+})
+
+test('25 arch_refs exige acao explícita (listar ou gerar)', async () => {
+  const repoFixture = await fixture(baseFiles())
+  try {
+    await assert.rejects(() => repoFixture.call('arch_refs', { id: 'processar-pedido' }), /acao obrigatória/)
+    const listed = await repoFixture.call('arch_refs', { acao: 'listar', id: 'processar-pedido' })
+    assert.equal(listed.id, 'processar-pedido')
+    assert.ok(listed.total >= 1)
+  } finally {
+    await repoFixture.cleanup()
+  }
+})
+
 

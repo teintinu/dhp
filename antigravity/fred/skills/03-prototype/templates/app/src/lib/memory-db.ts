@@ -6,7 +6,7 @@
  * - `src/data/queries/*.ts`: define `input` e `output` com `arktype` + SQL `SELECT` em template string (`sql\`...\``).
  * - `src/data/statements/*.ts`: define `input` e `output` com `arktype` + DML (`INSERT`/`UPDATE`/`DELETE`) em template string.
  * - `src/data/scenarios/*.yml`: popula snapshots tipados no `:memory:` (recria o banco do zero a cada cenário/teste).
- * - Sempre efêmero em `:memory:` — nunca grava banco em disco e nunca executa migrations (migrations só em `04-code/`).
+ * - Sempre efêmero em `:memory:` — nunca grava banco em disco e nunca executa migrations (migrations só em `05-code/`).
  */
 
 import { type } from 'arktype'
@@ -123,7 +123,7 @@ export async function createMemoryDb(): Promise<MemoryDbLike> {
 
   function applySchema(def: SchemaDefinition) {
     if (MIGRATION_DDL_RE.test(def.ddl)) {
-      throw new Error(`schema \`${def.id}\` não pode conter ALTER/DROP/migrations; migrations existem só na fase 04-code`)
+      throw new Error(`schema \`${def.id}\` não pode conter ALTER/DROP/migrations; migrations existem só na fase 05-code`)
     }
     if (def.ddl.trim()) db.exec(def.ddl)
     const dmls = Array.isArray(def.dml) ? def.dml : def.dml ? [def.dml] : []
@@ -153,7 +153,7 @@ export async function createMemoryDb(): Promise<MemoryDbLike> {
 
     registerStatement(def: StatementDefinition) {
       if (MIGRATION_DDL_RE.test(def.sql)) {
-        throw new Error(`statement \`${def.id}\` não pode conter ALTER/DROP/migrations; migrations só em 04-code`)
+        throw new Error(`statement \`${def.id}\` não pode conter ALTER/DROP/migrations; migrations só em 05-code`)
       }
       if (!WRITE_DML_RE.test(def.sql)) {
         throw new Error(`statement \`${def.id}\` precisa conter DML (INSERT, UPDATE ou DELETE)`)

@@ -40,12 +40,12 @@ for (const dir of readdirSync(pluginsDir).sort()) {
   if (!pkg.dsh?.bundle) continue
   const meta = {
     'dhp-fred': {
-      title: { pt: 'Fred (4 fases)', en: 'Fred (4 phases)' },
+      title: { pt: 'Fred (5 fases)', en: 'Fred (5 phases)' },
       description: {
-        pt: 'Plugin único do pipeline de 4 fases (01-gather → 02-architect → 03-prototype → 04-code): levantamento interativo em markdown, arquitetura conceitual com escopo seletivo e /pendentes, protótipo único Vite/TypeScript/Bun com simulador BPM + Gherkin/bun:test e implementação automatizada por time Scrum de agentes LLM em paralelo com submodules e alpha/beta/prod + A/B.',
-        en: 'Single 4-phase development pipeline plugin (01-gather → 02-architect → 03-prototype → 04-code): interactive requirements markdown, conceptual business architecture with selective scope, single Vite/TypeScript/Bun BPM prototype with Gherkin/bun:test, and automated parallel LLM Scrum team with git submodules and alpha/beta/prod + A/B CI/CD.',
+        pt: 'Plugin único do pipeline de 5 fases (01-gather → 02-architect → 03-prototype → 04-infrastructure → 05-code): levantamento interativo em markdown, arquitetura conceitual com escopo seletivo e prefixos herdados Opção A, protótipo único Vite/TypeScript/Bun com simulador BPM + Gherkin/bun:test, revisão contínua de infraestrutura e implementação 100% autônoma por time Scrum paralelo com submodules, versão única + git tag e alpha/beta/prod + A/B.',
+        en: 'Single 5-phase development pipeline plugin (01-gather → 02-architect → 03-prototype → 04-infrastructure → 05-code): interactive requirements markdown, conceptual business architecture with selective scope, single Vite/TypeScript/Bun BPM prototype with Gherkin/bun:test, continuous infrastructure review, and 100% autonomous parallel LLM Scrum team with git submodules, unified SemVer + git tag and alpha/beta/prod + A/B CI/CD.',
       },
-      category: 'pipeline', labels: ['fred', 'pipeline', 'requisitos', 'arquitetura', 'prototipacao', 'scrum'], icon: 'icons/fred.svg',
+      category: 'pipeline', labels: ['fred', 'pipeline', 'requisitos', 'arquitetura', 'prototipacao', 'infraestrutura', 'scrum'], icon: 'icons/fred.svg',
     },
     'dhp-anexar-comentario': {
       title: { pt: 'Anexar comentário', en: 'Comment attachment' },
@@ -87,8 +87,8 @@ const index = {
   format: 1,
   title: { pt: 'dhp — Fred e plugins do teintinu', en: 'dhp — Fred and teintinu plugins' },
   description: {
-    pt: 'Plugin único Fred (4 fases) e utilitários para DeepSeek Harness e Antigravity.',
-    en: 'Unified Fred (4-phase pipeline) plugin and utilities for DeepSeek Harness and Antigravity.',
+    pt: 'Plugin único Fred (5 fases) e utilitários para DeepSeek Harness e Antigravity.',
+    en: 'Unified Fred (5-phase pipeline) plugin and utilities for DeepSeek Harness and Antigravity.',
   },
   metadata: { categories, labels, sortKeys: {} },
   plugins,

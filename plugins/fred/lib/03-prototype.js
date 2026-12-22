@@ -103,7 +103,7 @@ const HELP_RULES = [
   '- Leia 01-gather/ e 02-architect/ só para consultar; escreva apenas em 03-prototype/ e tmp/03-prototype/.',
   '- Todo artefato de 02-architect/ deve ser coberto em 03-prototype/ com rastreabilidade explícita.',
   '- Sem arquivos `.sql`: `types/*.ts` usa `arktype` + `parse`/`format`/`convert`; `schema/*.ts` usa `arktype` + DDL/DML; `queries/*.ts` e `statements/*.ts` declaram `input`/`output` + SQL em template string (`sql\`...\``).',
-  '- Sem migrations aqui nem na fase 02 (migrations só em `04-code/`); cenários (`scenarios/*.yml`) recarregam o SQLite `:memory:` do zero.',
+  '- Sem migrations aqui nem na fase 02 (migrations só em `05-code/`); cenários (`scenarios/*.yml`) recarregam o SQLite `:memory:` do zero.',
   '- Cliques na UI acionam processos BPM simulados (`src/lib/bpm.ts`) que executam statements DML e expõem variáveis no Inspetor BPM.',
   '- Testes `.feature` (Gherkin) + `bun:test` validam regras, critérios, permissões e processos (nunca software de produção).',
   '- `!!`, `@@` e `##` são marcas inline após texto na mesma linha; cumpra e conclua com /concluir-marca.',
@@ -154,7 +154,7 @@ async function ensureTmpIgnore(root) {
   const gi = path.join(tmpDir, '.gitignore')
   const current = existsSync(gi) ? await readFile(gi, 'utf8') : ''
   const lines = current ? linesOf(current).filter((l, i, arr) => i < arr.length - 1 || l !== '') : []
-  const wanted = ['01-gather/', '02-architect/', '03-prototype/', '04-code/', 'pipeline/', '.req-backup/']
+  const wanted = ['01-gather/', '02-architect/', '03-prototype/', '04-infrastructure/', '05-code/', 'pipeline/', '.req-backup/']
   let changed = false
   for (const w of wanted) {
     if (!lines.includes(w)) { lines.push(w); changed = true }
@@ -344,7 +344,7 @@ async function scanArch(root) {
         const full = path.join(kindDir, file)
         const text = await readFile(full, 'utf8')
         const m = /^#\s+`([^`]+)`/m.exec(text)
-        const id = m ? m[1] : path.basename(file, '.md')
+        const id = m ? m[1] : path.basename(file, '.md').replace(/^\d+-/, '')
         const featMatch = /\*\*features\.\*\*\s*(.+)$/im.exec(text)
         const features = featMatch ? [...featMatch[1].matchAll(/`([^`]+)`/g)].map((x) => x[1]) : []
         const entry = { id, modulo: mod.name, tipo: kindEntry.name, arquivo: `${ARCH_DIR}/${mod.name}/${kindEntry.name}/${file}`, corpo: text, features }
@@ -609,7 +609,7 @@ function validate(data) {
     errors.push(`${rel}: não use arquivos .sql em ${PROTO_DIR}/; escreva em TypeScript (.ts) com arktype e SQL em template strings (\`sql\`...\`\`)`)
   }
   for (const rel of data.migrationFiles ?? []) {
-    errors.push(`${rel}: migrations não pertencem à fase ${PROTO_DIR} (banco é SQLite :memory: recriado por cenário); migrations só na fase 04-code`)
+    errors.push(`${rel}: migrations não pertencem à fase ${PROTO_DIR} (banco é SQLite :memory: recriado por cenário); migrations só na fase 05-code`)
   }
 
   const allScreenReportText = data.artifacts.filter((a) => a.kind === 'screen' || a.kind === 'report').map((a) => a.text).join('\n')
@@ -658,7 +658,7 @@ function validate(data) {
         errors.push(`${art.rel}: schema precisa conter DDL/DML em template string (\`sql\`CREATE TABLE ...\`\`)`)
       }
       if (SQL_MIGRATION_RE.test(templates)) {
-        errors.push(`${art.rel}: migrations (ALTER/DROP TABLE) não pertencem a ${PROTO_DIR}/; migrations só na fase 04-code`)
+        errors.push(`${art.rel}: migrations (ALTER/DROP TABLE) não pertencem a ${PROTO_DIR}/; migrations só na fase 05-code`)
       }
     }
     if (art.kind === 'query') {
@@ -681,7 +681,7 @@ function validate(data) {
         errors.push(`${art.rel}: statement TypeScript deve declarar explicitamente \`input\` e \`output\` (com arktype)`)
       }
       if (SQL_MIGRATION_RE.test(templates) || /\bCREATE\s+TABLE\b/i.test(templates)) {
-        errors.push(`${art.rel}: DDL fica em schema/*.ts e migrations só na fase 04-code`)
+        errors.push(`${art.rel}: DDL fica em schema/*.ts e migrations só na fase 05-code`)
       }
       if (!SQL_WRITE_RE.test(templates)) {
         errors.push(`${art.rel}: statement DML precisa conter INSERT, UPDATE ou DELETE em template string (para leitura use queries/*.ts)`)
@@ -1440,7 +1440,7 @@ export function apply(ctx, config = {}) {
     return ok({ arquivo: `${PROTO_DIR}/${CONFIG_FILE}`, config: next, diff, mudou: diff.mudou, seco: args.dry_run === true })
   })
 
-  tool('proto_export', 'Exporta snapshot reproduzível do protótipo e aprovações em tmp/03-prototype/export.json para a fase 04-code. Aceita dry_run.', {
+  tool('proto_export', 'Exporta snapshot reproduzível do protótipo e aprovações em tmp/03-prototype/export.json para a fase 05-code. Aceita dry_run.', {
     dry_run: { type: 'boolean', description: 'Relata sem gravar.' },
     raiz: { type: 'string', description: 'Raiz do projeto.' },
   }, async (args, exec) => {

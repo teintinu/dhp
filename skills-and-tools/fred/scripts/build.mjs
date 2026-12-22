@@ -12,7 +12,7 @@ const dshTarget = path.join(repo, 'plugins', 'fred')
 const agyTarget = path.join(repo, 'antigravity', 'fred')
 const dist = path.join(fredSrc, 'dist')
 
-const PHASES = ['01-gather', '02-architect', '03-prototype', '04-code']
+const PHASES = ['01-gather', '02-architect', '03-prototype', '04-infrastructure', '05-code']
 const args = new Set(process.argv.slice(2))
 const check = args.has('--check')
 const makeDist = args.has('--dist')
@@ -23,7 +23,8 @@ const DSH_INDEX = `// Gerado por skills-and-tools/fred/scripts/build.mjs; não e
 import * as gatherEngine from './lib/01-gather.js'
 import * as archEngine from './lib/02-architect.js'
 import * as protoEngine from './lib/03-prototype.js'
-import * as codeEngine from './lib/04-code.js'
+import * as infraEngine from './lib/04-infrastructure.js'
+import * as codeEngine from './lib/05-code.js'
 import { applyFred, inject, name } from './lib/pipeline.js'
 
 export { inject, name }
@@ -35,13 +36,15 @@ export function apply(ctx, config = {}) {
       '01-gather': gatherEngine,
       '02-architect': archEngine,
       '03-prototype': protoEngine,
-      '04-code': codeEngine,
+      '04-infrastructure': infraEngine,
+      '05-code': codeEngine,
     },
     skillFiles: {
       '01-gather': new URL('./skills/01-gather/SKILL.md', import.meta.url),
       '02-architect': new URL('./skills/02-architect/SKILL.md', import.meta.url),
       '03-prototype': new URL('./skills/03-prototype/SKILL.md', import.meta.url),
-      '04-code': new URL('./skills/04-code/SKILL.md', import.meta.url),
+      '04-infrastructure': new URL('./skills/04-infrastructure/SKILL.md', import.meta.url),
+      '05-code': new URL('./skills/05-code/SKILL.md', import.meta.url),
     },
   })
 }
@@ -61,7 +64,8 @@ import { createInterface } from 'node:readline'
 import * as gatherEngine from '../lib/01-gather.js'
 import * as archEngine from '../lib/02-architect.js'
 import * as protoEngine from '../lib/03-prototype.js'
-import * as codeEngine from '../lib/04-code.js'
+import * as infraEngine from '../lib/04-infrastructure.js'
+import * as codeEngine from '../lib/05-code.js'
 import { applyFred } from '../lib/pipeline.js'
 
 const rootAt = process.argv.indexOf('--root')
@@ -80,13 +84,15 @@ applyFred(ctx, {
     '01-gather': gatherEngine,
     '02-architect': archEngine,
     '03-prototype': protoEngine,
-    '04-code': codeEngine,
+    '04-infrastructure': infraEngine,
+    '05-code': codeEngine,
   },
   skillFiles: {
     '01-gather': new URL('../skills/01-gather/SKILL.md', import.meta.url),
     '02-architect': new URL('../skills/02-architect/SKILL.md', import.meta.url),
     '03-prototype': new URL('../skills/03-prototype/SKILL.md', import.meta.url),
-    '04-code': new URL('../skills/04-code/SKILL.md', import.meta.url),
+    '04-infrastructure': new URL('../skills/04-infrastructure/SKILL.md', import.meta.url),
+    '05-code': new URL('../skills/05-code/SKILL.md', import.meta.url),
   },
 })
 
@@ -233,6 +239,16 @@ if (check) {
   for (const [file, contents] of expected) {
     mkdirSync(path.dirname(file), { recursive: true })
     writeFileSync(file, contents)
+  }
+  // Limpa arquivos gerados obsoletos (ex.: 04-code removido após split 04-infrastructure + 05-code)
+  for (const [rootTarget, prefixes] of [
+    [dshTarget, ['index.js', 'lib/', 'skills/']],
+    [agyTarget, ['package.json', 'bin/mcp.js', 'lib/', 'skills/']],
+  ]) {
+    const wanted = new Set([...expected.keys()].filter((f) => f.startsWith(rootTarget + path.sep)).map((f) => path.relative(rootTarget, f).split(path.sep).join('/')))
+    for (const rel of generatedIn(rootTarget, prefixes)) {
+      if (!wanted.has(rel)) rmSync(path.join(rootTarget, rel), { force: true })
+    }
   }
   if (makeDist) await buildDist()
   console.log('ok: plugins/fred e antigravity/fred gerados')

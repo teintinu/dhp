@@ -37,7 +37,7 @@
 
 ## Contratos TypeScript + `arktype` + SQL em template strings
 
-Não crie arquivos `.sql` nem migrations na fase `03-prototype` (migrations existem **somente na fase `04-code`**). O banco `:memory:` é recriado do zero a cada cenário/teste.
+Não crie arquivos `.sql` nem migrations na fase `03-prototype` (migrations existem **somente na fase `05-code`**). O banco `:memory:` é recriado do zero a cada cenário/teste.
 
 ### `src/data/types/<id>.ts` (`arktype` + `parse` / `format` / `convert`)
 

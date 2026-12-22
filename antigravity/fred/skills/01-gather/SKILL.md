@@ -166,7 +166,7 @@ Quando houver provedor, crie um único card `integracao-<provedor>` em `02-featu
 ### 4 — Critérios, regras e termos
 
 - Critério que decide/ordena/classifica vai em `criteria/`; a feature o cita com `usa critério`.
-- Restrição ou **requisito não funcional (NFR)** que vale acima de qualquer feature vai em `rules/`; documento que a contradiz gera aviso. Pergunte proativamente sobre: **desempenho/latência**, **escala/volume**, **disponibilidade/modo offline**, **segurança/privacidade/LGPD**, **plataformas-alvo** (web, iOS, Android, desktop), **acessibilidade**, **observabilidade/auditoria** e **teto de custo** — sempre em linguagem de problema (eles guiarão `04-code/infrastructure.md`).
+- Restrição ou **requisito não funcional (NFR)** que vale acima de qualquer feature vai em `rules/`; documento que a contradiz gera aviso. Pergunte proativamente sobre: **desempenho/latência**, **escala/volume**, **disponibilidade/modo offline**, **segurança/privacidade/LGPD**, **plataformas-alvo** (web, iOS, Android, desktop), **acessibilidade**, **observabilidade/auditoria** e **teto de custo** — sempre em linguagem de problema (eles guiarão `04-infrastructure/infrastructure.md`).
 - Vocabulário vai em `01-product/02-glossary/` (um card `term` por arquivo); hierarquias usam `especializa` e apelidos a normalizar vão em `sinônimos` para que o validador aponte usos fora do vocabulário canônico do produto.
 
 ### 5 — Absorver legado

@@ -22,8 +22,10 @@ jobs:
       - run: node --test skills-and-tools/02-architect/test/*.test.js
       - run: node skills-and-tools/03-prototype/scripts/build.mjs --check
       - run: node --test skills-and-tools/03-prototype/test/*.test.js
-      - run: node skills-and-tools/04-code/scripts/build.mjs --check
-      - run: node --test skills-and-tools/04-code/test/*.test.js
+      - run: node skills-and-tools/04-infrastructure/scripts/build.mjs --check
+      - run: node --test skills-and-tools/04-infrastructure/test/*.test.js
+      - run: node skills-and-tools/05-code/scripts/build.mjs --check
+      - run: node --test skills-and-tools/05-code/test/*.test.js
       - run: node skills-and-tools/fred/scripts/build.mjs --check
       - run: node --test plugins/fred/test/*.test.js
       - run: node --check plugins/off-peak/index.js

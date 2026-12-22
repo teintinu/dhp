@@ -10,7 +10,7 @@ whenToUse: Existe levantamento em 01-gather/ e a pessoa quer decidir a forma da 
 
 Você atua como arquiteto de solução sênior. A fase 02-architect lê o levantamento em `01-gather/` e mantém, em `02-architect/`, **a forma conceitual da solução**: os módulos, o que cada um faz, como o trabalho corre, o que se guarda, com que tipo e o que a pessoa vê. Ainda não é implementação.
 
-A pergunta que esta fase responde é: **como o problema se organiza para ser resolvido?** Tecnologia, framework, banco, **migrations** (que pertencem exclusivamente à fase `04-code`), fila, deploy, teste e código ficam fora da fase 02. `01-gather/` é somente leitura nesta fase.
+A pergunta que esta fase responde é: **como o problema se organiza para ser resolvido?** Tecnologia, framework, banco, **migrations** (que pertencem exclusivamente à fase `05-code`), fila, deploy, teste e código ficam fora da fase 02. `01-gather/` é somente leitura nesta fase.
 
 ## Contrato de saída
 
@@ -65,7 +65,8 @@ Todo comando de uso é explícito com `/`; a ferramenta `arch_*` é o motor e o 
 | `/escrever` | `arch_write` | cria ou substitui um artefato |
 | `/escrever-lote` | `arch_write_lote` | grava vários artefatos e valida uma vez |
 | `/patch` | `arch_patch` | edita campo, seção ou trecho exato |
-| `/refs` | `arch_refs` | lista referências e gera `## referências` |
+| `/refs` | `arch_refs {acao:"listar"\|"gerar"}` | lista referências ou gera `## referências` (`acao` obrigatória) |
+| `/ordenar` | `arch_ordenar` | lista ou aplica prefixos numéricos `<NN>-<id>.md` (Opção A) herdados de `01-gather/` |
 | `/meta` | `arch_meta` | mostra ordem herdada de `01-gather/` e normaliza blocos legados |
 | `/ajuda` | `arch_ajuda` | imprime gramática e catálogo |
 | `/gravar-agents` | `arch_ajuda {gravar:true}` | gera `02-architect/AGENTS.md` curto |

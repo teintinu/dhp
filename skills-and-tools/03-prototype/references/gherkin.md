@@ -10,7 +10,7 @@ Os testes da fase `03-prototype` **nunca testam software implementado**. Eles do
 - permissões por papel (`02-architect/*/roles/`);
 - transições e invariantes de processos BPM (`02-architect/*/processes/`).
 
-Como `04-code/` pode ser implementado em Swift, Kotlin, Rust, Go ou TypeScript, os cenários Gherkin (`.feature`) funcionam como **documentação universal**, enquanto os arquivos `tests/*.test.ts` em `bun:test` garantem que os cenários, papéis e o motor BPM simulado são internamente consistentes.
+Como `05-code/` pode ser implementado em Swift, Kotlin, Rust, Go ou TypeScript, os cenários Gherkin (`.feature`) funcionam como **documentação universal**, enquanto os arquivos `tests/*.test.ts` em `bun:test` garantem que os cenários, papéis e o motor BPM simulado são internamente consistentes.
 
 ## Exemplo de `src/data/features/<id>.feature`
 

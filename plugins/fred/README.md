@@ -1,15 +1,15 @@
-# Fred (`@teintinu/dhp-fred`)
+# Fred — Plugin Unificado DSH (`@teintinu/dhp-fred`)
 
-> plugin único para o DeepSeek Harness (DSH) que consolida as 4 fases (`01-gather` → `02-architect` → `03-prototype` → `04-code`) com trava de fase em runtime, portões de avanço e time Scrum paralelo na fase `04-code`.
+> Plugin único do DeepSeek Harness que conduz o ciclo completo em **5 fases**: `01-gather` → `02-architect` → `03-prototype` → `04-infrastructure` → `05-code`.
 
-Este bundle é **gerado** a partir das fontes únicas em `skills-and-tools/{01-gather,02-architect,03-prototype,04-code,fred}` via `node skills-and-tools/fred/scripts/build.mjs`. Não edite `index.js`, `lib/` nem `skills/` diretamente.
+Este bundle é **gerado** a partir das fontes únicas em `skills-and-tools/{01-gather,02-architect,03-prototype,04-infrastructure,05-code,fred}` via `node skills-and-tools/fred/scripts/build.mjs`. Não edite os arquivos gerados manualmente.
 
-## O que oferece
+## Destaques
 
-- **Preset único `Fred (4 fases)`**, começando sempre por `01-gather`.
-- **Quatro skills carregadas** (`01-gather`, `02-architect`, `03-prototype`, `04-code`) e todas as ferramentas (`pipeline_*`, `req_*`, `arch_*`, `proto_*`, `code_*`).
-- **Trava de fase em runtime**: consulta de fases anteriores é sempre permitida; escrita fora da fase ativa é bloqueada até o avanço via portão (`/avancar`) ou reabertura explícita (`/reabrir-fase`).
-- **Escopo seletivo** na transição `01 → 02` + ferramenta `/pendentes` (`arch_pendentes`) para acompanhar o que já está ou falta em `02-architect/`.
-- **Protótipo único Vite + TypeScript + Bun** em `03-prototype/` com SQLite `:memory:` em TypeScript + `arktype` (`types/*.ts`, `schema/*.ts`, `queries/*.ts`, `statements/*.ts`), simulador/Inspetor BPM, `/pendentes` e testes Gherkin + `bun:test`.
-- **Time Scrum paralelo** em `04-code/` com Sprint 0 (`infrastructure.md` + `/aprovar-infra`), versão única SemVer (`VERSION` + `/versao`), migrations exclusivas da fase 04, manifesto de submodules git (`subprojetos.json`) e workflows GitHub Actions (`alpha`, `beta`, `prod` + A/B).
-- **Git independente na fase 04 com PR obrigatório**: o time pode criar worktrees/branches e executar `git add`/`commit`/`push`/tags livremente, mas sempre cria o PR e aplica/mergea o PR para registrar cada mudança no histórico do GitHub.
+- **Início garantido em `01-gather`** mesmo quando pastas de fases posteriores já existem.
+- **Trava de fase em runtime**: fases anteriores são somente leitura; escrita fora da fase ativa é bloqueada.
+- **Escopo seletivo** na transição `01 → 02`, ferramenta `/pendentes` (`arch_pendentes`) e prefixos numéricos `<NN>-<id>.md` (Opção A via `/ordenar`) herdados de `01-gather/` sem alterar identificadores.
+- **Protótipo único Vite + TypeScript + Bun** em `03-prototype/` com SQLite `:memory:` em TypeScript + `arktype`, simulador/Inspetor BPM, `/pendentes` e testes Gherkin + `bun:test`.
+- **Revisão contínua de infraestrutura** em `04-infrastructure/` (`infrastructure.md`, `subprojetos.json`, `experimentos.md`, `/aprovar-infra`) reativada sempre que novos NFRs/módulos aumentarem a complexidade.
+- **Time Scrum paralelo 100% autônomo** em `05-code/` com versão única SemVer (`05-code/VERSION` + `/versao` + `git tag v<VERSION>` exclusiva da fase 05), migrations reais de banco, submodules git e workflows GitHub Actions (`alpha`, `beta`, `prod` + A/B).
+- **Git independente na fase `05-code` com PR obrigatório**: worktrees/branches/commits/tags livres, sem push direto em `main`/`master` (sempre criar e aplicar/mergear o PR).

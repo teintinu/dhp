@@ -1,6 +1,6 @@
 # Gramática dos artefatos
 
-Todo artefato é um arquivo markdown em `02-architect/<módulo>/<pasta>/<id>.md`, com um módulo à parte: `02-architect/README.md` guarda o índice.
+Todo artefato é um arquivo markdown em `02-architect/<módulo>/<pasta>/[<PREFIXO_NUMERICO>-]<id>.md`, com um módulo à parte: `02-architect/README.md` guarda o índice (módulos não usam prefixo numérico para manter caminhos estáveis).
 
 ## Forma comum
 
@@ -18,7 +18,7 @@ Todo artefato começa com título e resumo `>`; depois vêm campos e seções. N
 conteúdo
 ````
 
-- a primeira linha é `# \`<id>\`` e o id é igual ao nome do arquivo
+- a primeira linha é `# \`<id>\`` e o `<id>` é igual apenas ao `<IDENTIFICADOR>` do arquivo — o `<PREFIXO_NUMERICO>-` opcional (ex.: `01-abrir-pedido.md`) **não faz parte do identificador**
 - a segunda linha não vazia é o resumo `> ...`: obrigatório em todo arquivo de documentação
 - não escreva `Importância`/`Prioridade` no markdown; a prioridade pertence à fase 01
 - campos são linhas `**rótulo.** valor` antes da primeira seção
@@ -29,10 +29,12 @@ conteúdo
 
 O validador confere campos e seções obrigatórios, cabeçalho e mínimo de linhas das tabelas, identificador, unicidade por tipo, módulo, tipos de dado e referências.
 
-## Prioridade herdada (não escrita no markdown)
+## Prioridade herdada e prefixo numérico (não escrita no markdown)
 
-A prioridade pertence à fase `01-gather/` e é definida pela ordem dos prefixos. Em `02-architect/` ela é apenas herdada das features citadas em `**features.**`; quando precisar aparecer nos arquivos da fase 02, pode aparecer apenas nos nomes de arquivos/pastas, nunca como campo ou bloco no markdown.
+A prioridade pertence à fase `01-gather/`, onde o `<PREFIXO_NUMERICO>` é controlado manualmente pelo PO (ou `/ordenar`). Em `02-architect/`, essa prioridade é **herdada** das features citadas em `**features.**` e aplicada nos nomes dos arquivos no formato `<PREFIXO_NUMERICO>-<IDENTIFICADOR>.md` (Opção A: 2+ dígitos sequenciais por pasta `<módulo>/<tipo>/`, mantendo `<id>.md` para artefatos sem feature direta).
 
+- o `<PREFIXO_NUMERICO>` é apenas informação de prioridade; nunca entra no título `# \`<id>\`` nem nas referências em crase
+- `arch_ordenar {acao:"listar"}` mostra o plano de prefixos herdados e `arch_ordenar {acao:"aplicar"}` (com `dry_run`) renomeia os arquivos sem alterar conteúdo nem quebrar referências
 - não se escreve `Importância`/`Prioridade` em artefato nem no `TODO.md`
 - `arch_status`, `arch_meta` e a revisão mostram a ordem herdada (`derivado: true`, `editavel: false`) e a origem nas features
 - `arch_meta {acao:"normalizar", dry_run:true}` relata blocos manuais legados; aplicado, remove-os com relatório por arquivo

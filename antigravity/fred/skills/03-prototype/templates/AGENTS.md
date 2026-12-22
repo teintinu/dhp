@@ -5,7 +5,7 @@
 - Leia 01-gather/ e 02-architect/ só para consultar; escreva apenas em 03-prototype/ e tmp/03-prototype/.
 - Todo artefato de 02-architect/ deve ser coberto em 03-prototype/ com rastreabilidade explícita.
 - Sem arquivos `.sql`: `types/*.ts` usa `arktype` + `parse`/`format`/`convert`; `schema/*.ts` usa `arktype` + DDL/DML; `queries/*.ts` e `statements/*.ts` declaram `input`/`output` + SQL em template string (`sql\`...\``).
-- Sem migrations aqui nem na fase 02 (migrations só em `04-code/`); cenários (`scenarios/*.yml`) recarregam o SQLite `:memory:` do zero.
+- Sem migrations aqui nem na fase 02 (migrations só em `05-code/`); cenários (`scenarios/*.yml`) recarregam o SQLite `:memory:` do zero.
 - Cliques na UI acionam processos BPM simulados (`src/lib/bpm.ts`) que executam statements DML e expõem variáveis no Inspetor BPM.
 - Testes `.feature` (Gherkin) + `bun:test` validam regras, critérios, permissões e processos (nunca software de produção).
 - Apenas estado consolidado (sem histórico/changelog nos arquivos) e zero índices/contadores versionados.

@@ -331,16 +331,70 @@ function derivedMeta(data, art) {
   }
 }
 
+const FILE_PREFIX_RE = /^(\d+)-(.+)$/
+
+/** Separa `<PREFIXO_NUMERICO>-<IDENTIFICADOR>` do nome do arquivo (o prefixo numérico é prioridade e não faz parte do id). */
+function splitFilePrefix(fileOrBase) {
+  const base = path.basename(String(fileOrBase), '.md')
+  const match = FILE_PREFIX_RE.exec(base)
+  return match ? { prefixo: match[1], id: match[2], base } : { prefixo: null, id: base, base }
+}
+
+/** Calcula o plano Opção A de prefixos numéricos (2+ dígitos sequenciais por pasta `<modulo>/<tipo>/`) herdados da prioridade de `01-gather/`. */
+function computePrefixPlan(data) {
+  const byDir = new Map()
+  for (const art of data.artifacts) {
+    const dir = path.dirname(art.file)
+    if (!byDir.has(dir)) byDir.set(dir, [])
+    byDir.get(dir).push(art)
+  }
+  const plan = []
+  for (const [dir, arts] of [...byDir.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+    const decorated = arts.map((art) => {
+      const meta = derivedMeta(data, art)
+      const hasFeature = Number.isFinite(meta.posicao)
+      return { art, meta, hasFeature, rank: hasFeature ? meta.posicao : Number.MAX_SAFE_INTEGER }
+    })
+    decorated.sort((a, b) => a.rank - b.rank || a.art.id.localeCompare(b.art.id))
+    const withFeature = decorated.filter((item) => item.hasFeature)
+    const width = Math.max(2, String(withFeature.length || 1).length)
+    let seq = 0
+    for (const item of decorated) {
+      const expectedPrefix = item.hasFeature ? String(++seq).padStart(width, '0') : null
+      const expectedName = expectedPrefix ? `${expectedPrefix}-${item.art.id}.md` : `${item.art.id}.md`
+      const currentName = path.basename(item.art.file)
+      const expectedFile = path.join(dir, expectedName)
+      plan.push({
+        id: item.art.id,
+        tipo: item.art.tipo,
+        modulo: item.art.modulo,
+        origem: item.meta.origem,
+        ordemGather: item.meta.ordem,
+        prefixoAtual: splitFilePrefix(currentName).prefixo,
+        prefixoEsperado: expectedPrefix,
+        de: repoRel(data, item.art.file),
+        para: repoRel(data, expectedFile),
+        fromFull: item.art.file,
+        toFull: expectedFile,
+        mudou: currentName !== expectedName,
+      })
+    }
+  }
+  return plan
+}
+
 function parseArtifact(file, text, modulo, tipo) {
   const lines = linesOf(text)
   let index = 0
   while (index < lines.length && !lines[index].trim()) index++
   const head = index < lines.length ? /^#\s+`([^`]+)`\s*$/.exec(lines[index]) : null
+  const parsedFile = splitFilePrefix(file)
   const art = {
     file,
     modulo,
     tipo,
-    id: head ? head[1] : path.basename(file, '.md'),
+    prefixo: parsedFile.prefixo,
+    id: head ? head[1] : parsedFile.id,
     titleOk: Boolean(head),
     titleLine: index,
     summary: '',
@@ -855,12 +909,22 @@ function validate(data) {
     error(`identificador \`${dupe.second.id}\` duplicado em ${dupe.second.tipo}: ${locOf(dupe.first)} e ${locOf(dupe.second)}`)
   }
 
+  const prefixPlanByFile = new Map(computePrefixPlan(data).map((item) => [item.fromFull, item]))
+
   for (const art of data.artifacts) {
     const spec = KINDS[art.tipo]
     const where = `${art.tipo}/${art.modulo}/${art.id}`
     if (!art.titleOk) error(`${where}: a primeira linha precisa ser "# \`${art.id}\`"`)
     if (!ID_RE.test(art.id)) error(`${where}: identificador inválido (minúsculas, números e hífen)`)
-    if (path.basename(art.file, '.md') !== art.id) error(`${where}: nome do arquivo difere do identificador`)
+    const parsedName = splitFilePrefix(art.file)
+    if (parsedName.id !== art.id) {
+      error(`${where}: identificador do arquivo (\`${parsedName.id}\`) difere do título (\`${art.id}\`); o prefixo numérico opcional não faz parte do identificador`)
+    }
+    const planItem = prefixPlanByFile.get(art.file)
+    if (parsedName.prefixo !== null && planItem && planItem.mudou) {
+      const esperado = planItem.prefixoEsperado ? `${planItem.prefixoEsperado}-` : 'sem prefixo'
+      warn(`${where}: prefixo numérico \`${parsedName.prefixo}-\` difere da prioridade herdada de 01-gather/ (${esperado}); use arch_ordenar {acao:"aplicar"}`)
+    }
     if (!art.summaryOk) error(`${where}: falta o resumo "> ..." depois do título`)
     if (findMetaBlock(art.lines) || art.lines.some((line) => /^\s*\*\*(import[aâ]ncia|prioridade)\.\*\*/i.test(line))) {
       warn(`${where}: prioridade escrita no markdown; ela pertence à fase 01 e em 02 só pode aparecer em nomes de arquivos/pastas; use arch_meta normalizar`)
@@ -1521,8 +1585,9 @@ const COMMANDS = [
   { comando: '/escrever', ferramenta: 'arch_write', quando: 'cria ou substitui um artefato' },
   { comando: '/escrever-lote', ferramenta: 'arch_write_lote', quando: 'grava vários artefatos e valida uma vez' },
   { comando: '/patch', ferramenta: 'arch_patch', quando: 'edita campo, seção ou trecho exato' },
-  { comando: '/refs', ferramenta: 'arch_refs', quando: 'lista referências e gera ## referências' },
-  { comando: '/meta', ferramenta: 'arch_meta', quando: 'mostra prioridade derivada de 01-gather/ e normaliza blocos manuais' },
+  { comando: '/refs', ferramenta: 'arch_refs {acao:"listar"|"gerar"}', quando: 'lista referências ou gera ## referências (acao obrigatória)' },
+  { comando: '/ordenar', ferramenta: 'arch_ordenar', quando: 'lista ou aplica prefixos numéricos <NN>-<id>.md herdados de 01-gather/' },
+  { comando: '/meta', ferramenta: 'arch_meta', quando: 'mostra prioridade herdada de 01-gather/ e normaliza blocos manuais' },
   { comando: '/ajuda', ferramenta: 'arch_ajuda', quando: 'imprime gramática e catálogo de comandos' },
   { comando: '/gravar-agents', ferramenta: 'arch_ajuda {gravar:true}', quando: 'gera 02-architect/AGENTS.md curto' },
 ]
@@ -1533,9 +1598,9 @@ const HELP_RULES = [
   '',
   '> regras de escrita da forma conceitual; sem tecnologia, framework, banco, fila, deploy ou código.',
   '- Leia 01-gather/ só para consultar; nunca edite 01-gather/ nesta fase.',
-  '- Cada módulo nasce no índice 02-architect/README.md; um artefato por arquivo em <módulo>/<tipo>/<id>.md.',
-  '- Todo artefato tem título com o id entre crases, resumo `>` e termina com `## referências`.',
-  '- A prioridade pertence à fase 01 (ordem dos prefixos); em 02 não se escreve Importância/Prioridade no markdown.',
+  '- Cada módulo nasce em 02-architect/README.md; artefatos em <módulo>/<tipo>/[<NN>-]<id>.md (prefixo numérico é prioridade herdada de 01, nunca parte do id).',
+  '- Todo artefato tem título com `# `<id>``, resumo `>` e termina com `## referências`.',
+  '- A prioridade pertence à fase 01; em 02 nunca se escreve Importância/Prioridade no markdown (herança via /ordenar).',
   '- Só statement escreve entidade; query só lê; evento é fato; todo campo tem tipo e validação.',
   '- `!!`, `@@` e `##` são marcas inline depois de texto na mesma linha; cumpra e remova com /concluir-marca.',
   '- Relações são citações em crase; nada é citado sem existir. O validador agrega referência quebrada por causa.',
@@ -1543,7 +1608,7 @@ const HELP_RULES = [
   '- Estado operacional em `tmp/02-architect/`; revisão incremental por hash sem tocar documentos.',
   '- Comandos de leitura: /status /buscar /abrir /listar /validar /portao /grafo /referencias /requisitos /pendentes /marcas /concluir-marca /todo /diff.',
   '- Comandos de revisão: /revisar /revisar-arquivo /registrar /revisar-tudo /diff-revisao /concluir-revisao.',
-  '- Comandos de escrita: /semear /modulos /escrever /escrever-lote /patch /refs /meta /limpar-todo /gravar-agents.',
+  '- Comandos de escrita: /semear /modulos /escrever /escrever-lote /patch /refs /ordenar /meta /limpar-todo /gravar-agents.',
   '- Use /ajuda para gramática e catálogo; corrija com /patch ou /escrever, um arquivo por vez.',
   '- git add, git commit e git push só sob pedido explícito da pessoa.',
 ]
@@ -1885,7 +1950,8 @@ export function apply(ctx, config = {}) {
     if (!data.modules.some((mod) => mod.id === args.modulo)) {
       throw new Error(`módulo \`${args.modulo}\` não está em ${INDEX_FILE}; use arch_modules antes`)
     }
-    const file = path.join(data.arch, args.modulo, args.tipo, `${args.id}.md`)
+    const existing = data.artifacts.find((art) => art.modulo === args.modulo && art.tipo === args.tipo && art.id === args.id)
+    const file = existing ? existing.file : path.join(data.arch, args.modulo, args.tipo, `${args.id}.md`)
     const before = existsSync(file) ? await readFile(file, 'utf8') : ''
     const content = String(args.conteudo).replace(/\s+$/, '') + '\n'
     const diff = diffLines(before, content)
@@ -1924,7 +1990,8 @@ export function apply(ctx, config = {}) {
         if (!KINDS[item.tipo]) throw new Error(`tipo inválido: ${item.tipo}`)
         if (!ID_RE.test(item.id)) throw new Error(`identificador inválido: ${item.id}`)
         if (!data.modules.some((mod) => mod.id === item.modulo)) throw new Error(`módulo \`${item.modulo}\` fora de ${INDEX_FILE}`)
-        const file = path.join(data.arch, item.modulo, item.tipo, `${item.id}.md`)
+        const existing = data.artifacts.find((art) => art.modulo === item.modulo && art.tipo === item.tipo && art.id === item.id)
+        const file = existing ? existing.file : path.join(data.arch, item.modulo, item.tipo, `${item.id}.md`)
         const before = existsSync(file) ? await readFile(file, 'utf8') : ''
         const content = String(item.conteudo).replace(/\s+$/, '') + '\n'
         const exists = Boolean(before)
@@ -2123,15 +2190,16 @@ export function apply(ctx, config = {}) {
     return ok({ id: args.id, total: page.total, referencias: page.itens, exibidos: page.exibidos, omitidos: page.omitidos, cursor: page.cursor, aviso: page.aviso })
   })
 
-  tool('arch_refs', 'Referências de saída: lista o que um artefato cita e gera a seção ## referências ao final dos artefatos que ainda não têm.', {
-    acao: { type: 'string', description: 'listar (padrão) ou gerar.' },
+  tool('arch_refs', 'Referências de saída: lista o que um artefato cita (acao="listar") ou gera a seção ## referências ao final dos artefatos que ainda não têm (acao="gerar"). Sempre informe acao.', {
+    acao: { type: 'string', required: true, description: 'Obrigatória: "listar" (somente leitura) ou "gerar" (escrita de ## referências).' },
     id: { type: 'string', description: 'Na ação listar: identificador do artefato; na gerar, limita a um artefato.' },
     tipo: { type: 'string', description: 'Na ação listar/gerar: desempata o tipo.' },
     dry_run: { type: 'boolean', description: 'Na ação gerar: mostra os diffs sem gravar.' },
     raiz: { type: 'string', description: 'Raiz do projeto.' },
   }, async (args, exec) => {
     const data = await load(rootOf(args, exec))
-    const action = accentless(args.acao || 'listar')
+    if (!clean(args.acao)) throw new Error('informe acao obrigatória: "listar" ou "gerar"')
+    const action = accentless(args.acao)
 
     if (action === 'listar') {
       const art = find(data, args.id, args.tipo)
@@ -2169,7 +2237,58 @@ export function apply(ctx, config = {}) {
       return ok(result)
     }
 
-    throw new Error(`ação inválida: ${args.acao}`)
+    throw new Error(`ação inválida: ${args.acao}; use "listar" ou "gerar"`)
+  })
+
+  tool('arch_ordenar', 'Herda a prioridade de 01-gather/ e aplica prefixos numéricos sequenciais por pasta (<NN>-<id>.md, Opção A) nos arquivos de 02-architect/ sem alterar o identificador nem o conteúdo. Aceita dry_run.', {
+    acao: { type: 'string', description: 'listar (padrão, somente leitura) ou aplicar (renomeia arquivos).' },
+    modulo: { type: 'string', description: 'Opcional: limita a um módulo.' },
+    tipo: { type: 'string', description: 'Opcional: limita a um tipo de pasta.' },
+    dry_run: { type: 'boolean', description: 'Na ação aplicar: mostra as renomeações sem tocar no disco.' },
+    raiz: { type: 'string', description: 'Raiz do projeto.' },
+  }, async (args, exec) => {
+    const data = await load(rootOf(args, exec))
+    const action = accentless(args.acao || 'listar')
+    let plan = computePrefixPlan(data)
+    if (clean(args.modulo)) plan = plan.filter((item) => item.modulo === clean(args.modulo))
+    if (clean(args.tipo)) plan = plan.filter((item) => item.tipo === clean(args.tipo))
+    const changes = plan.filter((item) => item.mudou)
+    const publicPlan = plan.map(({ fromFull, toFull, ...rest }) => rest)
+
+    if (action === 'listar') {
+      return ok({
+        regra: 'prefixo numérico (<PREFIXO_NUMERICO>-<IDENTIFICADOR>.md) é informação de prioridade herdada de 01-gather/ por pasta (Opção A) e não faz parte do identificador',
+        total: publicPlan.length,
+        pendentes: changes.length,
+        itens: publicPlan,
+      })
+    }
+
+    if (action === 'aplicar') {
+      if (!changes.length) {
+        return ok({ renomeados: 0, plano: [], mudou: false, semAlteracao: true, seco: args.dry_run === true, ...validationSummary(validate(data)) })
+      }
+      if (args.dry_run !== true) {
+        const temps = []
+        for (let i = 0; i < changes.length; i++) {
+          const item = changes[i]
+          const tmpFile = path.join(path.dirname(item.fromFull), `.fred-rename-${process.pid}-${i}-${path.basename(item.toFull)}`)
+          await rename(item.fromFull, tmpFile)
+          temps.push({ tmpFile, toFull: item.toFull })
+        }
+        for (const item of temps) await rename(item.tmpFile, item.toFull)
+      }
+      const nextData = args.dry_run === true ? data : await load(data.main)
+      return ok({
+        renomeados: changes.length,
+        plano: changes.map(({ de, para, id, prefixoAtual, prefixoEsperado }) => ({ id, de, para, prefixoAtual, prefixoEsperado })),
+        mudou: true,
+        seco: args.dry_run === true,
+        ...validationSummary(validate(nextData)),
+      })
+    }
+
+    throw new Error(`ação inválida: ${args.acao}; use "listar" ou "aplicar"`)
   })
 
   tool('arch_requirements', 'Lê o levantamento em 01-gather/ sem varrer arquivos: um bloco pelo identificador ou a lista de features com cobertura.', {

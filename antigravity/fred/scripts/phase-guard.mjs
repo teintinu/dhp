@@ -2,24 +2,21 @@
 /**
  * Guardrail PreToolUse do plugin Antigravity `fred`:
  * 1. Bloqueia escrita direta em pastas de fases diferentes da fase ativa em `tmp/pipeline/state.json`.
- * 2. Nas fases interativas (01-gather, 02-architect, 03-prototype), força confirmação explícita antes de
- *    qualquer comando `git add`, `git commit`, `git push` ou `git tag`.
- * 3. Na fase `04-code`, o time Scrum paralelo é independente: pode criar worktrees/branches e executar
- *    `git add`, `git commit`, `git push` e tags de release conforme necessário, sempre criando o PR e
- *    aplicando/merging o PR para registrar cada mudança no histórico do GitHub.
+ * 2. Nas fases interativas (01-gather, 02-architect, 03-prototype, 04-infrastructure), força confirmação
+ *    explícita antes de qualquer comando `git add`, `git commit`, `git push` ou `git tag`.
+ * 3. Na fase autônoma `05-code`, libera worktrees/branches, `git add`, `git commit`, `git tag` e
+ *    `git push` para branches de feature/PR, mas BLOQUEIA (`deny`) `git push` direto para `main`/`master`
+ *    (sempre criar o PR e aplicar/mergear o PR para registrar cada mudança no histórico do GitHub).
  */
+import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
-const PHASES = ['01-gather', '02-architect', '03-prototype', '04-code']
-const GIT_WRITE_RE = /\bgit\s+(add|commit|push|tag)\b/i
+const PHASES = ['01-gather', '02-architect', '03-prototype', '04-infrastructure', '05-code']
+const GIT_WRITE_RE = /\bgit\s+(?:-C\s+\S+\s+)?(add|commit|push|tag)\b/i
 
 function readStdin() {
-  try {
-    return readFileSync(0, 'utf8')
-  } catch {
-    return ''
-  }
+  try { return readFileSync(0, 'utf8') } catch { return '' }
 }
 
 function activePhase(cwd) {
@@ -42,6 +39,49 @@ function phaseOfFilePath(targetPath) {
   return null
 }
 
+function currentGitBranch(cwd) {
+  try {
+    return execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8').trim()
+  } catch {
+    return ''
+  }
+}
+
+function isProtectedRef(token) {
+  const clean = String(token || '').replace(/^['"]|['"]$/g, '').replace(/^\+/, '')
+  const dest = clean.includes(':') ? clean.split(':').pop() : clean
+  return /^(refs\/heads\/)?(main|master)$/i.test(dest)
+}
+
+function isDirectPushToProtectedBranch(cmd, cwd) {
+  const segments = String(cmd || '').split(/(?:&&|\|\||;|\|)/)
+  for (const seg of segments) {
+    const match = /\bgit\b[\s\S]*?\bpush\b(.*)$/i.exec(seg)
+    if (!match) continue
+    const tokens = match[1].trim().split(/\s+/).filter(Boolean)
+    let isTagsOnly = false
+    const positionals = []
+    for (let i = 0; i < tokens.length; i++) {
+      const t = tokens[i]
+      if (t === '--tags') { isTagsOnly = true; continue }
+      if (t === '--all' || t === '--mirror') return true
+      if (/^--(repo|receive-pack|exec|push-option|signed|force-with-lease)$/.test(t)) { i++; continue }
+      if (t.startsWith('-')) continue
+      positionals.push(t)
+    }
+    if (isTagsOnly && positionals.length <= 1) continue
+    // Se algum argumento (refspec/branch) aponta para main/master, bloqueia
+    if (positionals.slice(1).some(isProtectedRef)) return true
+    if (positionals.length === 1 && isProtectedRef(positionals[0])) return true
+    // Push sem refspec explícito enquanto o HEAD local está em main/master
+    if (positionals.length <= 1) {
+      const branch = currentGitBranch(cwd)
+      if (/^(main|master)$/i.test(branch)) return true
+    }
+  }
+  return false
+}
+
 function respond(payload) {
   process.stdout.write(`${JSON.stringify(payload)}\n`)
   process.exit(0)
@@ -51,11 +91,7 @@ const raw = readStdin().trim()
 if (!raw) respond({ decision: 'allow' })
 
 let event
-try {
-  event = JSON.parse(raw)
-} catch {
-  respond({ decision: 'allow' })
-}
+try { event = JSON.parse(raw) } catch { respond({ decision: 'allow' }) }
 
 const toolName = event?.toolCall?.name || ''
 const args = event?.toolCall?.args || {}
@@ -75,11 +111,17 @@ if (toolName === 'write_to_file' || toolName === 'replace_file_content') {
 
 if (toolName === 'run_command') {
   const cmd = String(args.CommandLine || '')
-  const autonomous = currentPhase === '04-code'
-  if (!autonomous && GIT_WRITE_RE.test(cmd)) {
+  if (currentPhase === '05-code') {
+    if (isDirectPushToProtectedBranch(cmd, cwd)) {
+      respond({
+        decision: 'deny',
+        reason: 'Fred (05-code): push direto para main/master é bloqueado. Envie para uma branch de feature/release e crie e aplique/mergee o PR para registrar a mudança no histórico do GitHub.',
+      })
+    }
+  } else if (GIT_WRITE_RE.test(cmd)) {
     respond({
       decision: 'force_ask',
-      reason: `Fred (${currentPhase}): git add/commit/push/tag exige autorização explícita da pessoa. Na fase 04-code o time é independente, mas deve sempre criar o PR e aplicar/merging o PR para registrar cada mudança no histórico do GitHub.`,
+      reason: `Fred (${currentPhase}): git add/commit/push/tag exige autorização explícita da pessoa. Na fase 05-code o time é independente em branches/worktrees, sempre criando e aplicando/mergeando o PR.`,
     })
   }
 }

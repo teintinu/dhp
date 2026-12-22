@@ -1,21 +1,21 @@
 /**
- * Fred — Orquestrador unificado do pipeline de 4 fases:
- *   01-gather → 02-architect → 03-prototype → 04-code
+ * Fred — Orquestrador unificado do pipeline de 5 fases:
+ *   01-gather → 02-architect → 03-prototype → 04-infrastructure → 05-code
  *
  * - Inicia sempre em `01-gather` (mesmo que pastas de fases posteriores já existam).
  * - Persiste o estado do pipeline em `tmp/pipeline/state.json`.
  * - Aplica trava de fase em runtime: leitura de fases anteriores é permitida; escrita fora da fase ativa é bloqueada.
- * - Valida portões reais antes de avançar; nunca pula fase e nunca executa git add/commit/push/tag.
+ * - Valida portões reais antes de avançar; nunca pula fase e nunca executa git add/commit/push/tag nas ferramentas.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 
 export const name = 'dhp-fred'
 export const inject = ['tools', 'skills', 'workingDirectory']
 
-export const PHASES = ['01-gather', '02-architect', '03-prototype', '04-code']
+export const PHASES = ['01-gather', '02-architect', '03-prototype', '04-infrastructure', '05-code']
 const STATE_PARENT = 'tmp'
 const PIPELINE_REL = `${STATE_PARENT}/pipeline`
 const STATE_FILE = 'state.json'
@@ -24,10 +24,11 @@ const PHASE_PREFIX = {
   '01-gather': 'req_',
   '02-architect': 'arch_',
   '03-prototype': 'proto_',
-  '04-code': 'code_',
+  '04-infrastructure': 'infra_',
+  '05-code': 'code_',
 }
 
-// Ferramentas estritamente de leitura (permitidas mesmo fora da fase ativa para consulta de fases anteriores).
+// Ferramentas estritamente de leitura (permitidas mesmo fora da fase ativa para consulta e economia de tokens).
 const READ_ONLY_TOOLS = new Set([
   // 01-gather
   'req_status', 'req_find', 'req_get', 'req_references', 'req_validate', 'req_audit',
@@ -36,10 +37,13 @@ const READ_ONLY_TOOLS = new Set([
   'arch_status', 'arch_find', 'arch_get', 'arch_list', 'arch_validate', 'arch_graph',
   'arch_references', 'arch_requirements', 'arch_diff',
   // 03-prototype
-  'proto_status', 'proto_list', 'proto_find', 'proto_get', 'proto_origin', 'proto_validate',
+  'proto_status', 'proto_pendentes', 'proto_list', 'proto_find', 'proto_get', 'proto_origin', 'proto_validate',
   'proto_graph', 'proto_references', 'proto_refs', 'proto_diff',
-  // 04-code
-  'code_status', 'code_list', 'code_find', 'code_get', 'code_origin', 'code_validate',
+  // 04-infrastructure
+  'infra_status', 'infra_pendentes', 'infra_list', 'infra_find', 'infra_get', 'infra_origin', 'infra_validate',
+  'infra_graph', 'infra_references', 'infra_refs', 'infra_diff',
+  // 05-code
+  'code_status', 'code_pendentes', 'code_list', 'code_find', 'code_get', 'code_origin', 'code_validate',
   'code_graph', 'code_rastreabilidade', 'code_references', 'code_refs', 'code_diff',
 ])
 
@@ -51,18 +55,19 @@ function isWriteInvocation(toolName, args = {}) {
     return false
   }
   const acao = String(args?.acao || '').toLowerCase()
-  if (['req_marca', 'arch_marca', 'proto_marca', 'code_marca'].includes(toolName)) return acao === 'concluir'
-  if (['req_todo', 'arch_todo', 'proto_todo', 'code_todo'].includes(toolName)) return acao && acao !== 'listar'
-  if (['req_meta', 'arch_meta', 'proto_meta', 'code_meta'].includes(toolName)) return acao && acao !== 'listar'
-  if (['req_ajuda', 'arch_ajuda', 'proto_ajuda', 'code_ajuda'].includes(toolName)) return args.gravar === true
+  if (['req_marca', 'arch_marca', 'proto_marca', 'infra_marca', 'code_marca'].includes(toolName)) return acao === 'concluir'
+  if (['req_todo', 'arch_todo', 'proto_todo', 'infra_todo', 'code_todo'].includes(toolName)) return Boolean(acao) && acao !== 'listar'
+  if (['req_meta', 'arch_meta', 'proto_meta', 'infra_meta', 'code_meta'].includes(toolName)) return Boolean(acao) && acao !== 'listar'
+  if (['req_ajuda', 'arch_ajuda', 'proto_ajuda', 'infra_ajuda', 'code_ajuda'].includes(toolName)) return args.gravar === true
   if (['req_mapa'].includes(toolName)) return args.gravar === true
-  if (['req_ordenar'].includes(toolName)) return acao && acao !== 'listar'
-  if (['arch_modules'].includes(toolName)) return acao && acao !== 'listar'
-  if (['arch_refs'].includes(toolName)) return !acao || acao === 'gerar'
-  if (['arch_pendentes'].includes(toolName)) return acao && acao !== 'listar'
-  if (['req_review', 'arch_review', 'proto_review', 'code_review'].includes(toolName)) return acao === 'registrar'
-  if (['req_revisao', 'arch_revisao', 'proto_revisao', 'code_revisao'].includes(toolName)) return !['estado', 'diff'].includes(acao)
-  if (['code_subprojetos', 'code_backlog', 'code_sprint'].includes(toolName)) return acao && acao !== 'listar'
+  if (['req_ordenar', 'arch_ordenar'].includes(toolName)) return Boolean(acao) && acao !== 'listar'
+  if (['arch_modules'].includes(toolName)) return Boolean(acao) && acao !== 'listar'
+  if (['arch_refs'].includes(toolName)) return acao !== 'listar'
+  if (['arch_pendentes'].includes(toolName)) return Boolean(acao) && acao !== 'listar'
+  if (['req_review', 'arch_review', 'proto_review', 'infra_review', 'code_review'].includes(toolName)) return acao === 'registrar'
+  if (['req_revisao', 'arch_revisao', 'proto_revisao', 'infra_revisao', 'code_revisao'].includes(toolName)) return !['estado', 'diff'].includes(acao)
+  if (['infra_subprojetos', 'code_backlog', 'code_sprint'].includes(toolName)) return Boolean(acao) && acao !== 'listar'
+  if (['infra_aprovar', 'code_versao'].includes(toolName)) return Boolean(acao) && acao !== 'estado'
   return true
 }
 
@@ -94,7 +99,7 @@ async function ensureTmpIgnore(root) {
   const gi = path.join(tmpDir, '.gitignore')
   const current = existsSync(gi) ? await readFile(gi, 'utf8') : ''
   const lines = current ? current.replace(/\r\n/g, '\n').split('\n').filter((l, i, a) => i < a.length - 1 || l !== '') : []
-  const wanted = ['01-gather/', '02-architect/', '03-prototype/', '04-code/', 'pipeline/', '.req-backup/']
+  const wanted = ['01-gather/', '02-architect/', '03-prototype/', '04-infrastructure/', '05-code/', 'pipeline/', '.req-backup/']
   let changed = false
   for (const w of wanted) {
     if (!lines.includes(w)) { lines.push(w); changed = true }
@@ -147,7 +152,7 @@ function nextPhaseOf(phase) {
 }
 
 /**
- * Monta o plugin unificado Fred com os 4 motores recebidos por injeção
+ * Monta o plugin unificado Fred com os 5 motores recebidos por injeção
  * (permite o mesmo código rodar tanto em `skills-and-tools/fred/` quanto nos bundles gerados `plugins/fred/` e `antigravity/fred/`).
  */
 export function applyFred(ctx, { engines, skillFiles, config = {} }) {
@@ -205,11 +210,10 @@ export function applyFred(ctx, { engines, skillFiles, config = {} }) {
     },
   }
 
-  // Registra os 4 motores com seus respectivos SKILL.md
-  engines['01-gather'].apply(wrappedCtx, { ...config, skillFile: skillFiles['01-gather'] })
-  engines['02-architect'].apply(wrappedCtx, { ...config, skillFile: skillFiles['02-architect'] })
-  engines['03-prototype'].apply(wrappedCtx, { ...config, skillFile: skillFiles['03-prototype'] })
-  engines['04-code'].apply(wrappedCtx, { ...config, skillFile: skillFiles['04-code'] })
+  // Registra os 5 motores com seus respectivos SKILL.md
+  for (const phase of PHASES) {
+    engines[phase].apply(wrappedCtx, { ...config, skillFile: skillFiles[phase] })
+  }
 
   async function callInternal(toolName, args, root) {
     const tool = registeredTools.get(toolName)
@@ -288,13 +292,34 @@ export function applyFred(ctx, { engines, skillFiles, config = {} }) {
       return { fase: phase, pronto: bloqueios.length === 0, bloqueios }
     }
 
-    // 04-code (fase final)
-    const codeDir = path.join(root, '04-code')
-    if (!existsSync(codeDir)) bloqueios.push('diretório 04-code/ não existe')
+    if (phase === '04-infrastructure') {
+      const infraDir = path.join(root, '04-infrastructure')
+      if (!existsSync(infraDir)) bloqueios.push('diretório 04-infrastructure/ não existe')
+      else {
+        const val = await callInternal('infra_validate', { portao: true }, root)
+        const erros = Array.isArray(val.erros) ? val.erros : []
+        if (erros.length) bloqueios.push(`infra_validate retornou ${erros.length} erro(s)`)
+        if (val.portao && val.portao.passou === false) bloqueios.push('portão de cobertura de 04-infrastructure falhou')
+        if (!val.aprovacao?.aprovada) {
+          bloqueios.push(val.aprovacao?.escopoMudou
+            ? 'escopo de 01-03 mudou desde a última aprovação de infra; revise e rode /aprovar-infra'
+            : 'infraestrutura ainda não aprovada; confirme com /aprovar-infra (infra_aprovar {acao:"aprovar"})')
+        }
+        const marcas = await callInternal('infra_marca', { acao: 'listar' }, root)
+        if ((marcas.total ?? 0) > 0) bloqueios.push(`${marcas.total} marca(s) pendente(s) em 04-infrastructure/`)
+        const rev = await checkReviewPending(root, '04-infrastructure')
+        if (rev.emAndamento) bloqueios.push(`revisão incremental de 04-infrastructure pendente (${rev.alterados} arquivo(s) alterado(s))`)
+      }
+      return { fase: phase, pronto: bloqueios.length === 0, bloqueios }
+    }
+
+    // 05-code (fase final)
+    const codeDir = path.join(root, '05-code')
+    if (!existsSync(codeDir)) bloqueios.push('diretório 05-code/ não existe')
     else {
       const val = await callInternal('code_validate', { portao: true }, root)
       if ((val.erros ?? []).length) bloqueios.push(`code_validate retornou ${val.erros.length} erro(s)`)
-      if (val.portao && val.portao.ok === false) bloqueios.push('portão de cobertura de 04-code falhou')
+      if (val.portao && val.portao.ok === false) bloqueios.push('portão de cobertura de 05-code falhou')
     }
     return { fase: phase, pronto: bloqueios.length === 0, bloqueios }
   }
@@ -322,7 +347,7 @@ export function applyFred(ctx, { engines, skillFiles, config = {} }) {
     ctx.tools?.register?.(def)
   }
 
-  registerPipelineTool('pipeline_status', 'Estado atual do pipeline Fred (01-gather → 02-architect → 03-prototype → 04-code), prontidão do portão da fase atual, escopo e histórico.', {
+  registerPipelineTool('pipeline_status', 'Estado atual do pipeline Fred (01-gather → 02-architect → 03-prototype → 04-infrastructure → 05-code), prontidão do portão da fase atual, escopo e histórico.', {
     raiz: { type: 'string', description: 'Raiz do projeto.' },
   }, async (args, exec) => {
     const root = rootOf(args, exec)
@@ -341,11 +366,11 @@ export function applyFred(ctx, { engines, skillFiles, config = {} }) {
       portao: gate,
       escopo02: state.escopo02,
       transicoes: state.transicoes,
-      modoFase: state.faseAtual === '04-code' ? 'autonomo-scrum-paralelo' : 'interativo-com-confirmacao',
+      modoFase: state.faseAtual === '05-code' ? 'autonomo-scrum-paralelo' : 'interativo-com-confirmacao',
     })
   })
 
-  registerPipelineTool('pipeline_avancar', 'Avalia o portão da fase atual e avança de forma idempotente para a próxima fase (01→02→03→04). Na transição 01→02 aceita escopo seletivo de features/cenários/famílias. Aceita dry_run.', {
+  registerPipelineTool('pipeline_avancar', 'Avalia o portão da fase atual e avança de forma idempotente para a próxima fase (01→02→03→04→05). Na transição 01→02 aceita escopo seletivo de features/cenários/famílias. Aceita dry_run.', {
     escopo: {
       type: 'object',
       properties: {
@@ -362,7 +387,7 @@ export function applyFred(ctx, { engines, skillFiles, config = {} }) {
     const state = await loadState(root)
     const proxima = nextPhaseOf(state.faseAtual)
     if (!proxima) {
-      return ok({ avancou: false, faseAtual: state.faseAtual, motivo: 'pipeline já está na fase final (04-code)', seco: args.dry_run === true })
+      return ok({ avancou: false, faseAtual: state.faseAtual, motivo: 'pipeline já está na fase final (05-code)', seco: args.dry_run === true })
     }
     const gate = await evaluateGate(root, state.faseAtual)
     if (!gate.pronto) {
@@ -397,8 +422,12 @@ export function applyFred(ctx, { engines, skillFiles, config = {} }) {
       if (!existsSync(path.join(root, '03-prototype'))) {
         preparacao = await callInternal('proto_scaffold', { projeto: path.basename(root) }, root)
       }
-    } else if (proxima === '04-code') {
-      if (!existsSync(path.join(root, '04-code'))) {
+    } else if (proxima === '04-infrastructure') {
+      if (!existsSync(path.join(root, '04-infrastructure'))) {
+        preparacao = await callInternal('infra_scaffold', { projeto: path.basename(root) }, root)
+      }
+    } else if (proxima === '05-code') {
+      if (!existsSync(path.join(root, '05-code'))) {
         preparacao = await callInternal('code_scaffold', { projeto: path.basename(root) }, root)
       }
     }
@@ -411,7 +440,7 @@ export function applyFred(ctx, { engines, skillFiles, config = {} }) {
       skillAtiva: proxima,
       portao: gate,
       preparacao,
-      modoFase: proxima === '04-code' ? 'autonomo-scrum-paralelo' : 'interativo-com-confirmacao',
+      modoFase: proxima === '05-code' ? 'autonomo-scrum-paralelo' : 'interativo-com-confirmacao',
     })
   })
 
@@ -433,8 +462,8 @@ export function applyFred(ctx, { engines, skillFiles, config = {} }) {
     })
   })
 
-  registerPipelineTool('pipeline_reabrir', 'Reabre explicitamente uma fase anterior sob pedido do usuário (ex.: voltar para 01-gather para evoluir requisitos e depois sincronizar 02-architect). Aceita dry_run.', {
-    fase: { type: 'string', required: true, description: 'Fase alvo: 01-gather, 02-architect ou 03-prototype.' },
+  registerPipelineTool('pipeline_reabrir', 'Reabre explicitamente uma fase anterior sob pedido do usuário (ex.: voltar para 01-gather para evoluir requisitos ou 04-infrastructure para revisão contínua da infra). Aceita dry_run.', {
+    fase: { type: 'string', required: true, description: 'Fase alvo: 01-gather, 02-architect, 03-prototype ou 04-infrastructure.' },
     motivo: { type: 'string', description: 'Justificativa registrada no histórico.' },
     dry_run: { type: 'boolean', description: 'Relata sem alterar estado.' },
     raiz: { type: 'string', description: 'Raiz do projeto.' },
