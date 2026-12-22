@@ -75,6 +75,7 @@ test('01 plugin único Fred registra as 4 skills com source/content strings e fe
     assert.ok(f.tools.has('arch_pendentes'))
     assert.ok(f.tools.has('proto_scaffold'))
     assert.ok(f.tools.has('code_sprint'))
+    assert.match(f.skills.get('04-code').source, /PR criado e aplicado\/mergeado/)
   } finally {
     await f.cleanup()
   }
@@ -162,8 +163,11 @@ test('03 conclusão inválida não avança; ciclo completo 01 → 02 (com escopo
     assert.equal(adv23.para, '03-prototype')
     assert.ok(existsSync(path.join(f.base, '03-prototype/src/lib/bpm.ts')))
 
-    // Escrita em 02-architect agora está bloqueada!
+    // Escrita em 02-architect agora está bloqueada, inclusive via ferramenta híbrida arch_refs!
     await assert.rejects(() => f.call('arch_modules', { acao: 'definir', modulo: 'novo', o_que_e: 'x' }), /trava de fase ativa \(03-prototype\)/)
+    await assert.rejects(() => f.call('arch_refs', { acao: 'gerar' }), /trava de fase ativa \(03-prototype\)/)
+    const refsList = await f.call('arch_refs', { acao: 'listar', id: 'abrir-pedido' })
+    assert.ok(refsList.total >= 0)
 
     // Prototipa tela e teste em 03-prototype
     await f.call('proto_write', {
@@ -226,24 +230,41 @@ test('04 plugin Antigravity Fred: MCP unificado e hook PreToolUse phase-guard fu
     })
     assert.equal(JSON.parse(askGit.stdout).decision, 'force_ask')
 
-    // Na fase 04-code antes de aprovar infra (revisao-infra), ainda exige confirmação; após aprovar infra, libera git push/tag autônomo
+    // Na fase 04-code o time é independente: libera worktrees/branches e git add/commit/push/tag
     await mkdir(path.join(f.base, 'tmp/pipeline'), { recursive: true })
     await writeFile(path.join(f.base, 'tmp/pipeline/state.json'), JSON.stringify({ faseAtual: '04-code' }), 'utf8')
-    const askGit04Infra = spawnSync(process.execPath, [guard], {
-      cwd: f.base,
-      input: JSON.stringify({ toolCall: { name: 'run_command', args: { Cwd: f.base, CommandLine: 'git tag -a v0.1.0 -m "v0.1.0"' } } }),
-      encoding: 'utf8',
-    })
-    assert.equal(JSON.parse(askGit04Infra.stdout).decision, 'force_ask')
+    for (const command of [
+      'git worktree add ../wt -b feat/x',
+      'git branch feat/x',
+      'git add .',
+      'git commit -m "feat: x"',
+      'git tag -a v0.1.0 -m "v0.1.0"',
+      'git push origin alpha',
+    ]) {
+      const allowed = spawnSync(process.execPath, [guard], {
+        cwd: f.base,
+        input: JSON.stringify({ toolCall: { name: 'run_command', args: { Cwd: f.base, CommandLine: command } } }),
+        encoding: 'utf8',
+      })
+      assert.equal(JSON.parse(allowed.stdout).decision, 'allow', command)
+    }
 
-    await mkdir(path.join(f.base, 'tmp/04-code'), { recursive: true })
-    await writeFile(path.join(f.base, 'tmp/04-code/infra.json'), JSON.stringify({ aprovada: true }), 'utf8')
-    const allowGit04 = spawnSync(process.execPath, [guard], {
+    // Mesmo antes de aprovar infra, a fase 04 não recebe force_ask de Git
+    const allowGit04NoInfra = spawnSync(process.execPath, [guard], {
       cwd: f.base,
-      input: JSON.stringify({ toolCall: { name: 'run_command', args: { Cwd: f.base, CommandLine: 'git tag -a v0.1.0 -m "v0.1.0" && git push origin alpha' } } }),
+      input: JSON.stringify({ toolCall: { name: 'run_command', args: { Cwd: f.base, CommandLine: 'git push origin main' } } }),
       encoding: 'utf8',
     })
-    assert.equal(JSON.parse(allowGit04.stdout).decision, 'allow')
+    assert.equal(JSON.parse(allowGit04NoInfra.stdout).decision, 'allow')
+
+    // O hook continua exigindo confirmação nas fases interativas
+    await writeFile(path.join(f.base, 'tmp/pipeline/state.json'), JSON.stringify({ faseAtual: '03-prototype' }), 'utf8')
+    const askGit03 = spawnSync(process.execPath, [guard], {
+      cwd: f.base,
+      input: JSON.stringify({ toolCall: { name: 'run_command', args: { Cwd: f.base, CommandLine: 'git commit -m x' } } }),
+      encoding: 'utf8',
+    })
+    assert.equal(JSON.parse(askGit03.stdout).decision, 'force_ask')
   } finally {
     await f.cleanup()
   }

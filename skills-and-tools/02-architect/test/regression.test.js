@@ -410,7 +410,7 @@ test('15 arch_ajuda imprime comandos e --gravar gera AGENTS.md curto sem índice
     const lines = agents.trimEnd().split('\n')
     assert.ok(lines.length <= 20)
     assert.ok(agents.includes('/status'))
-    assert.ok(agents.includes('prioridade é derivada'))
+    assert.ok(agents.includes('prioridade pertence à fase 01'))
     assert.equal(agents.includes('## Estrutura'), false)
     assert.equal(agents.includes('| processes'), false)
   } finally {
@@ -478,19 +478,19 @@ test('17 MCP inicializa, lista e chama ferramenta', async () => {
   }
 })
 
-test('18 build --check falha quando a cópia do plugin está fora de sincronia', async () => {
-  const build = path.join(source, 'scripts', 'build.mjs')
+test('18 build --check do plugin único falha quando a cópia gerada está fora de sincronia', async () => {
+  const build = path.join(repo, 'skills-and-tools', 'fred', 'scripts', 'build.mjs')
   const ok = spawnSync(process.execPath, [build, '--check'], { cwd: repo, encoding: 'utf8' })
   assert.equal(ok.status, 0, ok.stderr)
-  const engineFile = path.join(repo, 'plugins', '02-architect', 'lib', 'engine.js')
-  const original = readFileSync(engineFile)
+  const copyFile = path.join(repo, 'plugins', 'fred', 'lib', '02-architect.js')
+  const original = readFileSync(copyFile)
   try {
-    writeFileSync(engineFile, `${original.toString('utf8')}\n// fora de sincronia\n`)
+    writeFileSync(copyFile, `${original.toString('utf8')}\n// fora de sincronia\n`)
     const broken = spawnSync(process.execPath, [build, '--check'], { cwd: repo, encoding: 'utf8' })
     assert.notEqual(broken.status, 0)
     assert.match(`${broken.stderr}${broken.stdout}`, /fora de sincronia/)
   } finally {
-    writeFileSync(engineFile, original)
+    writeFileSync(copyFile, original)
   }
 })
 

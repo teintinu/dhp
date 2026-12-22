@@ -4,7 +4,7 @@ Todo artefato é um arquivo markdown em `02-architect/<módulo>/<pasta>/<id>.md`
 
 ## Forma comum
 
-Todo artefato começa com título e resumo `>`; depois vêm campos e seções. Não existe bloco de peso no arquivo.
+Todo artefato começa com título e resumo `>`; depois vêm campos e seções. Não existe bloco nem campo de prioridade no markdown: a prioridade pertence à fase 01.
 
 ````md
 # `<id>`
@@ -20,7 +20,7 @@ conteúdo
 
 - a primeira linha é `# \`<id>\`` e o id é igual ao nome do arquivo
 - a segunda linha não vazia é o resumo `> ...`: obrigatório em todo arquivo de documentação
-- não escreva bloco `Importância`/`Prioridade`; o peso é derivado das features
+- não escreva `Importância`/`Prioridade` no markdown; a prioridade pertence à fase 01
 - campos são linhas `**rótulo.** valor` antes da primeira seção
 - seções são `## rótulo`
 - tabelas usam `|` e o cabeçalho exato descrito abaixo
@@ -29,14 +29,14 @@ conteúdo
 
 O validador confere campos e seções obrigatórios, cabeçalho e mínimo de linhas das tabelas, identificador, unicidade por tipo, módulo, tipos de dado e referências.
 
-## Peso derivado (não editável)
+## Prioridade herdada (não escrita no markdown)
 
-O peso de um artefato é derivado das features citadas em `**features.**`: a maior importância e a maior prioridade entre elas, aplicadas separadamente; peso = prioridade × importância. Sem feature conhecida, usa 1 e 1.
+A prioridade pertence à fase `01-gather/` e é definida pela ordem dos prefixos. Em `02-architect/` ela é apenas herdada das features citadas em `**features.**`; quando precisar aparecer nos arquivos da fase 02, pode aparecer apenas nos nomes de arquivos/pastas, nunca como campo ou bloco no markdown.
 
-- não se escreve bloco `Importância`/`Prioridade` em artefato nem no `TODO.md`
-- `arch_status`, `arch_meta` e a revisão mostram `derivado: true`, `editavel: false` e a origem nas features
-- `arch_meta {acao:"normalizar", dry_run:true}` relata blocos manuais; aplicado, remove-os com relatório por arquivo
-- `arch_meta definir` recusa editar peso
+- não se escreve `Importância`/`Prioridade` em artefato nem no `TODO.md`
+- `arch_status`, `arch_meta` e a revisão mostram a ordem herdada (`derivado: true`, `editavel: false`) e a origem nas features
+- `arch_meta {acao:"normalizar", dry_run:true}` relata blocos manuais legados; aplicado, remove-os com relatório por arquivo
+- `arch_meta definir` recusa editar prioridade/peso
 
 ## `## referências` em todo artefato
 

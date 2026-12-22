@@ -24,7 +24,7 @@ Um módulo existe pela linha no `README.md`. A pasta nasce no primeiro artefato.
 
 `README.md` é o único derivado que fica versionado. Os demais arquivos são a fonte; não existe índice de artefatos em disco. O README não tem seção "como ler": só o resumo `>` e o índice.
 
-Todo arquivo começa com `# título` e tem o resumo `> o que este arquivo é` como segunda linha não vazia. O peso não é escrito no arquivo: ele é derivado das features citadas em `**features.**` (maior importância e maior prioridade, aplicadas separadamente; peso = prioridade × importância). `arch_meta` mostra o valor derivado e não editável; nenhum artefato nem o `TODO.md` leva bloco `Importância`/`Prioridade`.
+Todo arquivo começa com `# título` e tem o resumo `> o que este arquivo é` como segunda linha não vazia. A prioridade pertence à fase 01 e é herdada das features citadas em `**features.**`; em 02 não se escreve `Importância`/`Prioridade` no markdown. Quando refletida nos arquivos da fase 02, a prioridade herdada aparece apenas nos nomes de arquivos/pastas. `arch_meta` mostra a ordem herdada e não editável; nenhum artefato nem o `TODO.md` leva bloco de prioridade.
 
 ## `README.md`
 

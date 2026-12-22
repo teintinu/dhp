@@ -33,9 +33,9 @@
                 - Nunca pule fase nem escreva em pastas fora da fase ativa e de `tmp/`.
                 - **Apenas estado consolidado**: nunca escreva histórico, changelog, relato de revisão nem "antes era X, agora é Y" dentro dos arquivos — o histórico fica exclusivamente no Git.
                 - **Zero contadores/índices versionados**: nunca grave contadores ou índices nos arquivos; use as ferramentas (`/status`, `/pendentes`, `/listar`, `/buscar`, `/grafo`, `/rastreabilidade`) para economizar tokens e evitar diffs grandes no Git.
-                - Nas fases 01, 02, 03 e Sprint 0 da 04: pergunte, recomende, confirme antes de chamar `/avancar` ou `/aprovar-infra` e NUNCA execute `git add`, `git commit`, `git push` ou `git tag` sem autorização explícita da pessoa.
+                - Nas fases 01, 02 e 03: pergunte, recomende e confirme antes de chamar `/avancar`; NUNCA execute `git add`, `git commit`, `git push` ou `git tag` sem autorização explícita da pessoa. Na fase 04-code o time Scrum é independente: pode criar worktrees/branches e executar `git add`, `git commit`, `git push` e tags de release conforme necessário, mas SEMPRE deve criar o PR e aplicar/mergear o PR para registrar cada mudança no histórico do GitHub. A fase 04 também só começa/avança por `/avancar` (e a infraestrutura é aprovada via `/aprovar-infra`).
                 - As ferramentas `req_*`, `arch_*`, `proto_*`, `code_*` e `pipeline_*` nunca executam escrita no Git.
-                - Use comandos explícitos `/...`; responda em português do Brasil, curto e direto.
+                - Use comandos explícitos `/...`; a transição entre fases ocorre somente com `/avancar`; responda em português do Brasil, curto e direto.
           - id: tool-skill
             name: '@deepseek-ai/dsh-tool-skill'
           - id: fred-tools

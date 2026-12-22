@@ -4,7 +4,9 @@
  * 1. Bloqueia escrita direta em pastas de fases diferentes da fase ativa em `tmp/pipeline/state.json`.
  * 2. Nas fases interativas (01-gather, 02-architect, 03-prototype), força confirmação explícita antes de
  *    qualquer comando `git add`, `git commit`, `git push` ou `git tag`.
- * 3. Na fase autônoma `04-code`, permite a execução fluida do time Scrum paralelo.
+ * 3. Na fase `04-code`, o time Scrum paralelo é independente: pode criar worktrees/branches e executar
+ *    `git add`, `git commit`, `git push` e tags de release conforme necessário, sempre criando o PR e
+ *    aplicando/merging o PR para registrar cada mudança no histórico do GitHub.
  */
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -71,23 +73,13 @@ if (toolName === 'write_to_file' || toolName === 'replace_file_content') {
   }
 }
 
-function isCodeAutonomous(cwd) {
-  const infraFile = path.join(cwd, 'tmp', '04-code', 'infra.json')
-  if (!existsSync(infraFile)) return false
-  try {
-    return Boolean(JSON.parse(readFileSync(infraFile, 'utf8')).aprovada)
-  } catch {
-    return false
-  }
-}
-
 if (toolName === 'run_command') {
   const cmd = String(args.CommandLine || '')
-  const autonomous = currentPhase === '04-code' && isCodeAutonomous(cwd)
+  const autonomous = currentPhase === '04-code'
   if (!autonomous && GIT_WRITE_RE.test(cmd)) {
     respond({
       decision: 'force_ask',
-      reason: `Fred (${currentPhase}${currentPhase === '04-code' ? ' revisao-infra' : ''}): git add/commit/push/tag exige autorização explícita da pessoa antes do modo autônomo.`,
+      reason: `Fred (${currentPhase}): git add/commit/push/tag exige autorização explícita da pessoa. Na fase 04-code o time é independente, mas deve sempre criar o PR e aplicar/merging o PR para registrar cada mudança no histórico do GitHub.`,
     })
   }
 }

@@ -34,7 +34,7 @@ const READ_ONLY_TOOLS = new Set([
   'req_graph', 'req_diff', 'req_compare', 'req_find_duplicates', 'req_suggest_name',
   // 02-architect
   'arch_status', 'arch_find', 'arch_get', 'arch_list', 'arch_validate', 'arch_graph',
-  'arch_references', 'arch_requirements', 'arch_diff', 'arch_refs',
+  'arch_references', 'arch_requirements', 'arch_diff',
   // 03-prototype
   'proto_status', 'proto_list', 'proto_find', 'proto_get', 'proto_origin', 'proto_validate',
   'proto_graph', 'proto_references', 'proto_refs', 'proto_diff',
@@ -58,6 +58,7 @@ function isWriteInvocation(toolName, args = {}) {
   if (['req_mapa'].includes(toolName)) return args.gravar === true
   if (['req_ordenar'].includes(toolName)) return acao && acao !== 'listar'
   if (['arch_modules'].includes(toolName)) return acao && acao !== 'listar'
+  if (['arch_refs'].includes(toolName)) return !acao || acao === 'gerar'
   if (['arch_pendentes'].includes(toolName)) return acao && acao !== 'listar'
   if (['req_review', 'arch_review', 'proto_review', 'code_review'].includes(toolName)) return acao === 'registrar'
   if (['req_revisao', 'arch_revisao', 'proto_revisao', 'code_revisao'].includes(toolName)) return !['estado', 'diff'].includes(acao)

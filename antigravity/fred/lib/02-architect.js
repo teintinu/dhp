@@ -798,7 +798,9 @@ function validate(data) {
       warn(`${repoRel(data, file)}: o resumo "> ..." precisa ser a segunda linha não vazia do arquivo`)
     }
     if (name !== INDEX_FILE && name !== 'AGENTS.md') {
-      if (findMetaBlock(lines)) warn(`${repoRel(data, file)}: bloco de prioridade manual; o peso é derivado das features e não editável; use arch_meta normalizar`)
+      if (findMetaBlock(lines) || lines.some((line) => /^\s*\*\*(import[aâ]ncia|prioridade)\.\*\*/i.test(line))) {
+        warn(`${repoRel(data, file)}: prioridade escrita no markdown; ela pertence à fase 01 e em 02 só pode aparecer em nomes de arquivos/pastas; use arch_meta normalizar`)
+      }
     }
   }
   for (const file of data.strayReadmes ?? []) {
@@ -860,7 +862,9 @@ function validate(data) {
     if (!ID_RE.test(art.id)) error(`${where}: identificador inválido (minúsculas, números e hífen)`)
     if (path.basename(art.file, '.md') !== art.id) error(`${where}: nome do arquivo difere do identificador`)
     if (!art.summaryOk) error(`${where}: falta o resumo "> ..." depois do título`)
-    if (findMetaBlock(art.lines)) warn(`${where}: bloco de prioridade manual; o peso é derivado das features e não editável; use arch_meta normalizar`)
+    if (findMetaBlock(art.lines) || art.lines.some((line) => /^\s*\*\*(import[aâ]ncia|prioridade)\.\*\*/i.test(line))) {
+      warn(`${where}: prioridade escrita no markdown; ela pertence à fase 01 e em 02 só pode aparecer em nomes de arquivos/pastas; use arch_meta normalizar`)
+    }
     const referencias = sectionOf(art, 'referências')?.text ?? ''
     if (!clean(referencias)) {
       if (outgoingIds(data, art).length) warn(`${where}: falta a seção ## referências com identificadores e o porquê`)
@@ -1531,7 +1535,7 @@ const HELP_RULES = [
   '- Leia 01-gather/ só para consultar; nunca edite 01-gather/ nesta fase.',
   '- Cada módulo nasce no índice 02-architect/README.md; um artefato por arquivo em <módulo>/<tipo>/<id>.md.',
   '- Todo artefato tem título com o id entre crases, resumo `>` e termina com `## referências`.',
-  '- A prioridade é derivada da ordem por prefixo de 01-gather/; não escreva bloco Importância/Prioridade.',
+  '- A prioridade pertence à fase 01 (ordem dos prefixos); em 02 não se escreve Importância/Prioridade no markdown.',
   '- Só statement escreve entidade; query só lê; evento é fato; todo campo tem tipo e validação.',
   '- `!!`, `@@` e `##` são marcas inline depois de texto na mesma linha; cumpra e remova com /concluir-marca.',
   '- Relações são citações em crase; nada é citado sem existir. O validador agrega referência quebrada por causa.',
@@ -2186,8 +2190,8 @@ export function apply(ctx, config = {}) {
       const items = ordered.map((feature) => ({
         id: feature.id,
         coberta: used.has(feature.id),
+        ordem: feature.ordem,
         prioridade: feature.prioridade,
-        importancia: feature.importancia,
         peso: feature.peso,
         arquivo: `${GATHER_DIR}/${feature.arquivo}`,
       }))
@@ -2616,7 +2620,7 @@ export function apply(ctx, config = {}) {
     throw new Error(`ação inválida: ${args.acao}`)
   })
 
-  tool('arch_meta', 'Mostra o peso derivado das features citadas em **features.** (não editável) e normaliza removendo blocos manuais de Importância/Prioridade dos artefatos e do TODO.md. Aceita dry_run com relatório por arquivo.', {
+  tool('arch_meta', 'Mostra a ordem/prioridade herdada das features citadas em **features.** (não editável) e normaliza removendo blocos legados de prioridade dos artefatos e do TODO.md. Aceita dry_run com relatório por arquivo.', {
     acao: { type: 'string', description: 'listar (padrão), normalizar ou herdar (sinônimo de normalizar).' },
     arquivo: { type: 'string', description: 'Mantido por compatibilidade; definir peso não é permitido.' },
     prioridade: { type: 'number', description: 'Não editável: o peso é derivado das features.' },
@@ -2642,12 +2646,12 @@ export function apply(ctx, config = {}) {
       for (const [file, text] of baseFiles) {
         rows.push({
           arquivo: repoRel(data, file), tipo: 'base', id: path.basename(file, '.md'),
-          prioridade: null, importancia: null, peso: null,
+          prioridade: null, peso: null,
           derivado: false, editavel: false, origem: [], blocoManual: Boolean(findMetaBlock(linesOf(text))),
         })
       }
       return ok({
-        regra: 'ordem/prioridade derivada dos prefixos ordinais de 01-gather/ das features citadas em **features.**; derivada e não editável',
+        regra: 'prioridade pertence à fase 01 e é herdada pela ordem dos prefixos das features citadas em **features.**; em 02 nunca é escrita no markdown (quando refletida, apenas em nomes de arquivos/pastas); derivada e não editável',
         editavel: false,
         total: rows.length,
         itens: rows,
@@ -2683,7 +2687,7 @@ export function apply(ctx, config = {}) {
     }
 
     if (action === 'definir') {
-      throw new Error('prioridade e importância são derivadas das features citadas em **features.** e não editáveis; edite as features do artefato ou o levantamento em 01-gather/')
+      throw new Error('a prioridade pertence à fase 01 e é herdada das features citadas em **features.**; prioridade/peso não editáveis — edite a ordem em 01-gather/ ou as features do artefato')
     }
 
     throw new Error(`ação inválida: ${args.acao}`)

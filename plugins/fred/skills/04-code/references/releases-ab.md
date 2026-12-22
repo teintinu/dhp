@@ -22,3 +22,5 @@
 Suporte em duas camadas complementares (declaradas em `04-code/experimentos.md`):
 1. **Feature flags / variantes no aplicativo** (derivadas de `02-architect/*/config/`): atribuição determinística por `hash(userId + experimentoId) % 100`, telemetria de exposição e conversão.
 2. **Traffic splitting de deploy (`A` vs `B`)**: roteamento percentual em `beta` ou `prod` entre duas revisões imutáveis, com kill-switch instantâneo para voltar 100% à variante controle.
+
+- **PR obrigatório na fase 04**: o time pode usar worktrees/branches e Git livremente, mas cada mudança deve ser registrada em um PR criado e aplicado/mergeado no GitHub.

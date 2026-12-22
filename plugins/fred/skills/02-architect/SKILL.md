@@ -30,7 +30,7 @@ Ao terminar uma rodada, existem arquivos alterados em `02-architect/` que descre
 - `02-architect/<módulo>/config/` — parâmetros configuráveis.
 - `02-architect/<módulo>/widgets/` — tipos de componente visual e por que existem.
 
-Todo arquivo tem `# título` e, como segunda linha não vazia, um resumo `> o que este arquivo é`. Todo artefato termina com `## referências`. O peso **não** é escrito no arquivo: ele é derivado das features citadas em `**features.**`.
+Todo arquivo tem `# título` e, como segunda linha não vazia, um resumo `> o que este arquivo é`. Todo artefato termina com `## referências`. A prioridade pertence à fase `01-gather/` e é apenas herdada das features citadas em `**features.**`; em 02 não se escreve `Importância`/`Prioridade` no markdown — quando refletida, aparece apenas nos nomes de arquivos/pastas.
 
 ## Comandos
 
@@ -38,7 +38,7 @@ Todo comando de uso é explícito com `/`; a ferramenta `arch_*` é o motor e o 
 
 | Comando | Ferramenta | Quando |
 |---|---|---|
-| `/status` | `arch_status` | resumo, contagens, cobertura e peso derivado |
+| `/status` | `arch_status` | resumo, contagens, cobertura e ordem herdada |
 | `/buscar` | `arch_find` | procura identificador ou texto |
 | `/abrir` | `arch_get` | lê um artefato pelo identificador |
 | `/listar` | `arch_list` | lista artefatos por módulo ou tipo |
@@ -66,7 +66,7 @@ Todo comando de uso é explícito com `/`; a ferramenta `arch_*` é o motor e o 
 | `/escrever-lote` | `arch_write_lote` | grava vários artefatos e valida uma vez |
 | `/patch` | `arch_patch` | edita campo, seção ou trecho exato |
 | `/refs` | `arch_refs` | lista referências e gera `## referências` |
-| `/meta` | `arch_meta` | mostra prioridade derivada de `01-gather/` e normaliza blocos manuais |
+| `/meta` | `arch_meta` | mostra ordem herdada de `01-gather/` e normaliza blocos legados |
 | `/ajuda` | `arch_ajuda` | imprime gramática e catálogo |
 | `/gravar-agents` | `arch_ajuda {gravar:true}` | gera `02-architect/AGENTS.md` curto |
 
@@ -110,7 +110,7 @@ Sem CLI, carregue este `SKILL.md` e os arquivos de `references/` no contexto e t
 9. **Identificador único dentro do tipo.** Minúsculo, sem acento, hífen, sem número artificial. Tipos diferentes podem compartilhar nome. Dois artefatos do mesmo tipo com mesmo resumo e mesma prioridade derivada são clone/duplicata e geram erro citando arquivo:linha e irmão.
 10. **Nada é citado sem ser definido.** Entidade, tipo, papel, evento, comando, query, processo, widget e config citados precisam existir. A referência é resolvida por tipo; uma causa raiz ausente agrega todos os pontos que a citam.
 11. **Dependência externa é fronteira, não arquitetura.** API ou SDK aparece só no índice, com o que fornece e quem usa.
-12. **Prioridade derivada de `01-gather/`.** A prioridade de um artefato é sempre derivada dos prefixos ordinais das features citadas em `**features.**` em `01-gather/`. Não existe bloco `Importância`/`Prioridade` nos artefatos nem no `TODO.md`. `arch_meta` mostra `derivado: true` e `editavel: false`; `arch_meta {acao:"normalizar", dry_run:true}` relata blocos legados e, aplicado, remove-os. `arch_pendentes` mostra rapidamente o que de `01-gather/` (features, cenários, critérios e regras) já está coberto ou falta fazer, e permite recortar o escopo da onda atual.
+12. **Prioridade pertence à fase 01.** A prioridade nasce da ordem dos prefixos em `01-gather/`; em `02-architect/` ela é apenas herdada das features citadas em `**features.**` e nunca é escrita no markdown. Quando refletida nos arquivos da fase 02, aparece apenas nos nomes de arquivos/pastas. `arch_meta` mostra a ordem herdada (`derivado: true`, `editavel: false`); `arch_meta {acao:"normalizar", dry_run:true}` relata blocos legados e, aplicado, remove-os. `arch_pendentes` mostra rapidamente o que de `01-gather/` (features, cenários, critérios e regras) já está coberto ou falta fazer, e permite recortar o escopo da onda atual.
 13. **Referências ao final.** Todo artefato termina com `## referências`, listando os identificadores que usa e o porquê.
 14. **Sem derivado escrito à mão.** O README de índice de módulos é a única exceção versionada; não crie README de pasta, índice, sumário ou tabela manual.
 15. **Simples, coeso, coerente** — nesta ordem. Completude ornamental é defeito.
@@ -187,7 +187,7 @@ Papel diz quem pode o quê; a ui usa papel para decidir o que mostrar e habilita
 
 ### Fase 7 — Validar e fechar
 
-Rode `/validar` e corrija com `/patch` ou `/escrever`. O que depender de decisão vira `/registrar`. Rode `/status` e `/meta` (peso derivado). Termine sem marcas pendentes e com `01-gather/` intocado.
+Rode `/validar` e corrija com `/patch` ou `/escrever`. O que depender de decisão vira `/registrar`. Rode `/status` e `/meta` (ordem herdada). Termine sem marcas pendentes e com `01-gather/` intocado.
 
 ## Ferramentas
 
@@ -215,7 +215,7 @@ Toda escrita aceita `dry_run`, devolve diff de linhas, anexa validação, é at�
 
 `templates/README.md`, `AGENTS.md`, `TODO.md`, `processo.md`, `statement.md`, `evento.md`, `query.md`, `entidade.md`, `tipo.md`, `role.md`, `ui.md`, `config.md`, `widget.md`.
 
-Ao usar um template, substitua `<...>` e apague o que não se aplica. Template é ponto de partida, não requisito; nenhum template contém bloco de peso.
+Ao usar um template, substitua `<...>` e apague o que não se aplica. Template é ponto de partida, não requisito; nenhum template contém prioridade no markdown.
 
 ## O que não fazer
 
@@ -225,7 +225,7 @@ Ao usar um template, substitua `<...>` e apague o que não se aplica. Template �
 - criar evento que ninguém consome ou que só repete o nome do comando
 - usar número, texto ou data solto: defina o tipo
 - nomear campo sem a entidade (`nome`, `preco`) ou id como texto
-- escrever bloco `Importância`/`Prioridade` à mão ou editar peso
+- escrever `Importância`/`Prioridade` no markdown ou editar prioridade
 - desenhar tela, layout, pixel ou fluxo de navegação detalhado
 - escolher fornecedor, biblioteca ou banco
 - deixar referência quebrada, feature do levantamento sem arquitetura ou marca de revisão sem cumprir

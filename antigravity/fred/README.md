@@ -7,7 +7,7 @@
 - `plugin.json` — manifesto nativo Antigravity
 - `mcp_config.json` + `bin/mcp.js` — servidor MCP stdio unificado expondo `pipeline_*`, `req_*`, `arch_*`, `proto_*` e `code_*` com trava de fase em runtime
 - `rules/AGENTS.md` — protocolo das 4 fases (interativo em 01–03; Time Scrum paralelo via `invoke_subagent` em `04-code`)
-- `hooks.json` + `scripts/phase-guard.mjs` — guardrail `PreToolUse` bloqueando escrita fora da fase ativa e exigindo confirmação para `git add`/`commit`/`push` nas fases 01–03
+- `hooks.json` + `scripts/phase-guard.mjs` — guardrail `PreToolUse` bloqueando escrita fora da fase ativa, exigindo confirmação para `git add`/`commit`/`push` nas fases 01–03 e liberando Git independente na fase 04 (com a regra de sempre criar e aplicar/mergear o PR)
 - `skills/{01-gather,02-architect,03-prototype,04-code}/` — as 4 skills em *progressive disclosure*
 
 ## Como instalar em um projeto

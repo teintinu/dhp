@@ -90,6 +90,7 @@ const HELP_RULES = [
   '- Estado operacional em `tmp/04-code/`; revisão incremental por hash sem tocar documentos.',
   '- Leitura: /status /pendentes /infra /versao /listar /buscar /abrir /origem /validar /portao /grafo /rastreabilidade /marcas /todo /diff.',
   '- Scrum e escrita: /semear /aprovar-infra /subprojetos /backlog /sprint /tarefa /escrever /patch /verificar /revisar /ajuda.',
+  '- Na fase 04 o time/agente opera Git de modo independente (worktrees, branches, add, commit, push, tags), mas SEMPRE cria o PR e aplica/mergea o PR para registrar cada mudança no histórico do GitHub.',
   '- As ferramentas code_* nunca executam git add, git commit, git push ou git tag.',
 ]
 

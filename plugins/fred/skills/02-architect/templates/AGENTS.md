@@ -5,7 +5,7 @@
 - Leia 01-gather/ só para consultar; nunca edite 01-gather/ nesta fase.
 - Cada módulo nasce no índice 02-architect/README.md; um artefato por arquivo em <módulo>/<tipo>/<id>.md.
 - Todo artefato tem título com o id entre crases, resumo `>` e termina com `## referências`.
-- O peso é derivado das features citadas em `**features.**`; não escreva bloco Importância/Prioridade.
+- A prioridade pertence à fase 01 (ordem por prefixo); em 02 não se escreve Importância/Prioridade no markdown (herança só nos nomes de arquivos/pastas).
 - Só statement escreve entidade; query só lê; evento é fato; todo campo tem tipo e validação.
 - `!!`, `@@` e `##` são marcas inline depois de texto na mesma linha; cumpra e remova com /concluir-marca.
 - Relações são citações em crase; nada é citado sem existir. O validador agrega referência quebrada por causa.

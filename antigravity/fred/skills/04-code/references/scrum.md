@@ -19,3 +19,7 @@
 3. **Disparar agentes em paralelo**: no Antigravity (`invoke_subagent`) ou DSH (subagentes paralelos), cada agente recebe sua tarefa com lista fechada de arquivos/submodule. Sem paralelismo nativo, executa em lotes sequenciais e registra a limitação no log da sprint.
 4. **Integrar onda**: nenhuma falha de tarefa pode ser mascarada; roda `code_verificar`, `code_validate {portao:true}` e revisão `sec-review`.
 5. **Publicar `alpha`**: com a onda verde, o pipeline de CI/CD publica `alpha` automaticamente a cada push.
+
+## Git e PR na fase 04
+
+O time da fase 04 opera Git de modo independente: pode criar worktrees/branches, fazer `git add`, `git commit`, `git push` e tags de release conforme necessário. Toda entrega deve virar um **PR criado e aplicado/mergeado** para registrar a mudança no histórico do GitHub.

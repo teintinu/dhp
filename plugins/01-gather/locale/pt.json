@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "01-gather",
-    "description": "Fase 01-gather: índice em memória e validação por tipo (feature, criterion, rule, journey, scenario, test-case, persona, entity, term, integration), revisão incremental por hash em tmp/01-gather/revisao.json, mapa derivado e contadores de pendências e TODOs."
-  }
-}
