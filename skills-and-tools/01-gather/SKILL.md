@@ -21,7 +21,7 @@ Ao auditar, aplique o teste de pertinência por trecho: que problema concreto is
 - A raiz é numerada na ordem de leitura: `01-product/`, `02-features/`, `03-criteria/`, `04-rules/`, `05-domain/`, `06-brand/`.
 - `01-product/` responde **por quê, para quem, o que não é e o que fica fora**, em `produto.md`; o glossário é `02-glossary/`, um `term` por arquivo.
 - `03-criteria/` responde **o que decide, ordena ou classifica** o resultado de uma feature (`criterion`).
-- `04-rules/` responde **que restrição ou política vale acima de qualquer feature** (`rule`).
+- `04-rules/` responde **que restrição, política ou requisito não funcional (NFR) vale acima de qualquer feature** (`rule`) — sempre em linguagem de problema, sem citar tecnologia.
 - `02-features/` responde **o que o produto faz**; integração fica em `02-features/<NN>-integrations/` (`integration`).
 - `05-domain/` responde **quem, onde, a jornada, o episódio e como se verifica**: `01-personas/`, `02-entities/`, `03-journeys/`, `04-scenarios/` e `05-test-cases/`.
 - `06-brand/` guarda a marca: logomarca, paleta e regras de uso.
@@ -31,6 +31,25 @@ Ao auditar, aplique o teste de pertinência por trecho: que problema concreto is
 Preço de produto, plano, proposta comercial e projeção de conversão **não pertencem** a 01-gather; preço de provedor existe só em `## pricing` do card de integração.
 
 Tipos de primeira classe: `feature`, `criterion`, `rule`, `journey`, `scenario`, `test-case`, `persona`, `entity`, `term`, `integration`. Não existe `use case`, `processo`, README de pasta, índice manual nem tabela de mapa escrita à mão.
+
+- **Apenas estado consolidado (sem histórico nos arquivos)**: nunca escreva changelog, relato de revisão nem comparações "antes era X, agora ficou Y" dentro dos documentos. O histórico fica exclusivamente no Git; cada arquivo deve ser pequeno, claro e fiel ao que está definido hoje.
+- **Ferramentas em vez de contadores/índices**: use `/status`, `/buscar`, `/mapa` e `/listar` para consultar o corpus e economizar tokens, nunca grave contadores nem índices nos arquivos.
+
+## Diagramas Mermaid e ASCII
+
+É permitido incluir diagramas Mermaid ou ASCII em cercas de código dentro de qualquer markdown de `01-gather/` para clarificar relações, jornadas, entidades ou regras:
+
+````md
+```mermaid
+flowchart LR
+  cliente --> pedido --> entrega
+```
+````
+
+- o conteúdo da cerca é ignorado pelo parser, pela validação, pelas marcas `!!`/`@@`/`##`, pelas regras de sinônimos/termos e pela checagem de linguagem de solução;
+- títulos, tabelas, campos e tokens dentro da cerca não viram cards, seções, referências nem marcas;
+- o diagrama é apoio visual: o texto fora da cerca continua sendo a fonte do requisito e não pode ser substituído por ele;
+- use linguagem de problema no diagrama; não use a cerca para introduzir tecnologia ou solução.
 
 ## Comandos
 
@@ -163,8 +182,8 @@ Quando houver provedor, crie um único card `integracao-<provedor>` em `02-featu
 ### 4 — Critérios, regras e termos
 
 - Critério que decide/ordena/classifica vai em `criteria/`; a feature o cita com `usa critério`.
-- Restrição que vale acima de qualquer feature vai em `rules/`; documento que a contradiz gera aviso.
-- Vocabulário vai em `product/glossary.md`; `condutor` especializa `ear`, que especializa `chofer` e `entregador`. Não use "motorista", "piloto", "ciclista", "motociclista" ou "camioneiro" no texto: normalize para `condutor`.
+- Restrição ou **requisito não funcional (NFR)** que vale acima de qualquer feature vai em `rules/`; documento que a contradiz gera aviso. Pergunte proativamente sobre: **desempenho/latência**, **escala/volume**, **disponibilidade/modo offline**, **segurança/privacidade/LGPD**, **plataformas-alvo** (web, iOS, Android, desktop), **acessibilidade**, **observabilidade/auditoria** e **teto de custo** — sempre em linguagem de problema (eles guiarão `04-infrastructure/infrastructure.md`).
+- Vocabulário vai em `01-product/02-glossary/` (um card `term` por arquivo); hierarquias usam `especializa` e apelidos a normalizar vão em `sinônimos` para que o validador aponte usos fora do vocabulário canônico do produto.
 
 ### 5 — Absorver legado
 

@@ -2,7 +2,7 @@
 
 > skill portátil e ferramentas `arch_*` para manter a arquitetura conceitual da solução em `02-architect/`, sem depender do DeepSeek Harness.
 
-Este pacote é a fonte única da skill `02-architect`. O plugin DSH em `plugins/02-architect` usa uma cópia gerada daqui.
+Este pacote é a fonte única da skill `02-architect`. O plugin único `plugins/fred` usa uma cópia gerada daqui pelo build de `skills-and-tools/fred`; não existe mais plugin DSH separado para esta fase.
 
 ## Conteúdo
 
@@ -56,7 +56,7 @@ O catálogo completo, com a ferramenta de cada comando, sai de `arch_ajuda` e é
 ## Regras específicas da fase
 
 - `02-architect/README.md` é o índice de módulos versionado; é a única exceção ao "sem README de pasta".
-- O peso é derivado das features citadas em `**features.**`; não existe bloco `Importância`/`Prioridade` em artefato nem no `TODO.md`.
+- A prioridade pertence à fase 01 e é herdada das features citadas em `**features.**`; em 02 não existe `Importância`/`Prioridade` no markdown (quando refletida, só nos nomes de arquivos/pastas).
 - `!!`, `@@` e `##` são marcas inline depois de texto na mesma linha; `##` nunca é reconhecido no início da linha.
 - O estado operacional fica em `tmp/02-architect/` (`revisao.json`, `baseline.json`); backups em `tmp/.req-backup/`.
 - A revisão é incremental por hash e não altera documentos; o cursor de lote é `arquivo:linha`.
@@ -74,9 +74,8 @@ O workflow de Pages publica:
 ## Build
 
 ```bash
-node scripts/build.mjs          # gera as cópias usadas pelo plugin DSH
-node scripts/build.mjs --check  # falha se as cópias estiverem dessincronizadas
+node scripts/build.mjs --check  # valida que a skill é fonte única do plugin único
 node scripts/build.mjs --dist   # gera dist/ para publicação
 ```
 
-A fonte é sempre este diretório; não edite `plugins/02-architect/index.js`, `plugins/02-architect/lib/engine.js` nem `plugins/02-architect/skills/`.
+A fonte é sempre este diretório; as cópias usadas pelo plugin único são geradas por `node skills-and-tools/fred/scripts/build.mjs` (valide com `--check`).

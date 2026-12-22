@@ -1,10 +1,10 @@
 # Gramática dos artefatos
 
-Todo artefato é um arquivo markdown em `02-architect/<módulo>/<pasta>/<id>.md`, com um módulo à parte: `02-architect/README.md` guarda o índice.
+Todo artefato é um arquivo markdown em `02-architect/<módulo>/<pasta>/[<PREFIXO_NUMERICO>-]<id>.md`, com um módulo à parte: `02-architect/README.md` guarda o índice (módulos não usam prefixo numérico para manter caminhos estáveis).
 
 ## Forma comum
 
-Todo artefato começa com título e resumo `>`; depois vêm campos e seções. Não existe bloco de peso no arquivo.
+Todo artefato começa com título e resumo `>`; depois vêm campos e seções. Não existe bloco nem campo de prioridade no markdown: a prioridade pertence à fase 01.
 
 ````md
 # `<id>`
@@ -18,9 +18,9 @@ Todo artefato começa com título e resumo `>`; depois vêm campos e seções. N
 conteúdo
 ````
 
-- a primeira linha é `# \`<id>\`` e o id é igual ao nome do arquivo
+- a primeira linha é `# \`<id>\`` e o `<id>` é igual apenas ao `<IDENTIFICADOR>` do arquivo — o `<PREFIXO_NUMERICO>-` opcional (ex.: `01-abrir-pedido.md`) **não faz parte do identificador**
 - a segunda linha não vazia é o resumo `> ...`: obrigatório em todo arquivo de documentação
-- não escreva bloco `Importância`/`Prioridade`; o peso é derivado das features
+- não escreva `Importância`/`Prioridade` no markdown; a prioridade pertence à fase 01
 - campos são linhas `**rótulo.** valor` antes da primeira seção
 - seções são `## rótulo`
 - tabelas usam `|` e o cabeçalho exato descrito abaixo
@@ -29,14 +29,16 @@ conteúdo
 
 O validador confere campos e seções obrigatórios, cabeçalho e mínimo de linhas das tabelas, identificador, unicidade por tipo, módulo, tipos de dado e referências.
 
-## Peso derivado (não editável)
+## Prioridade herdada e prefixo numérico (não escrita no markdown)
 
-O peso de um artefato é derivado das features citadas em `**features.**`: a maior importância e a maior prioridade entre elas, aplicadas separadamente; peso = prioridade × importância. Sem feature conhecida, usa 1 e 1.
+A prioridade pertence à fase `01-gather/`, onde o `<PREFIXO_NUMERICO>` é controlado manualmente pelo PO (ou `/ordenar`). Em `02-architect/`, essa prioridade é **herdada** das features citadas em `**features.**` e aplicada nos nomes dos arquivos no formato `<PREFIXO_NUMERICO>-<IDENTIFICADOR>.md` (Opção A: 2+ dígitos sequenciais por pasta `<módulo>/<tipo>/`, mantendo `<id>.md` para artefatos sem feature direta).
 
-- não se escreve bloco `Importância`/`Prioridade` em artefato nem no `TODO.md`
-- `arch_status`, `arch_meta` e a revisão mostram `derivado: true`, `editavel: false` e a origem nas features
-- `arch_meta {acao:"normalizar", dry_run:true}` relata blocos manuais; aplicado, remove-os com relatório por arquivo
-- `arch_meta definir` recusa editar peso
+- o `<PREFIXO_NUMERICO>` é apenas informação de prioridade; nunca entra no título `# \`<id>\`` nem nas referências em crase
+- `arch_ordenar {acao:"listar"}` mostra o plano de prefixos herdados e `arch_ordenar {acao:"aplicar"}` (com `dry_run`) renomeia os arquivos sem alterar conteúdo nem quebrar referências
+- não se escreve `Importância`/`Prioridade` em artefato nem no `TODO.md`
+- `arch_status`, `arch_meta` e a revisão mostram a ordem herdada (`derivado: true`, `editavel: false`) e a origem nas features
+- `arch_meta {acao:"normalizar", dry_run:true}` relata blocos manuais legados; aplicado, remove-os com relatório por arquivo
+- `arch_meta definir` recusa editar prioridade/peso
 
 ## `## referências` em todo artefato
 
@@ -81,7 +83,7 @@ Ao final do arquivo, liste os identificadores que ele usa e o porquê:
 ## `types/` — tipo do módulo
 
 Campos: `base` obrigatório; opcionais `unidade padrão`, `unidades`, `conversão`, `features`.
-Seções: `opções` (enum) e `regras`.
+Seções: `opções` (enum), `regras`, `formatação` (opcional) e `parse` (opcional).
 
 ```md
 **base.** enum
@@ -93,6 +95,7 @@ Seções: `opções` (enum) e `regras`.
 - tipo `enum` exige `## opções` com as colunas `id | descrição | ícone sugerido`, pelo menos uma opção, ids únicos e nenhum campo vazio
 - tipo `decimal` ou `inteiro` deve declarar `unidades` quando for medida; `unidade padrão` precisa estar entre elas
 - `conversão` explica como o valor vira outra unidade ou moeda
+- `## formatação` e `## parse` descrevem em conceito como o valor é exibido e interpretado (o código executável em `arktype` + `format`/`parse`/`convert` nasce na fase `03-prototype/src/data/types/*.ts`)
 - o id do tipo é reutilizável por qualquer módulo
 
 Tipos do núcleo, implícitos, não precisam de arquivo. Quando o módulo precisa restringir unidade ou formatação, declare um tipo em `types/` que reutiliza o nome do núcleo ou o especializa.
@@ -116,7 +119,7 @@ Tipos do núcleo, implícitos, não precisam de arquivo. Quando o módulo precis
 | `temperatura` | `°C`, `°F` |
 | `quantidade` | contagem inteira com unidade declarada |
 
-Tipos de identificador também são implícitos: a entidade `posto` cria `PostoId`; `sessao-de-recarga` cria `SessaoDeRecargaId`.
+Tipos de identificador também são implícitos: a entidade `pedido` cria `PedidoId`; `item-de-pedido` cria `ItemDePedidoId`.
 
 ## `entities/` — entidade
 
@@ -124,7 +127,7 @@ Campos: `tabela` obrigatório; opcional `features`.
 Seções: `campos` obrigatória, `índices` opcional.
 
 ```md
-**tabela.** abastecer.posto
+**tabela.** pedidos.pedido
 ```
 
 `## campos` — colunas `campo | tipo | obrigatório | o que guarda | validação`.
@@ -132,7 +135,7 @@ Seções: `campos` obrigatória, `índices` opcional.
 | Regra | O que significa |
 |---|---|
 | id | existe um campo `id-do-<entidade>` do tipo `<Entidade>Id` |
-| atributo | campo local carrega o nome da entidade: `nome-do-posto`, `preco-da-gasolina-no-posto` |
+| atributo | campo local carrega o nome da entidade: `codigo-do-pedido`, `valor-total-do-pedido` |
 | referência | `ref-para-<entidade>` do tipo `<Entidade>Id`; a entidade alvo precisa existir |
 | tipo | precisa estar no núcleo, em `types/` ou ser `<Entidade>Id` |
 | validação | obrigatória e concreta: faixa, tamanho, formato, regra de existência |
@@ -141,8 +144,8 @@ Seções: `campos` obrigatória, `índices` opcional.
 `## índices` — lista com nome e colunas:
 
 ```md
-- `idx-posto-por-municipio` — (`municipio-do-posto`)
-- `uidx-posto-por-codigo` — único (`codigo-do-posto`)
+- `idx-pedido-por-status` — (`status-do-pedido`)
+- `uidx-pedido-por-codigo` — único (`codigo-do-pedido`)
 ```
 
 Toda coluna citada precisa existir em `## campos`.
@@ -234,3 +237,7 @@ preço exibido ##revisar formatação
 ```
 
 `arch_marca` lista essas marcas; `acao: concluir` remove só o marcador e o comentário, preservando o texto anterior. Se a linha ficar vazia, ela é removida. Uma rodada só termina com a lista vazia. `@@` também serve de allowlist inline para linguagem de solução.
+
+## Diagramas Mermaid e ASCII
+
+Cercas de código `mermaid` ou ASCII são permitidas em qualquer artefato e no `README.md` para clarificar a solução em conceito. O parser ignora o conteúdo da cerca: títulos, campos, tabelas, marcas e tokens dentro dela não criam seção, campo, referência nem marca. O diagrama não substitui os campos/seções obrigatórios e não pode introduzir tecnologia, framework, banco, fila ou implementação.

@@ -1,0 +1,12 @@
+{
+  "name": "fred",
+  "author": {
+    "name": "teintinu",
+    "url": "https://github.com/teintinu"
+  },
+  "homepage": "https://github.com/teintinu/dhp/tree/main/antigravity/fred",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/teintinu/dhp"
+  }
+}

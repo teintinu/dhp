@@ -1,0 +1,6 @@
+{
+  "fred": {
+    "title": "Fred (5 fases)",
+    "description": "Pipeline único de desenvolvimento em 5 fases: 01-gather → 02-architect → 03-prototype → 04-infrastructure → 05-code."
+  }
+}

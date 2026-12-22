@@ -1,0 +1,17 @@
+{
+  "name": "@teintinu/dhp-fred-pipeline",
+  "version": "0.1.0",
+  "description": "Orquestrador unificado Fred para o pipeline de 5 fases (01-gather → 02-architect → 03-prototype → 04-infrastructure → 05-code)",
+  "type": "module",
+  "license": "MIT",
+  "main": "lib/toolset.js",
+  "bin": {
+    "fred": "bin/fred.js",
+    "fred-mcp": "bin/mcp.js"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/build.mjs --check",
+    "dist": "node scripts/build.mjs --dist"
+  }
+}

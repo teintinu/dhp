@@ -1,0 +1,29 @@
+name: deploy-alpha
+on:
+  push:
+    branches: [main, alpha]
+jobs:
+  verificar-e-publicar-alpha:
+    runs-on: ubuntu-latest
+    environment: alpha
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Validar build e testes dos subprojetos
+        run: |
+          echo "Executar comandos de build e teste definidos em 05-code/subprojetos.json"
+      - name: Ler versão unificada (05-code/VERSION) e empacotar artefato imutável (alpha)
+        run: |
+          APP_VERSION=$(tr -d '\r\n' < 05-code/VERSION)
+          echo "APP_VERSION=${APP_VERSION}" >> "$GITHUB_ENV"
+          echo "ARTIFACT_VERSION=${APP_VERSION}-alpha.${GITHUB_SHA::8}" >> "$GITHUB_ENV"
+      - name: Publicar no ambiente Alpha
+        env:
+          DEPLOY_ALPHA_CMD: ${{ vars.DEPLOY_ALPHA_CMD }}
+        run: |
+          if [ -n "$DEPLOY_ALPHA_CMD" ]; then
+            eval "$DEPLOY_ALPHA_CMD"
+          else
+            echo "Configure vars.DEPLOY_ALPHA_CMD para conectar o provedor escolhido em 05-code/infrastructure.md (versão: $ARTIFACT_VERSION)"
+          fi

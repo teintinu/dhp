@@ -1,0 +1,26 @@
+{
+  "name": "@teintinu/dhp-skill-04-infrastructure",
+  "version": "0.1.0",
+  "description": "Skill portátil da fase 04-infrastructure (revisão contínua de infraestrutura, stack técnica, submodules git, estratégia de migrations, CI/CD e A/B) com CLI JSON e servidor MCP stdio",
+  "type": "module",
+  "license": "MIT",
+  "main": "lib/toolset.js",
+  "bin": {
+    "infra-phase": "bin/infra.js",
+    "infra-phase-mcp": "bin/mcp.js"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "check": "node scripts/build.mjs --check",
+    "dist": "node scripts/build.mjs --dist",
+    "test": "node --test test/*.test.js"
+  },
+  "files": [
+    "SKILL.md",
+    "README.md",
+    "lib/",
+    "bin/",
+    "references/",
+    "templates/"
+  ]
+}

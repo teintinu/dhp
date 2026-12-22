@@ -1,0 +1,7 @@
+{
+  "name": "fred-antigravity",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Runtime ESM gerado para o plugin Antigravity Fred."
+}

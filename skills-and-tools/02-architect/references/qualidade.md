@@ -14,7 +14,7 @@ Uma rodada está pronta quando:
 - todo processo tem progresso e variáveis tipadas coerentes com os passos
 - toda escrita tem comando; toda leitura tem consulta
 - todo campo tem tipo e validação; todo atributo carrega a entidade
-- o peso é derivado das features citadas em `**features.**`; não há bloco `Importância`/`Prioridade` em artefato nem no `TODO.md`
+- a prioridade pertence à fase 01 e é herdada das features citadas em `**features.**`; não há `Importância`/`Prioridade` em markdown de 02 (só nomes de arquivos/pastas quando refletida)
 - todo artefato termina com `## referências`, com identificadores e o porquê
 - nenhuma marca de revisão pendente
 - o que ficou em aberto está em `arch_todo`, com impacto
@@ -71,7 +71,7 @@ Campo `preco` do tipo `decimal`, `distancia` do tipo `inteiro`, `duracao` em min
 
 ### Atributo sem a entidade
 
-`nome`, `preco`, `status` dentro de `posto`. O nome é `nome-do-posto`, `preco-da-gasolina-no-posto`, `status-do-posto`.
+`nome`, `preco`, `status` dentro de `item`. O nome é `nome-do-item`, `preco-do-item`, `status-do-item`.
 
 ### Campo sem validação
 

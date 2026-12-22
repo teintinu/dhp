@@ -1,6 +1,0 @@
-{
-  "meta": {
-    "title": "02-architect",
-    "description": "Fase 02-architect: lê o levantamento em 01-gather/ e mantém os módulos e artefatos conceituais da solução em 02-architect/ — processos, comandos, eventos, queries, entidades, tipos, papéis, ui, config e widgets em markdown. Usa a skill portátil skills-and-tools/02-architect, com índice de módulos no README, validação em três camadas, cobertura de features, peso derivado das features (não editável), marcas inline (!!, @@, ##), revisão incremental por hash sem mutar documentos, comandos /... e servidor MCP/CLI."
-  }
-}

@@ -2,7 +2,7 @@
 
 > skill portátil e ferramentas `req_*` para levantar, revisar e validar requisitos em `01-gather/`, sem depender do DeepSeek Harness.
 
-Este pacote é a fonte única da skill `01-gather`. O plugin DSH em `plugins/01-gather` usa uma cópia gerada daqui.
+Este pacote é a fonte única da skill `01-gather`. O plugin único `plugins/fred` usa uma cópia gerada daqui pelo build de `skills-and-tools/fred`; não existe mais plugin DSH separado para esta fase.
 
 ## Conteúdo
 
@@ -55,9 +55,8 @@ O workflow de Pages publica:
 ## Build
 
 ```bash
-node scripts/build.mjs          # gera as cópias usadas pelo plugin DSH
-node scripts/build.mjs --check  # falha se as cópias estiverem dessincronizadas
+node scripts/build.mjs --check  # valida que a skill é fonte única do plugin único
 node scripts/build.mjs --dist   # gera dist/ para publicação
 ```
 
-A fonte é sempre este diretório; não edite `plugins/01-gather/lib/engine.js` nem `plugins/01-gather/skills/`.
+A fonte é sempre este diretório; as cópias usadas pelo plugin único são geradas por `node skills-and-tools/fred/scripts/build.mjs` (valide com `--check`).

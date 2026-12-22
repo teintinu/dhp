@@ -24,7 +24,7 @@ Um módulo existe pela linha no `README.md`. A pasta nasce no primeiro artefato.
 
 `README.md` é o único derivado que fica versionado. Os demais arquivos são a fonte; não existe índice de artefatos em disco. O README não tem seção "como ler": só o resumo `>` e o índice.
 
-Todo arquivo começa com `# título` e tem o resumo `> o que este arquivo é` como segunda linha não vazia. O peso não é escrito no arquivo: ele é derivado das features citadas em `**features.**` (maior importância e maior prioridade, aplicadas separadamente; peso = prioridade × importância). `arch_meta` mostra o valor derivado e não editável; nenhum artefato nem o `TODO.md` leva bloco `Importância`/`Prioridade`.
+Todo arquivo começa com `# título` e tem o resumo `> o que este arquivo é` como segunda linha não vazia. A prioridade pertence à fase 01 e é herdada das features citadas em `**features.**`; em 02 não se escreve `Importância`/`Prioridade` no markdown. Quando refletida nos arquivos da fase 02, a prioridade herdada aparece apenas nos nomes de arquivos/pastas. `arch_meta` mostra a ordem herdada e não editável; nenhum artefato nem o `TODO.md` leva bloco de prioridade.
 
 ## `README.md`
 
@@ -62,16 +62,16 @@ O nome responde "que pedaço do negócio é este?", não "que camada é esta?".
 
 | Bom | Ruim |
 |---|---|
-| `pedidos`, `abastecimento`, `parceria`, `telemetria` | `core`, `shared`, `utils`, `api`, `backend` |
-| `frota`, `custo`, `navegacao` | `services`, `handlers`, `components` |
+| `pedidos`, `catalogo`, `faturamento`, `parceria` | `core`, `shared`, `utils`, `api`, `backend` |
+| `estoque`, `custo`, `notificacoes` | `services`, `handlers`, `components` |
 
 Um módulo deve mudar por um motivo só. Se duas features compartilham entidades e vocabulário, provavelmente são o mesmo módulo. Se uma depende da outra por um identificador, são módulos diferentes com dependência declarada.
 
 ## Identificadores
 
-- minúsculo, sem acento, hífen, sem número artificial: `finalizar-pedido`, `poltronas-aviao`
-- nome próprio com número continua nome próprio: `pr-444`, `mg4-urban-54kw`
-- único dentro do tipo; tipos diferentes podem compartilhar nome (o papel `motorista` e a entidade `motorista`)
+- minúsculo, sem acento, hífen, sem número artificial: `finalizar-pedido`, `mapa-de-assentos`
+- nome próprio com número continua nome próprio: `iso-8601`, `plano-pro-2026`
+- único dentro do tipo; tipos diferentes podem compartilhar nome (o papel `cliente` e a entidade `cliente`)
 - o nome do arquivo é o identificador: `finalizar-pedido.md`
 - não se renomeia identificador em uso; cria outro e aposenta o antigo
 
@@ -94,11 +94,11 @@ Um módulo deve mudar por um motivo só. Se duas features compartilham entidades
 
 Nenhum campo é texto, número ou data solto. O tipo diz como formatar, comparar, converter e validar.
 
-- `posto` define `PostoId`; o campo é `id-do-posto`, do tipo `PostoId`
-- referência a posto é `ref-para-posto`, do tipo `PostoId`
-- atributo local carrega a entidade: `nome-do-posto`, `preco-da-gasolina-no-posto`
+- `pedido` define `PedidoId`; o campo é `id-do-pedido`, do tipo `PedidoId`
+- referência a pedido é `ref-para-pedido`, do tipo `PedidoId`
+- atributo local carrega a entidade: `codigo-do-pedido`, `valor-total-do-pedido`
 - preço é `moeda`; distância é `distancia`; tempo é `duracao`
-- consumo tem tipo próprio do módulo: `consumo-de-eletricidade`, `consumo-gasolina`, `consumo-flex`
+- regras próprias de medida ou composição viram tipo do módulo: `taxa-de-desconto`, `faixa-de-prazo`
 - enumeração é um tipo do módulo com opções, descrição e ícone sugerido
 
 O catálogo de tipos do núcleo e as regras de validação estão em `gramatica.md`.
@@ -123,3 +123,7 @@ API ou SDK aparece no índice quando o módulo depende de algo que não é dele.
 ## Estado operacional
 
 Estado em `tmp/02-architect/` (`revisao.json`, `baseline.json`); backups em `tmp/.req-backup/`. Nada em `.req/` ou `02-architect/.req/`. O cálculo do corpus não inclui `tmp/`. O `README.md` de `02-architect/` é o índice de módulos versionado, exceção deliberada ao padrão de sem README; outro README de pasta é erro de índice de pasta.
+
+## Diagramas
+
+Mermaid ou ASCII em cerca de código são permitidos em qualquer artefato/README para clarificar a solução; o conteúdo da cerca é ignorado pelo parser e pela validação e não substitui a estrutura nem introduz tecnologia.

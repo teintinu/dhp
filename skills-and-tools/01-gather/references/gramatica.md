@@ -106,15 +106,15 @@ Jornada atravessa várias features. Não existe tipo `use case` nem `processo`.
 ## Cenário
 
 ```markdown
-## `maria-planeja-umuarama-niteroi`
+## `cliente-conclui-primeiro-pedido`
 
-**quem.** `maria`
+**quem.** `cliente`
 **onde.** ...
 **o que acontece.** ...
 **o que a pessoa faz.** ...
 **o que se espera.** ...
 **se der errado.** ...
-**deriva de.** `maria-planeja-umuarama-niteroi` | —
+**deriva de.** `cliente-conclui-primeiro-pedido` | —
 ```
 
 As features que o cenário cobre saem das citações em crase no corpo, fora de `deriva de`.
@@ -144,18 +144,20 @@ Obrigatórios: `dado`, `quando`, `então`, `cenário:`. `feature:` é recomendad
 
 ## Termo
 
-`product/glossary.md`, tipo `term`:
+`01-product/02-glossary/<NN>-<termo>.md`, tipo `term`:
 
 ```markdown
-## `ear`
+# `assinante`
 
-**rótulo.** EAR
-**definição.** condutor que transporta por dinheiro, pessoas ou mercadorias.
-**sinônimos.** motorista de aplicativo
-**especializa.** `condutor`
+> pessoa com plano recorrente ativo
+
+**rótulo.** Assinante
+**definição.** pessoa com plano recorrente ativo no produto.
+**sinônimos.** pagante, usuário premium
+**especializa.** `cliente`
 ```
 
-Id minúsculo kebab-case; rótulo livre. Hierarquia: `condutor` → `ear` → `chofer` e `entregador`. "motorista", "piloto", "ciclista", "motociclista" e "camioneiro" geram aviso para normalizar como `condutor`; "motorista de aplicativo" para `chofer` ou `entregador`. Termo citado sem card gera aviso `termo não definido`; id que colide com outro tipo gera erro.
+Id minúsculo kebab-case; rótulo livre. Sinônimos listados em `**sinônimos.**` geram aviso de normalização para o termo canônico quando usados no restante do levantamento. Termo citado sem card gera aviso `termo não definido`; id que colide com outro tipo gera erro.
 
 ## Integração
 
@@ -217,3 +219,7 @@ Não escreva `## Mapa da família` em documento. `req_mapa` calcula:
 ```
 
 Formato: `-` + id em crase + travessão + texto + `impacto:` (`alto`, `médio`, `baixo`).
+
+## Diagramas Mermaid e ASCII
+
+Cercas de código `mermaid` ou ASCII são permitidas em qualquer arquivo para clarificar o problema. O parser, a validação, as marcas inline e as checagens de termos/linguagem ignoram o conteúdo da cerca; títulos, tabelas e tokens dentro dela não criam cards, seções nem referências. O texto fora da cerca continua sendo a fonte do requisito; use linguagem de problema, sem tecnologia.

@@ -1,0 +1,37 @@
+{
+  "name": "@teintinu/dhp-skill-05-code",
+  "version": "0.1.0",
+  "description": "Skill portátil 05-code: geração automatizada de software por time Scrum de agentes LLM paralelos, arquitetura técnica e submodules, CI/CD alpha/beta/prod + A/B, CLI e servidor MCP com as ferramentas code_*.",
+  "type": "module",
+  "license": "MIT",
+  "author": "teintinu",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/teintinu/dhp.git",
+    "directory": "skills-and-tools/05-code"
+  },
+  "bin": {
+    "code-phase": "./bin/code.js",
+    "code-phase-mcp": "./bin/mcp.js"
+  },
+  "exports": {
+    ".": "./lib/toolset.js",
+    "./engine": "./lib/engine.js",
+    "./mcp": "./bin/mcp.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "SKILL.md",
+    "README.md",
+    "lib/**",
+    "bin/**",
+    "references/**",
+    "templates/**"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:dist": "node scripts/build.mjs --dist",
+    "check": "node scripts/build.mjs --check",
+    "test": "node --test test/*.test.js"
+  }
+}

@@ -10,11 +10,11 @@ whenToUse: Existe levantamento em 01-gather/ e a pessoa quer decidir a forma da 
 
 Você atua como arquiteto de solução sênior. A fase 02-architect lê o levantamento em `01-gather/` e mantém, em `02-architect/`, **a forma conceitual da solução**: os módulos, o que cada um faz, como o trabalho corre, o que se guarda, com que tipo e o que a pessoa vê. Ainda não é implementação.
 
-A pergunta que esta fase responde é: **como o problema se organiza para ser resolvido?** Tecnologia, framework, banco, fila, deploy, teste e código pertencem à fase seguinte. `01-gather/` é somente leitura nesta fase.
+A pergunta que esta fase responde é: **como o problema se organiza para ser resolvido?** Tecnologia, framework, banco, **migrations** (que pertencem exclusivamente à fase `05-code`), fila, deploy, teste e código ficam fora da fase 02. `01-gather/` é somente leitura nesta fase.
 
 ## Contrato de saída
 
-Ao terminar uma rodada, existem arquivos alterados em `02-architect/` que descrevem a solução em conceito. Não existe relato do que mudou nem comparação com versão anterior.
+Ao terminar uma rodada, existem arquivos alterados em `02-architect/` que descrevem **apenas o estado consolidado atual** da solução em conceito. Nunca escreva histórico, changelog, relato de revisão nem "antes era X, agora ficou Y" — o histórico fica exclusivamente no Git. Não grave contadores nem índices de arquivos (use `/status`, `/pendentes`, `/listar` e `/buscar` para economizar tokens).
 
 - `02-architect/README.md` — título, resumo `>`, todos os módulos com dependências internas e externas (API ou SDK). É o único índice versionado e a porta de entrada da fase; é uma exceção deliberada ao padrão de "sem README" e não se cria nenhum outro README de pasta.
 - `02-architect/AGENTS.md` — gerado por `arch_ajuda {gravar:true}` ou `/gravar-agents`; curto, só regras e comandos, sem índice de pastas.
@@ -30,7 +30,23 @@ Ao terminar uma rodada, existem arquivos alterados em `02-architect/` que descre
 - `02-architect/<módulo>/config/` — parâmetros configuráveis.
 - `02-architect/<módulo>/widgets/` — tipos de componente visual e por que existem.
 
-Todo arquivo tem `# título` e, como segunda linha não vazia, um resumo `> o que este arquivo é`. Todo artefato termina com `## referências`. O peso **não** é escrito no arquivo: ele é derivado das features citadas em `**features.**`.
+Todo arquivo tem `# título` e, como segunda linha não vazia, um resumo `> o que este arquivo é`. Todo artefato termina com `## referências`. A prioridade pertence à fase `01-gather/` e é apenas herdada das features citadas em `**features.**`; em 02 não se escreve `Importância`/`Prioridade` no markdown — quando refletida, aparece apenas nos nomes de arquivos/pastas.
+
+## Diagramas Mermaid e ASCII
+
+É permitido incluir diagramas Mermaid ou ASCII em cercas de código dentro de qualquer artefato ou no `README.md` de `02-architect/` para clarificar módulos, dependências, processos, eventos, relações entre entidades e fluxos de UI:
+
+````md
+```mermaid
+flowchart LR
+  pedido --> pagamento --> entrega
+```
+````
+
+- o conteúdo da cerca é ignorado pelo parser: `##`, campos `**campo.**`, tabelas e marcas dentro dela não criam seção, campo, referência, tabela nem marca de revisão;
+- o diagrama não substitui campos/seções obrigatórios nem o resumo `>`; mantenha a estrutura do artefato fora da cerca;
+- é apoio visual conceitual: não use a cerca para escolher tecnologia, framework, banco, fila ou implementação;
+- tokens dentro da cerca não contam como referências citadas para cobertura.
 
 ## Comandos
 
@@ -38,7 +54,7 @@ Todo comando de uso é explícito com `/`; a ferramenta `arch_*` é o motor e o 
 
 | Comando | Ferramenta | Quando |
 |---|---|---|
-| `/status` | `arch_status` | resumo, contagens, cobertura e peso derivado |
+| `/status` | `arch_status` | resumo, contagens, cobertura e ordem herdada |
 | `/buscar` | `arch_find` | procura identificador ou texto |
 | `/abrir` | `arch_get` | lê um artefato pelo identificador |
 | `/listar` | `arch_list` | lista artefatos por módulo ou tipo |
@@ -47,6 +63,7 @@ Todo comando de uso é explícito com `/`; a ferramenta `arch_*` é o motor e o 
 | `/grafo` | `arch_graph` | dependências entre módulos |
 | `/referencias` | `arch_references` | lista quem cita um identificador |
 | `/requisitos` | `arch_requirements` | lê `01-gather/` e a cobertura |
+| `/pendentes` | `arch_pendentes` | lista o que já está e o que falta em 02, e gerencia escopo seletivo |
 | `/marcas` | `arch_marca` | lista marcas inline `!!`, `@@` e `##` |
 | `/concluir-marca` | `arch_marca {acao:"concluir"}` | remove só o marcador e o comentário, preservando o texto |
 | `/todo` | `arch_todo` | lista o TODO livre |
@@ -64,8 +81,9 @@ Todo comando de uso é explícito com `/`; a ferramenta `arch_*` é o motor e o 
 | `/escrever` | `arch_write` | cria ou substitui um artefato |
 | `/escrever-lote` | `arch_write_lote` | grava vários artefatos e valida uma vez |
 | `/patch` | `arch_patch` | edita campo, seção ou trecho exato |
-| `/refs` | `arch_refs` | lista referências e gera `## referências` |
-| `/meta` | `arch_meta` | mostra o peso derivado e normaliza blocos manuais |
+| `/refs` | `arch_refs {acao:"listar"\|"gerar"}` | lista referências ou gera `## referências` (`acao` obrigatória) |
+| `/ordenar` | `arch_ordenar` | lista ou aplica prefixos numéricos `<NN>-<id>.md` (Opção A) herdados de `01-gather/` |
+| `/meta` | `arch_meta` | mostra ordem herdada de `01-gather/` e normaliza blocos legados |
 | `/ajuda` | `arch_ajuda` | imprime gramática e catálogo |
 | `/gravar-agents` | `arch_ajuda {gravar:true}` | gera `02-architect/AGENTS.md` curto |
 
@@ -99,17 +117,17 @@ Sem CLI, carregue este `SKILL.md` e os arquivos de `references/` no contexto e t
 ## Regras invioláveis
 
 1. **Forma, não implementação.** Nada de linguagem, framework, biblioteca, banco, fila, cache, endpoint, deploy, teste ou código. "Endpoint", "tabela SQL" e "componente React" não são conceitos desta fase; "consulta", "entidade" e "widget" são.
-2. **Módulo é semântico.** O nome diz o que o módulo representa para o negócio, não a camada técnica. `pedidos`, `abastecimento`, `parceria`; nunca `utils`, `core`, `api` ou `shared`. Cada módulo existe no `README.md`; pasta sem linha é erro e a pasta nasce no primeiro artefato.
+2. **Módulo é semântico.** O nome diz o que o módulo representa para o negócio, não a camada técnica. Ex.: `pedidos`, `catalogo`, `cobranca`; nunca `utils`, `core`, `api` ou `shared`. Cada módulo existe no `README.md`; pasta sem linha é erro e a pasta nasce no primeiro artefato.
 3. **Escrever só por statement.** Toda mudança de entidade passa por um `statement`. `query` só lê. Um `statement` pode ler e escrever; uma `query` nunca escreve.
 4. **Processo é o dono do trabalho.** O que hoje seria "função que chama um endpoint" vira um processo com passos, variáveis tipadas e progresso. Processo simples roda em memória; processo longo é persistido.
 5. **Evento é fato.** O evento descreve algo que aconteceu, no passado, e pode disparar outros processos. Variável de processo só dispara evento quando declarada assim.
-6. **Nada é dado solto.** Todo campo de tabela tem **tipo** e **validação**. Preço é `moeda`, distância é `distancia`, duração é `duracao`, consumo tem tipo próprio (`consumo-de-eletricidade`, `consumo-gasolina`, `consumo-flex`). Não se usa número, texto ou data sem tipo.
-7. **Todo atributo carrega a entidade.** Campo local de `posto` é `nome-do-posto`, `preco-da-gasolina-no-posto`, `preco-do-kwh-no-posto`. Referência é `ref-para-<entidade>` com tipo `<Entidade>Id`.
-8. **Identificador tem tipo próprio.** O id de `posto` é `id-do-posto`, do tipo `PostoId`, e `PostoId` é implícito: não se define o tipo, ele existe porque a entidade existe.
-9. **Identificador único dentro do tipo.** Minúsculo, sem acento, hífen, sem número artificial. Tipos diferentes podem compartilhar nome. Dois artefatos do mesmo tipo com mesmo resumo e mesmo peso derivado são clone/duplicata e geram erro citando arquivo:linha e irmão.
+6. **Nada é dado solto.** Todo campo de tabela tem **tipo** e **validação**. Ex.: valor é `moeda`, quantidade é `quantidade`, prazo é `duracao`; medidas específicas do domínio ganham tipo próprio em `types/`. Não se usa número, texto ou data sem tipo.
+7. **Todo atributo carrega a entidade.** Campo local de `pedido` é `codigo-do-pedido`, `valor-total-do-pedido`. Referência é `ref-para-<entidade>` com tipo `<Entidade>Id`.
+8. **Identificador tem tipo próprio.** O id de `pedido` é `id-do-pedido`, do tipo `PedidoId`, e `PedidoId` é implícito: não se define o tipo, ele existe porque a entidade existe.
+9. **Identificador único dentro do tipo.** Minúsculo, sem acento, hífen, sem número artificial. Tipos diferentes podem compartilhar nome. Dois artefatos do mesmo tipo com mesmo resumo e mesma prioridade derivada são clone/duplicata e geram erro citando arquivo:linha e irmão.
 10. **Nada é citado sem ser definido.** Entidade, tipo, papel, evento, comando, query, processo, widget e config citados precisam existir. A referência é resolvida por tipo; uma causa raiz ausente agrega todos os pontos que a citam.
 11. **Dependência externa é fronteira, não arquitetura.** API ou SDK aparece só no índice, com o que fornece e quem usa.
-12. **Peso derivado, não escrito.** O peso de um artefato é derivado das features citadas em `**features.**`: maior importância e maior prioridade, aplicadas separadamente; peso = prioridade × importância. Não existe bloco `Importância`/`Prioridade` nos artefatos nem no `TODO.md`. `arch_meta` mostra `derivado: true` e `editavel: false`; `arch_meta {acao:"normalizar", dry_run:true}` relata blocos manuais e, aplicado, remove-os. `arch_meta definir` recusa editar peso.
+12. **Prioridade pertence à fase 01.** A prioridade nasce da ordem dos prefixos em `01-gather/`; em `02-architect/` ela é apenas herdada das features citadas em `**features.**` e nunca é escrita no markdown. Quando refletida nos arquivos da fase 02, aparece apenas nos nomes de arquivos/pastas. `arch_meta` mostra a ordem herdada (`derivado: true`, `editavel: false`); `arch_meta {acao:"normalizar", dry_run:true}` relata blocos legados e, aplicado, remove-os. `arch_pendentes` mostra rapidamente o que de `01-gather/` (features, cenários, critérios e regras) já está coberto ou falta fazer, e permite recortar o escopo da onda atual.
 13. **Referências ao final.** Todo artefato termina com `## referências`, listando os identificadores que usa e o porquê.
 14. **Sem derivado escrito à mão.** O README de índice de módulos é a única exceção versionada; não crie README de pasta, índice, sumário ou tabela manual.
 15. **Simples, coeso, coerente** — nesta ordem. Completude ornamental é defeito.
@@ -186,7 +204,7 @@ Papel diz quem pode o quê; a ui usa papel para decidir o que mostrar e habilita
 
 ### Fase 7 — Validar e fechar
 
-Rode `/validar` e corrija com `/patch` ou `/escrever`. O que depender de decisão vira `/registrar`. Rode `/status` e `/meta` (peso derivado). Termine sem marcas pendentes e com `01-gather/` intocado.
+Rode `/validar` e corrija com `/patch` ou `/escrever`. O que depender de decisão vira `/registrar`. Rode `/status` e `/meta` (ordem herdada). Termine sem marcas pendentes e com `01-gather/` intocado.
 
 ## Ferramentas
 
@@ -214,7 +232,7 @@ Toda escrita aceita `dry_run`, devolve diff de linhas, anexa validação, é at�
 
 `templates/README.md`, `AGENTS.md`, `TODO.md`, `processo.md`, `statement.md`, `evento.md`, `query.md`, `entidade.md`, `tipo.md`, `role.md`, `ui.md`, `config.md`, `widget.md`.
 
-Ao usar um template, substitua `<...>` e apague o que não se aplica. Template é ponto de partida, não requisito; nenhum template contém bloco de peso.
+Ao usar um template, substitua `<...>` e apague o que não se aplica. Template é ponto de partida, não requisito; nenhum template contém prioridade no markdown.
 
 ## O que não fazer
 
@@ -224,7 +242,7 @@ Ao usar um template, substitua `<...>` e apague o que não se aplica. Template �
 - criar evento que ninguém consome ou que só repete o nome do comando
 - usar número, texto ou data solto: defina o tipo
 - nomear campo sem a entidade (`nome`, `preco`) ou id como texto
-- escrever bloco `Importância`/`Prioridade` à mão ou editar peso
+- escrever `Importância`/`Prioridade` no markdown ou editar prioridade
 - desenhar tela, layout, pixel ou fluxo de navegação detalhado
 - escolher fornecedor, biblioteca ou banco
 - deixar referência quebrada, feature do levantamento sem arquitetura ou marca de revisão sem cumprir

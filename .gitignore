@@ -3,9 +3,13 @@ _site/
 .DS_Store
 index.json
 
-# estado operacional das fases (revisão, baseline, backup, mapa)
+# estado operacional das fases e do pipeline (revisão, baseline, backup, mapa, escopo, state)
 /tmp/
 
-# build de publicação das skills
+# build de publicação das skills e do Fred
 skills-and-tools/01-gather/dist/
 skills-and-tools/02-architect/dist/
+skills-and-tools/03-prototype/dist/
+skills-and-tools/04-infrastructure/dist/
+skills-and-tools/05-code/dist/
+skills-and-tools/fred/dist/

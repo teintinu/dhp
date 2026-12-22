@@ -6,7 +6,7 @@ Papel é quem pode o quê. O usuário logado carrega uma lista de papéis; a sol
 
 Um papel é:
 
-- um nome de negócio: `cliente`, `motorista`, `operador`, `parceiro`, `interno`
+- um nome de negócio: `cliente`, `gestor`, `operador`, `parceiro`, `interno`
 - um conjunto de capacidades, descritas em `## pode` com `ação | alvo | onde`
 - opcionalmente herdeiro de outro papel (`**herda de.**`), que soma capacidades
 

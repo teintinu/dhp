@@ -1,0 +1,27 @@
+{
+  "name": "__PROJECT__-prototype",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "arktype": "^2.1.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "yaml": "^2.7.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.0",
+    "bun-types": "latest",
+    "typescript": "^5.7.0",
+    "vite": "^6.0.0"
+  },
+  "description": "Protótipo navegável com simulador BPM gerado pela fase 03-prototype (fred)."
+}

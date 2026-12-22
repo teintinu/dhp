@@ -8,16 +8,21 @@ const commit = process.env.DHP_COMMIT || execFileSync('git', ['-C', root, 'rev-p
 const commitTime = Number(execFileSync('git', ['-C', root, 'show', '-s', '--format=%ct', commit], { encoding: 'utf8' }).trim())
 const pluginsDir = path.join(root, 'plugins')
 
+// Plugins antigos consolidados no plugin único `fred` — não publicados no market.
+const LEGACY_EXCLUDED = new Set(['01-gather', '02-architect', 'prototipacao'])
+
 const categories = {
-  requisitos: { title: { pt: 'Requisitos', en: 'Requirements' } },
+  pipeline: { title: { pt: 'Pipeline (Fred)', en: 'Pipeline (Fred)' } },
   custo: { title: { pt: 'Custo', en: 'Cost' } },
   conversa: { title: { pt: 'Conversa', en: 'Conversation' } },
 }
 const labels = {
+  fred: { title: { pt: 'Fred', en: 'Fred' } },
+  pipeline: { title: { pt: '4 Fases', en: '4 Phases' } },
   requisitos: { title: { pt: 'Requisitos', en: 'Requirements' } },
-  gramatica: { title: { pt: 'Gramática', en: 'Grammar' } },
   arquitetura: { title: { pt: 'Arquitetura', en: 'Architecture' } },
-  modulos: { title: { pt: 'Módulos', en: 'Modules' } },
+  prototipacao: { title: { pt: 'Prototipação', en: 'Prototyping' } },
+  scrum: { title: { pt: 'Time Scrum', en: 'Scrum Team' } },
   deepseek: { title: { pt: 'DeepSeek', en: 'DeepSeek' } },
   tarifa: { title: { pt: 'Tarifa', en: 'Tariff' } },
   'feriados-2026': { title: { pt: 'Feriados 2026', en: '2026 holidays' } },
@@ -28,18 +33,19 @@ const labels = {
 
 const plugins = []
 for (const dir of readdirSync(pluginsDir).sort()) {
+  if (LEGACY_EXCLUDED.has(dir)) continue
   const pkgPath = path.join(pluginsDir, dir, 'package.json')
   if (!existsSync(pkgPath)) continue
   const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
   if (!pkg.dsh?.bundle) continue
   const meta = {
-    'dhp-01-gather': {
-      title: { pt: '01-gather', en: '01-gather' },
+    'dhp-fred': {
+      title: { pt: 'Fred (5 fases)', en: 'Fred (5 phases)' },
       description: {
-        pt: 'Fase 01-gather: levantamento de requisitos em 01-gather/, com índice em memória, validação de gramática e ferramentas que editam cards, cenários, casos e mapas sem gastar tokens. Traz revisão geral em lotes, com diagnóstico de cobertura e registro de incoerências, e contadores discretos de pendências e TODOs que abrem o primeiro item no painel da direita.',
-        en: 'Phase 01-gather: requirements gathering under 01-gather/, with an in-memory index, grammar validation, and tools that edit cards, scenarios, cases, and family maps without spending tokens. Adds batched whole-repository review with coverage diagnostics and finding registration, plus discreet blocker and TODO counters that open the first item in the right panel.',
+        pt: 'Plugin único do pipeline de 5 fases (01-gather → 02-architect → 03-prototype → 04-infrastructure → 05-code): levantamento interativo em markdown, arquitetura conceitual com escopo seletivo e prefixos herdados Opção A, protótipo único Vite/TypeScript/Bun com simulador BPM + Gherkin/bun:test, revisão contínua de infraestrutura e implementação 100% autônoma por time Scrum paralelo com submodules, versão única + git tag e alpha/beta/prod + A/B.',
+        en: 'Single 5-phase development pipeline plugin (01-gather → 02-architect → 03-prototype → 04-infrastructure → 05-code): interactive requirements markdown, conceptual business architecture with selective scope, single Vite/TypeScript/Bun BPM prototype with Gherkin/bun:test, continuous infrastructure review, and 100% autonomous parallel LLM Scrum team with git submodules, unified SemVer + git tag and alpha/beta/prod + A/B CI/CD.',
       },
-      category: 'requisitos', labels: ['requisitos', 'gramatica'], icon: 'icons/01-gather.svg',
+      category: 'pipeline', labels: ['fred', 'pipeline', 'requisitos', 'arquitetura', 'prototipacao', 'infraestrutura', 'scrum'], icon: 'icons/fred.svg',
     },
     'dhp-anexar-comentario': {
       title: { pt: 'Anexar comentário', en: 'Comment attachment' },
@@ -48,22 +54,6 @@ for (const dir of readdirSync(pluginsDir).sort()) {
         en: 'Adds Quote text to a selection in the chat transcript or the right-sidebar file preview. Write a comment and the passage joins the message as an attachment whose title comes from the comment and the selection; click it to edit the comment or remove it.',
       },
       category: 'conversa', labels: ['citacao', 'anexo', 'comentario'], icon: 'icons/anexar-comentario.svg',
-    },
-    'dhp-prototipacao': {
-      title: { pt: 'Prototipação', en: 'Prototyping' },
-      description: {
-        pt: 'Gera esboços de roles, cenários, testes, serviços, telas e componentes a partir do levantamento, no submodule de prototipação.',
-        en: 'Generates sketch roles, scenarios, tests, services, screens, and components from the requirements repository into the prototyping submodule.',
-      },
-      category: 'requisitos', labels: ['requisitos', 'prototipacao'], icon: 'icons/prototipacao.svg',
-    },
-    'dhp-02-architect': {
-      title: { pt: '02-architect', en: '02-architect' },
-      description: {
-        pt: 'Fase 02-architect: lê o levantamento em 01-gather/ e mantém os módulos e artefatos conceituais da solução em 02-architect/ — processos, comandos, eventos, queries, entidades, tipos, papéis, ui, config e widgets em markdown. Usa a skill portátil skills-and-tools/02-architect (CLI e MCP), com índice de módulos no README, validação em três camadas, cobertura de features, peso derivado das features (não editável), marcas inline, revisão incremental por hash sem mutar documentos e comandos /... explícitos.',
-        en: 'Phase 02-architect: reads the requirements gathered under 01-gather/ and maintains the solution\'s modules and conceptual artifacts under 02-architect/ — processes, statements, events, queries, entities, types, roles, ui, config, and widgets in markdown. Uses the portable skill in skills-and-tools/02-architect (CLI and MCP), with a module index in README, three-layer validation, feature coverage, weight derived from cited features (not editable), inline marks, hash-based incremental review without mutating documents, and explicit /... commands.',
-      },
-      category: 'requisitos', labels: ['requisitos', 'arquitetura', 'modulos'], icon: 'icons/02-architect.svg',
     },
     'dhp-off-peak': {
       title: { pt: 'Off-peak', en: 'Off-peak' },
@@ -95,10 +85,10 @@ for (const dir of readdirSync(pluginsDir).sort()) {
 
 const index = {
   format: 1,
-  title: { pt: 'dhp — plugins do teintinu', en: 'dhp — teintinu plugins' },
+  title: { pt: 'dhp — Fred e plugins do teintinu', en: 'dhp — Fred and teintinu plugins' },
   description: {
-    pt: 'Plugins de levantamento de requisitos e custo para o DeepSeek Harness.',
-    en: 'Requirements gathering and cost plugins for DeepSeek Harness.',
+    pt: 'Plugin único Fred (5 fases) e utilitários para DeepSeek Harness e Antigravity.',
+    en: 'Unified Fred (5-phase pipeline) plugin and utilities for DeepSeek Harness and Antigravity.',
   },
   metadata: { categories, labels, sortKeys: {} },
   plugins,
