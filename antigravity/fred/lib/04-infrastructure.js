@@ -282,8 +282,10 @@ async function scanArch(main) {
   for (const file of files) {
     const rel = relPath(dir, file)
     const parts = rel.split('/')
-    if (parts.length !== 3 || !ARCH_KINDS.includes(parts[1])) continue
-    const [modulo, tipo] = parts
+    if (parts.length !== 3) continue
+    const modulo = parts[0].replace(/^\d+-/, '')
+    const tipo = parts[1].replace(/^\d+-/, '')
+    if (!ARCH_KINDS.includes(tipo)) continue
     const text = await readFile(file, 'utf8')
     const head = /^#\s+`([^`]+)`/m.exec(text)
     const id = head ? head[1] : splitFilePrefix(file).id

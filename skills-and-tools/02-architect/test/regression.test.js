@@ -691,23 +691,25 @@ test('24 prefixo numérico Opção A (<NN>-<id>.md) não faz parte do identifica
 
     const dry = await repoFixture.call('arch_ordenar', { acao: 'aplicar', modulo: 'pedidos', tipo: 'statements', dry_run: true })
     assert.equal(dry.seco, true)
-    assert.equal(dry.renomeados, 2)
+    assert.equal(dry.renomeadosPorNivel.arquivos, 2)
+    assert.equal(dry.renomeadosPorNivel.tipos, 1)
 
     const applied = await repoFixture.call('arch_ordenar', { acao: 'aplicar', modulo: 'pedidos', tipo: 'statements' })
     assert.equal(applied.mudou, true)
     assert.equal(applied.erros, 0)
-    assert.ok(applied.plano.some((p) => p.para.endsWith('01-fechar-pedido.md')))
-    assert.ok(applied.plano.some((p) => p.para.endsWith('02-abrir-pedido.md')))
+    assert.ok(applied.plano.some((p) => p.nivel === 'tipo' && p.para.endsWith('03-statements')))
+    assert.ok(applied.plano.some((p) => p.nivel === 'arquivo' && p.para.endsWith('01-fechar-pedido.md')))
+    assert.ok(applied.plano.some((p) => p.nivel === 'arquivo' && p.para.endsWith('02-abrir-pedido.md')))
 
     // Identificador continua sem prefixo e arch_write atualiza o arquivo prefixado sem duplicar
     const got = await repoFixture.call('arch_get', { id: 'fechar-pedido' })
     assert.equal(got.id, 'fechar-pedido')
-    assert.ok(got.arquivo.endsWith('01-fechar-pedido.md'))
+    assert.ok(got.arquivo.endsWith('03-statements/01-fechar-pedido.md'))
     const updated = await repoFixture.call('arch_write', {
       tipo: 'statements', modulo: 'pedidos', id: 'fechar-pedido',
       conteudo: got.corpo.replace('Fecha pedido.', 'Fecha pedido validado.'),
     })
-    assert.ok(updated.arquivo.endsWith('01-fechar-pedido.md'))
+    assert.ok(updated.arquivo.endsWith('03-statements/01-fechar-pedido.md'))
     assert.equal(updated.erros, 0)
   } finally {
     await repoFixture.cleanup()
@@ -721,6 +723,86 @@ test('25 arch_refs exige acao explícita (listar ou gerar)', async () => {
     const listed = await repoFixture.call('arch_refs', { acao: 'listar', id: 'processar-pedido' })
     assert.equal(listed.id, 'processar-pedido')
     assert.ok(listed.total >= 1)
+  } finally {
+    await repoFixture.cleanup()
+  }
+})
+
+test('26 numeração nos 3 níveis: módulos pela ordem do README, tipos fixos 01-processes..10-config e renumeração segura', async () => {
+  const repoFixture = await fixture({
+    ...baseFiles(),
+    '02-architect/pedidos/config/limite-itens.md': [
+      '# `limite-itens`', '', '> limite máximo de itens por pedido', '',
+      '**tipo.** `inteiro`', '**padrão.** 50', '**efeito.** limita tamanho do pedido', '',
+      '## referências', '', '- `pedido` — entidade afetada', '',
+    ].join('\n'),
+  })
+  try {
+    // 1. Aplica numeração completa nos 3 níveis (README atual: pedidos, catalogo, contas)
+    const applied = await repoFixture.call('arch_ordenar', { acao: 'aplicar' })
+    assert.equal(applied.mudou, true)
+    assert.equal(applied.erros, 0)
+    assert.equal(applied.renomeadosPorNivel.modulos, 3)
+    assert.ok(applied.renomeadosPorNivel.tipos >= 8)
+
+    // Verifica ordem fixa dos tipos (01-processes, 02-ui, 03-statements, ..., 10-config)
+    const proc = await repoFixture.call('arch_get', { id: 'processar-pedido' })
+    assert.equal(proc.arquivo, '02-architect/01-pedidos/01-processes/01-processar-pedido.md')
+    const ui = await repoFixture.call('arch_get', { id: 'tela-pedidos' })
+    assert.equal(ui.arquivo, '02-architect/01-pedidos/02-ui/01-tela-pedidos.md')
+    const cfg = await repoFixture.call('arch_get', { id: 'limite-itens' })
+    assert.equal(cfg.arquivo, '02-architect/01-pedidos/10-config/01-limite-itens.md')
+    const prod = await repoFixture.call('arch_get', { id: 'produto' })
+    assert.equal(prod.arquivo, '02-architect/02-catalogo/06-entities/01-produto.md')
+    const cli = await repoFixture.call('arch_get', { id: 'cliente', tipo: 'entities' })
+    assert.equal(cli.arquivo, '02-architect/03-contas/06-entities/01-cliente.md')
+
+    // 2. Reordena módulos no README (ex.: catalogo antes de pedidos, contas no final) e renumera em disco
+    const reordered = await repoFixture.call('arch_modules', {
+      acao: 'ordenar',
+      ordem: ['catalogo', 'pedidos', 'contas'],
+    })
+    assert.deepEqual(reordered.ordemLeitura, ['catalogo', 'pedidos', 'contas'])
+    assert.equal(reordered.mudou, true)
+
+    // Validador avisa que prefixos em disco estão defasados
+    const valBefore = await repoFixture.call('arch_validate')
+    assert.equal(valBefore.erros.length, 0)
+    assert.ok(valBefore.avisos.some((w) => w.includes('01-pedidos') && w.includes('02-')))
+
+    // Renumera em disco sem colisão (troca 01-pedidos <-> 02-catalogo)
+    const renumbered = await repoFixture.call('arch_ordenar', { acao: 'aplicar' })
+    assert.equal(renumbered.erros, 0)
+    assert.equal(renumbered.renomeadosPorNivel.modulos, 2)
+    const prodAfter = await repoFixture.call('arch_get', { id: 'produto' })
+    assert.equal(prodAfter.arquivo, '02-architect/01-catalogo/06-entities/01-produto.md')
+    const procAfter = await repoFixture.call('arch_get', { id: 'processar-pedido' })
+    assert.equal(procAfter.arquivo, '02-architect/02-pedidos/01-processes/01-processar-pedido.md')
+    assert.equal(procAfter.modulo, 'pedidos')
+    assert.equal(procAfter.tipo, 'processes')
+
+    // 3. Definir novo módulo (ex.: plugin no final) cria pasta já numerada e atualizar existente preserva posição
+    const addPlugin = await repoFixture.call('arch_modules', {
+      acao: 'definir',
+      modulo: 'plugin-pagamentos',
+      o_que_e: 'integração de pagamento como plugin',
+    })
+    assert.equal(addPlugin.posicao, 4)
+    assert.equal(addPlugin.pasta, '02-architect/04-plugin-pagamentos')
+
+    const editFirst = await repoFixture.call('arch_modules', {
+      acao: 'definir',
+      modulo: 'catalogo',
+      o_que_e: 'catálogo principal de produtos',
+    })
+    assert.equal(editFirst.posicao, 1)
+    const listedMods = await repoFixture.call('arch_modules', { acao: 'listar' })
+    assert.deepEqual(listedMods.ordemLeitura, ['catalogo', 'pedidos', 'contas', 'plugin-pagamentos'])
+
+    // 4. Idempotência: repetir arch_ordenar não faz nada
+    const noop = await repoFixture.call('arch_ordenar', { acao: 'aplicar' })
+    assert.equal(noop.mudou, false)
+    assert.equal(noop.renomeados, 0)
   } finally {
     await repoFixture.cleanup()
   }

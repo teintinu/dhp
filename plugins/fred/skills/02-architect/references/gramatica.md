@@ -1,6 +1,6 @@
 # Gramática dos artefatos
 
-Todo artefato é um arquivo markdown em `02-architect/<módulo>/<pasta>/[<PREFIXO_NUMERICO>-]<id>.md`, com um módulo à parte: `02-architect/README.md` guarda o índice (módulos não usam prefixo numérico para manter caminhos estáveis).
+Todo artefato é um arquivo markdown em `02-architect/[<NN>-]<módulo>/[<NN>-]<tipo>/[<NN>-]<id>.md`, com `02-architect/README.md` guardando o índice de módulos cuja ordem das linhas define a numeração sequencial das pastas de módulo.
 
 ## Forma comum
 
@@ -18,23 +18,26 @@ Todo artefato começa com título e resumo `>`; depois vêm campos e seções. N
 conteúdo
 ````
 
-- a primeira linha é `# \`<id>\`` e o `<id>` é igual apenas ao `<IDENTIFICADOR>` do arquivo — o `<PREFIXO_NUMERICO>-` opcional (ex.: `01-abrir-pedido.md`) **não faz parte do identificador**
+- a primeira linha é `# \`<id>\`` e o `<id>` é igual apenas ao `<IDENTIFICADOR>` do arquivo — o `<PREFIXO_NUMERICO>-` (ex.: `01-pedidos/01-processes/01-abrir-pedido.md`) **não faz parte do identificador** em nenhum dos 3 níveis
 - a segunda linha não vazia é o resumo `> ...`: obrigatório em todo arquivo de documentação
 - não escreva `Importância`/`Prioridade` no markdown; a prioridade pertence à fase 01
 - campos são linhas `**rótulo.** valor` antes da primeira seção
 - seções são `## rótulo`
 - tabelas usam `|` e o cabeçalho exato descrito abaixo
 - `—` significa vazio
-- `**módulo.**` é opcional; quando existe, precisa ser igual à pasta
+- `**módulo.**` é opcional; quando existe, precisa ser igual ao identificador do módulo (sem prefixo numérico)
 
 O validador confere campos e seções obrigatórios, cabeçalho e mínimo de linhas das tabelas, identificador, unicidade por tipo, módulo, tipos de dado e referências.
 
-## Prioridade herdada e prefixo numérico (não escrita no markdown)
+## Ordenação de leitura e prefixos numéricos (não escritos no markdown)
 
-A prioridade pertence à fase `01-gather/`, onde o `<PREFIXO_NUMERICO>` é controlado manualmente pelo PO (ou `/ordenar`). Em `02-architect/`, essa prioridade é **herdada** das features citadas em `**features.**` e aplicada nos nomes dos arquivos no formato `<PREFIXO_NUMERICO>-<IDENTIFICADOR>.md` (Opção A: 2+ dígitos sequenciais por pasta `<módulo>/<tipo>/`, mantendo `<id>.md` para artefatos sem feature direta).
+Os prefixos numéricos (`<NN>-`) existem nos **3 níveis** apenas para facilitar a leitura das pastas e arquivos (sem efeito prático nem impacto nos identificadores):
 
-- o `<PREFIXO_NUMERICO>` é apenas informação de prioridade; nunca entra no título `# \`<id>\`` nem nas referências em crase
-- `arch_ordenar {acao:"listar"}` mostra o plano de prefixos herdados e `arch_ordenar {acao:"aplicar"}` (com `dry_run`) renomeia os arquivos sem alterar conteúdo nem quebrar referências
+- **Módulos (`<NN>-<módulo>/`)**: numeração sequencial contínua (`01-`, `02-`, `03-`...) seguindo a ordem das linhas em `README.md` (módulos mais importantes primeiro; plugins e configuração no final). Em empates ou ao incluir módulos faltantes, preserva-se primeiro a ordem existente e usa-se a prioridade herdada de `01-gather/` apenas para o que faltar.
+- **Tipos (`01-processes/` .. `10-config/`)**: ordem fixa de leitura narrativa (`01-processes`, `02-ui`, `03-statements`, `04-queries`, `05-events`, `06-entities`, `07-types`, `08-roles`, `09-widgets`, `10-config`).
+- **Arquivos (`<NN>-<id>.md`)**: numeração sequencial contínua por pasta herdada da prioridade de `01-gather/` (preservando ordem existente em empates).
+- o `<PREFIXO_NUMERICO>` nunca entra no título `# \`<id>\``, no `README.md` nem nas referências em crase
+- `arch_ordenar {acao:"listar"}` mostra o plano nos 3 níveis e `arch_ordenar {acao:"aplicar"}` (com `dry_run`) renumera pastas e arquivos sempre que precisar, sem alterar conteúdo nem quebrar referências
 - não se escreve `Importância`/`Prioridade` em artefato nem no `TODO.md`
 - `arch_status`, `arch_meta` e a revisão mostram a ordem herdada (`derivado: true`, `editavel: false`) e a origem nas features
 - `arch_meta {acao:"normalizar", dry_run:true}` relata blocos manuais legados; aplicado, remove-os com relatório por arquivo
