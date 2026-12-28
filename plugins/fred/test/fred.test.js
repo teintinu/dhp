@@ -160,10 +160,13 @@ test('03 conclusão inválida não avança; ciclo completo 01 → 02 (escopo + p
         { modulo: 'pedidos', tipo: 'ui', id: 'tela-pedidos', conteudo: '# `tela-pedidos`\n\n> tela de pedidos\n\n**papéis.** `cliente`\n**features.** `criar-pedido`\n\n## ações\n\n| ação | tipo | alvo | papel |\n|---|---|---|---|\n| abrir | statement | `abrir-pedido` | `cliente` |\n\n## mostra\n\n| bloco | de onde vem | como aparece |\n|---|---|---|\n| pedidos | `pedido` | lista |\n\n## referências\n\n- `abrir-pedido` — ação\n' },
       ],
     })
-    // Aplica prefixos numéricos Opção A herdados de 01-gather
+    // Aplica prefixos numéricos nos 3 níveis (módulo, tipo e arquivo)
     const ord = await f.call('arch_ordenar', { acao: 'aplicar' })
     assert.equal(ord.erros, 0)
-    assert.ok(existsSync(path.join(f.base, '02-architect/pedidos/statements/01-abrir-pedido.md')))
+    assert.ok(existsSync(path.join(f.base, '02-architect/01-pedidos/03-statements/01-abrir-pedido.md')))
+    assert.ok(existsSync(path.join(f.base, '02-architect/01-pedidos/02-ui/01-tela-pedidos.md')))
+    assert.ok(existsSync(path.join(f.base, '02-architect/01-pedidos/06-entities/01-pedido.md')))
+    assert.ok(existsSync(path.join(f.base, '02-architect/01-pedidos/08-roles/01-cliente.md')))
 
     // 3. Avança 02 → 03
     const adv23 = await f.call('pipeline_avancar')

@@ -148,7 +148,21 @@ const KINDS = {
   },
 }
 
-const KIND_NAMES = Object.keys(KINDS)
+const KIND_ORDER = [
+  'processes',
+  'ui',
+  'statements',
+  'queries',
+  'events',
+  'entities',
+  'types',
+  'roles',
+  'widgets',
+  'config',
+]
+const KIND_PREFIX = new Map(KIND_ORDER.map((kind, idx) => [kind, String(idx + 1).padStart(2, '0')]))
+const kindDirName = (kind) => (KIND_PREFIX.has(kind) ? `${KIND_PREFIX.get(kind)}-${kind}` : kind)
+const KIND_NAMES = [...KIND_ORDER]
 const ANY_KIND = KIND_NAMES
 const ACTION_KINDS = { processo: 'processes', statement: 'statements', query: 'queries' }
 const UI_WHERE = new Set(['processo', 'statement', 'query', 'ui', 'config', 'widget', 'entidade', 'campo'])
@@ -333,15 +347,140 @@ function derivedMeta(data, art) {
 
 const FILE_PREFIX_RE = /^(\d+)-(.+)$/
 
-/** Separa `<PREFIXO_NUMERICO>-<IDENTIFICADOR>` do nome do arquivo (o prefixo numérico é prioridade e não faz parte do id). */
+/** Separa `<PREFIXO_NUMERICO>-<IDENTIFICADOR>` de uma pasta (o prefixo numérico é só ordem de leitura e não faz parte do id). */
+function splitNamePrefix(name) {
+  const raw = path.basename(String(name ?? ''))
+  const match = FILE_PREFIX_RE.exec(raw)
+  return match ? { prefixo: match[1], numero: Number(match[1]), id: match[2], raw } : { prefixo: null, numero: null, id: raw, raw }
+}
+
+/** Separa `<PREFIXO_NUMERICO>-<IDENTIFICADOR>` do nome do arquivo (o prefixo numérico é ordem/prioridade e não faz parte do id). */
 function splitFilePrefix(fileOrBase) {
   const base = path.basename(String(fileOrBase), '.md')
   const match = FILE_PREFIX_RE.exec(base)
-  return match ? { prefixo: match[1], id: match[2], base } : { prefixo: null, id: base, base }
+  return match ? { prefixo: match[1], numero: Number(match[1]), id: match[2], base } : { prefixo: null, numero: null, id: base, base }
 }
 
-/** Calcula o plano Opção A de prefixos numéricos (2+ dígitos sequenciais por pasta `<modulo>/<tipo>/`) herdados da prioridade de `01-gather/`. */
+function moduleGatherRank(data, modId) {
+  let best = Number.MAX_SAFE_INTEGER
+  for (const art of data.artifacts) {
+    if (art.modulo !== modId) continue
+    const meta = derivedMeta(data, art)
+    if (Number.isFinite(meta.posicao) && meta.posicao < best) best = meta.posicao
+  }
+  return best
+}
+
+/**
+ * Ordem canônica dos módulos:
+ * 1) preserva integralmente a ordem das linhas em `README.md`;
+ * 2) módulos presentes em disco fora do `README.md` vêm depois, desempatando
+ *    primeiro pela ordem numérica já existente em disco e depois pela prioridade herdada de `01-gather/`.
+ */
+function computeModuleOrder(data, modulesOverride = null) {
+  const listed = (modulesOverride ?? data.modules ?? []).map((mod) => mod.id).filter(Boolean)
+  const listedSet = new Set(listed)
+  const extras = [...(data.moduleFolders ?? [])].filter((id) => !listedSet.has(id))
+  extras.sort((a, b) => {
+    const numA = splitNamePrefix(data.moduleFolderMap?.get(a) ?? a).numero
+    const numB = splitNamePrefix(data.moduleFolderMap?.get(b) ?? b).numero
+    if (numA !== null && numB !== null && numA !== numB) return numA - numB
+    if (numA !== null && numB === null) return -1
+    if (numA === null && numB !== null) return 1
+    const rankA = moduleGatherRank(data, a)
+    const rankB = moduleGatherRank(data, b)
+    if (rankA !== rankB) return rankA - rankB
+    return a.localeCompare(b)
+  })
+  const ordered = [...listed, ...extras]
+  const width = Math.max(2, String(ordered.length || 1).length)
+  return ordered.map((id, idx) => ({
+    id,
+    posicao: idx + 1,
+    noReadme: listedSet.has(id),
+    prefixoEsperado: String(idx + 1).padStart(width, '0'),
+    pastaEsperada: `${String(idx + 1).padStart(width, '0')}-${id}`,
+  }))
+}
+
+function resolveModuleFolderName(data, modId, modulesOverride = null) {
+  if (!modulesOverride && data.moduleFolderMap?.has(modId)) return data.moduleFolderMap.get(modId)
+  if (modulesOverride && data.moduleFolderMap?.has(modId)) return data.moduleFolderMap.get(modId)
+  const entry = computeModuleOrder(data, modulesOverride).find((item) => item.id === modId)
+  return entry ? entry.pastaEsperada : modId
+}
+
+function resolveKindFolderName(data, modId, kind) {
+  const existing = data.kindFolderMap?.get(`${modId}/${kind}`)
+  if (existing) return existing
+  return kindDirName(kind)
+}
+
+/** Calcula o plano de prefixos numéricos sequenciais (`<NN>-<modulo>/`) para as pastas de módulos em disco. */
+function computeModulePlan(data) {
+  const order = computeModuleOrder(data)
+  const plan = []
+  for (const item of order) {
+    const actualName = data.moduleFolderMap?.get(item.id)
+    if (!actualName) continue
+    const parsed = splitNamePrefix(actualName)
+    plan.push({
+      nivel: 'modulo',
+      id: item.id,
+      modulo: item.id,
+      posicao: item.posicao,
+      noReadme: item.noReadme,
+      prefixoAtual: parsed.prefixo,
+      prefixoEsperado: item.prefixoEsperado,
+      de: `${ARCH_DIR}/${actualName}`,
+      para: `${ARCH_DIR}/${item.pastaEsperada}`,
+      fromFull: path.join(data.arch, actualName),
+      toFull: path.join(data.arch, item.pastaEsperada),
+      mudou: actualName !== item.pastaEsperada,
+    })
+  }
+  return plan
+}
+
+/** Calcula o plano de prefixos numéricos fixos (`01-processes/` .. `10-config/`) para subpastas de tipo em disco. */
+function computeKindPlan(data) {
+  const moduleOrder = new Map(computeModuleOrder(data).map((item) => [item.id, item]))
+  const plan = []
+  const entries = [...(data.kindFolderMap?.entries() ?? [])].sort(([keyA], [keyB]) => {
+    const [modA, kindA] = keyA.split('/')
+    const [modB, kindB] = keyB.split('/')
+    const posA = moduleOrder.get(modA)?.posicao ?? Number.MAX_SAFE_INTEGER
+    const posB = moduleOrder.get(modB)?.posicao ?? Number.MAX_SAFE_INTEGER
+    if (posA !== posB) return posA - posB
+    return KIND_ORDER.indexOf(kindA) - KIND_ORDER.indexOf(kindB)
+  })
+  for (const [key, actualKindName] of entries) {
+    const [modId, kindId] = key.split('/')
+    const actualModName = data.moduleFolderMap?.get(modId) ?? modId
+    const expectedModName = moduleOrder.get(modId)?.pastaEsperada ?? actualModName
+    const expectedKindName = kindDirName(kindId)
+    const parsed = splitNamePrefix(actualKindName)
+    plan.push({
+      nivel: 'tipo',
+      id: kindId,
+      modulo: modId,
+      tipo: kindId,
+      prefixoAtual: parsed.prefixo,
+      prefixoEsperado: KIND_PREFIX.get(kindId) ?? null,
+      de: `${ARCH_DIR}/${actualModName}/${actualKindName}`,
+      para: `${ARCH_DIR}/${actualModName}/${expectedKindName}`,
+      paraFinal: `${ARCH_DIR}/${expectedModName}/${expectedKindName}`,
+      fromFull: path.join(data.arch, actualModName, actualKindName),
+      toFull: path.join(data.arch, actualModName, expectedKindName),
+      mudou: actualKindName !== expectedKindName,
+    })
+  }
+  return plan
+}
+
+/** Calcula o plano sequencial de prefixos numéricos (`<NN>-<id>.md`) por pasta `<modulo>/<tipo>/`, herdando prioridade de `01-gather/` e preservando ordem existente em empates. */
 function computePrefixPlan(data) {
+  const moduleOrder = new Map(computeModuleOrder(data).map((item) => [item.id, item]))
   const byDir = new Map()
   for (const art of data.artifacts) {
     const dir = path.dirname(art.file)
@@ -353,18 +492,33 @@ function computePrefixPlan(data) {
     const decorated = arts.map((art) => {
       const meta = derivedMeta(data, art)
       const hasFeature = Number.isFinite(meta.posicao)
-      return { art, meta, hasFeature, rank: hasFeature ? meta.posicao : Number.MAX_SAFE_INTEGER }
+      const currentParsed = splitFilePrefix(art.file)
+      return {
+        art,
+        meta,
+        hasFeature,
+        rank: hasFeature ? meta.posicao : Number.MAX_SAFE_INTEGER,
+        existingNum: currentParsed.numero,
+      }
     })
-    decorated.sort((a, b) => a.rank - b.rank || a.art.id.localeCompare(b.art.id))
-    const withFeature = decorated.filter((item) => item.hasFeature)
-    const width = Math.max(2, String(withFeature.length || 1).length)
+    decorated.sort((a, b) => {
+      if (a.rank !== b.rank) return a.rank - b.rank
+      if (a.existingNum !== null && b.existingNum !== null && a.existingNum !== b.existingNum) return a.existingNum - b.existingNum
+      if (a.existingNum !== null && b.existingNum === null) return -1
+      if (a.existingNum === null && b.existingNum !== null) return 1
+      return a.art.id.localeCompare(b.art.id)
+    })
+    const width = Math.max(2, String(decorated.length || 1).length)
     let seq = 0
     for (const item of decorated) {
-      const expectedPrefix = item.hasFeature ? String(++seq).padStart(width, '0') : null
-      const expectedName = expectedPrefix ? `${expectedPrefix}-${item.art.id}.md` : `${item.art.id}.md`
+      const expectedPrefix = String(++seq).padStart(width, '0')
+      const expectedName = `${expectedPrefix}-${item.art.id}.md`
       const currentName = path.basename(item.art.file)
       const expectedFile = path.join(dir, expectedName)
+      const expectedModName = moduleOrder.get(item.art.modulo)?.pastaEsperada ?? item.art.modulo
+      const expectedKindName = kindDirName(item.art.tipo)
       plan.push({
+        nivel: 'arquivo',
         id: item.art.id,
         tipo: item.art.tipo,
         modulo: item.art.modulo,
@@ -374,6 +528,7 @@ function computePrefixPlan(data) {
         prefixoEsperado: expectedPrefix,
         de: repoRel(data, item.art.file),
         para: repoRel(data, expectedFile),
+        paraFinal: `${ARCH_DIR}/${expectedModName}/${expectedKindName}/${expectedName}`,
         fromFull: item.art.file,
         toFull: expectedFile,
         mudou: currentName !== expectedName,
@@ -735,6 +890,10 @@ async function load(main) {
     keys: new Map(),
     dupes: [],
     moduleFolders: new Set(),
+    moduleFolderMap: new Map(),
+    kindFolderMap: new Map(),
+    duplicateModuleFolders: [],
+    duplicateKindFolders: [],
     unknownDirs: [],
     todo: '',
     baseTexts: new Map(),
@@ -757,17 +916,34 @@ async function load(main) {
   }
 
   if (existsSync(arch)) {
-    for (const entry of await readdir(arch, { withFileTypes: true })) {
+    const modEntries = (await readdir(arch, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))
+    for (const entry of modEntries) {
       if (!entry.isDirectory() || entry.name.startsWith('.') || entry.name.startsWith('_')) continue
-      data.moduleFolders.add(entry.name)
+      const parsedMod = splitNamePrefix(entry.name)
+      const modId = parsedMod.id
+      if (data.moduleFolderMap.has(modId)) {
+        data.duplicateModuleFolders.push({ id: modId, primeiro: data.moduleFolderMap.get(modId), segundo: entry.name })
+        continue
+      }
+      data.moduleFolders.add(modId)
+      data.moduleFolderMap.set(modId, entry.name)
       const moduleDir = path.join(arch, entry.name)
-      for (const kindEntry of await readdir(moduleDir, { withFileTypes: true })) {
+      const kindEntries = (await readdir(moduleDir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name))
+      for (const kindEntry of kindEntries) {
         if (!kindEntry.isDirectory()) continue
-        if (!KINDS[kindEntry.name]) { data.unknownDirs.push(`${entry.name}/${kindEntry.name}`); continue }
+        const parsedKind = splitNamePrefix(kindEntry.name)
+        const kindId = parsedKind.id
+        if (!KINDS[kindId]) { data.unknownDirs.push(`${entry.name}/${kindEntry.name}`); continue }
+        const kindKey = `${modId}/${kindId}`
+        if (data.kindFolderMap.has(kindKey)) {
+          data.duplicateKindFolders.push({ modulo: modId, tipo: kindId, primeiro: data.kindFolderMap.get(kindKey), segundo: kindEntry.name })
+          continue
+        }
+        data.kindFolderMap.set(kindKey, kindEntry.name)
         const dir = path.join(moduleDir, kindEntry.name)
         for (const file of (await readdir(dir)).filter((f) => f.endsWith('.md') && f !== 'README.md').sort()) {
           const full = path.join(dir, file)
-          const art = parseArtifact(full, await readFile(full, 'utf8'), entry.name, kindEntry.name)
+          const art = parseArtifact(full, await readFile(full, 'utf8'), modId, kindId)
           data.artifacts.push(art)
         }
       }
@@ -900,6 +1076,12 @@ function validate(data) {
     if (seen.has(mod.id)) error(`${INDEX_FILE}: módulo \`${mod.id}\` duplicado`)
     seen.add(mod.id)
   }
+  for (const dupe of data.duplicateModuleFolders ?? []) {
+    error(`${INDEX_FILE}: módulo \`${dupe.id}\` tem pastas duplicadas (${dupe.primeiro}/ e ${dupe.segundo}/); mantenha só uma`)
+  }
+  for (const dupe of data.duplicateKindFolders ?? []) {
+    error(`${ARCH_DIR}/${dupe.modulo}: tipo \`${dupe.tipo}\` tem pastas duplicadas (${dupe.primeiro}/ e ${dupe.segundo}/); mantenha só uma`)
+  }
   for (const folder of data.moduleFolders) {
     if (!moduleIds.has(folder)) error(`${INDEX_FILE}: a pasta ${folder}/ não tem linha no índice`)
   }
@@ -907,6 +1089,16 @@ function validate(data) {
     if (!data.moduleFolders.has(id)) warn(`${INDEX_FILE}: módulo \`${id}\` ainda sem pasta; ela nasce no primeiro artefato`)
   }
   for (const dir of data.unknownDirs) warn(`${ARCH_DIR}/${dir}/ não é uma pasta de tipo conhecida`)
+  for (const item of computeModulePlan(data)) {
+    if (item.prefixoAtual !== null && item.mudou) {
+      warn(`${item.de}/: prefixo numérico \`${item.prefixoAtual}-\` difere da ordem em ${INDEX_FILE} (${item.prefixoEsperado}-); use arch_ordenar {acao:"aplicar"}`)
+    }
+  }
+  for (const item of computeKindPlan(data)) {
+    if (item.prefixoAtual !== null && item.mudou) {
+      warn(`${item.de}/: prefixo numérico \`${item.prefixoAtual}-\` difere da ordem canônica de tipos (${item.prefixoEsperado}-${item.tipo}); use arch_ordenar {acao:"aplicar"}`)
+    }
+  }
 
   const externalIds = new Set(data.externos.map((dep) => dep.id))
   for (const mod of data.modules) {
@@ -948,7 +1140,7 @@ function validate(data) {
     const planItem = prefixPlanByFile.get(art.file)
     if (parsedName.prefixo !== null && planItem && planItem.mudou) {
       const esperado = planItem.prefixoEsperado ? `${planItem.prefixoEsperado}-` : 'sem prefixo'
-      warn(`${where}: prefixo numérico \`${parsedName.prefixo}-\` difere da prioridade herdada de 01-gather/ (${esperado}); use arch_ordenar {acao:"aplicar"}`)
+      warn(`${where}: prefixo numérico \`${parsedName.prefixo}-\` difere da ordem/prioridade esperada (${esperado}); use arch_ordenar {acao:"aplicar"}`)
     }
     if (!art.summaryOk) error(`${where}: falta o resumo "> ..." depois do título`)
     if (findMetaBlock(art.lines) || art.lines.some((line) => /^\s*\*\*(import[aâ]ncia|prioridade)\.\*\*/i.test(line))) {
@@ -1611,7 +1803,7 @@ const COMMANDS = [
   { comando: '/escrever-lote', ferramenta: 'arch_write_lote', quando: 'grava vários artefatos e valida uma vez' },
   { comando: '/patch', ferramenta: 'arch_patch', quando: 'edita campo, seção ou trecho exato' },
   { comando: '/refs', ferramenta: 'arch_refs {acao:"listar"|"gerar"}', quando: 'lista referências ou gera ## referências (acao obrigatória)' },
-  { comando: '/ordenar', ferramenta: 'arch_ordenar', quando: 'lista ou aplica prefixos numéricos <NN>-<id>.md herdados de 01-gather/' },
+  { comando: '/ordenar', ferramenta: 'arch_ordenar', quando: 'lista ou aplica prefixos numéricos nos 3 níveis (<NN>-<modulo>/, 01-processes..10-config/ e <NN>-<id>.md)' },
   { comando: '/meta', ferramenta: 'arch_meta', quando: 'mostra prioridade herdada de 01-gather/ e normaliza blocos manuais' },
   { comando: '/ajuda', ferramenta: 'arch_ajuda', quando: 'imprime gramática e catálogo de comandos' },
   { comando: '/gravar-agents', ferramenta: 'arch_ajuda {gravar:true}', quando: 'gera 02-architect/AGENTS.md curto' },
@@ -1623,9 +1815,9 @@ const HELP_RULES = [
   '',
   '> regras de escrita da forma conceitual; sem tecnologia, framework, banco, fila, deploy ou código.',
   '- Leia 01-gather/ só para consultar; nunca edite 01-gather/ nesta fase.',
-  '- Cada módulo nasce em 02-architect/README.md; artefatos em <módulo>/<tipo>/[<NN>-]<id>.md (prefixo numérico é prioridade herdada de 01, nunca parte do id).',
+  '- Cada módulo nasce em 02-architect/README.md (ordem das linhas = ordem das pastas <NN>-<modulo>/); tipos seguem 01-processes..10-config/ e arquivos <NN>-<id>.md (prefixo numérico é só ordem de leitura, nunca parte do id).',
   '- Todo artefato tem título com `# `<id>``, resumo `>` e termina com `## referências`.',
-  '- A prioridade pertence à fase 01; em 02 nunca se escreve Importância/Prioridade no markdown (herança via /ordenar).',
+  '- A prioridade pertence à fase 01; em 02 nunca se escreve Importância/Prioridade no markdown (renumere quando precisar via /ordenar).',
   '- Só statement escreve entidade; query só lê; evento é fato; todo campo tem tipo e validação.',
   '- `!!`, `@@` e `##` são marcas inline depois de texto na mesma linha; cumpra e remova com /concluir-marca.',
   '- Relações são citações em crase; nada é citado sem existir. O validador agrega referência quebrada por causa.',
@@ -1770,12 +1962,17 @@ export function apply(ctx, config = {}) {
     return ok(result)
   })
 
-  tool('arch_modules', 'Lê ou edita o índice de módulos em README.md: módulos, dependências internas e dependências externas (API ou SDK).', {
-    acao: { type: 'string', description: 'listar (padrão), definir, remover, externo, externo-remover ou migrar.' },
+  tool('arch_modules', 'Lê ou edita o índice de módulos em README.md: módulos (ordem das linhas define os prefixos <NN>-<modulo>/), dependências internas e dependências externas (API ou SDK).', {
+    acao: { type: 'string', description: 'listar (padrão), definir, ordenar, remover, externo, externo-remover ou migrar.' },
     modulo: { type: 'string', description: 'Identificador do módulo.' },
     o_que_e: { type: 'string', description: 'O que o módulo representa, em uma frase.' },
     depende_de: { type: 'array', items: { type: 'string' }, description: 'Módulos dos quais depende.' },
     depende_de_fora: { type: 'array', items: { type: 'string' }, description: 'Dependências externas usadas pelo módulo.' },
+    posicao: { type: 'number', description: 'Na ação definir: posição 1-based desejada na tabela de módulos do README.md.' },
+    antes: { type: 'string', description: 'Na ação definir: posiciona este módulo imediatamente antes do módulo indicado.' },
+    depois: { type: 'string', description: 'Na ação definir: posiciona este módulo imediatamente depois do módulo indicado.' },
+    ordem: { type: 'array', items: { type: 'string' }, description: 'Na ação ordenar: lista de módulos na ordem desejada (ex.: núcleo primeiro, plugins/config no final).' },
+    incluir_faltantes: { type: 'boolean', description: 'Na ação ordenar: inclui pastas em disco ausentes do README.md (padrão true quando ordem não é informada).' },
     dependencia: { type: 'string', description: 'Identificador da dependência externa.' },
     tipo: { type: 'string', description: 'Na ação externo: API ou SDK.' },
     fornece: { type: 'string', description: 'Na ação externo: o que a dependência fornece.' },
@@ -1808,9 +2005,13 @@ export function apply(ctx, config = {}) {
 
     if (action === 'listar') {
       const graph = moduleGraph(data)
+      const orderMap = new Map(computeModuleOrder(data).map((item) => [item.id, item]))
       return ok({
-        modulos: data.modules.map((mod) => ({
+        modulos: data.modules.map((mod, idx) => ({
+          posicao: idx + 1,
           modulo: mod.id,
+          pasta: data.moduleFolderMap.get(mod.id) ?? null,
+          pastaEsperada: orderMap.get(mod.id)?.pastaEsperada ?? null,
           oQueE: mod.what,
           dependeDe: mod.deps,
           dependeDeFora: mod.externos,
@@ -1819,36 +2020,82 @@ export function apply(ctx, config = {}) {
         })),
         externos: data.externos,
         ordem: graph.order,
+        ordemLeitura: data.modules.map((mod) => mod.id),
         ciclos: graph.cycles,
+      })
+    }
+
+    if (action === 'ordenar') {
+      const byId = new Map(data.modules.map((mod) => [mod.id, mod]))
+      const requested = Array.isArray(args.ordem) ? args.ordem.map(clean).filter(Boolean) : []
+      const unknown = requested.filter((id) => !byId.has(id) && !data.moduleFolders.has(id))
+      if (unknown.length) throw new Error(`módulo(s) não encontrado(s) para ordenar: ${unknown.join(', ')}`)
+      const seen = new Set()
+      const next = []
+      const pushMod = (id) => {
+        if (seen.has(id)) return
+        seen.add(id)
+        const existing = byId.get(id)
+        next.push(existing ?? { id, what: '', deps: [], externos: [] })
+      }
+      for (const id of requested) pushMod(id)
+      for (const mod of data.modules) pushMod(mod.id)
+      const includeMissing = args.incluir_faltantes === true || (args.incluir_faltantes !== false && requested.length === 0)
+      if (includeMissing) {
+        for (const item of computeModuleOrder(data)) {
+          if (!item.noReadme) pushMod(item.id)
+        }
+      }
+      const saved = await save(next, data.externos)
+      return ok({
+        ...saved,
+        ordemLeitura: next.map((mod) => mod.id),
+        dica: 'execute arch_ordenar {acao:"aplicar"} para sincronizar os prefixos numéricos <NN>-<modulo>/ em disco',
       })
     }
 
     if (action === 'definir') {
       const id = clean(args.modulo)
       if (!ID_RE.test(id)) throw new Error(`módulo inválido: ${id}`)
-      const existing = data.modules.find((mod) => mod.id === id)
+      const existingIndex = data.modules.findIndex((mod) => mod.id === id)
+      const existing = existingIndex >= 0 ? data.modules[existingIndex] : null
       const what = args.o_que_e !== undefined ? clean(args.o_que_e) : existing?.what ?? ''
       const deps = (args.depende_de ?? existing?.deps ?? []).map(clean).filter(Boolean)
       const externos = (args.depende_de_fora ?? existing?.externos ?? []).map(clean).filter(Boolean)
       if (deps.includes(id)) throw new Error('módulo não pode depender de si mesmo')
       const missing = deps.filter((dep) => dep !== id && !data.modules.some((mod) => mod.id === dep))
+      const entry = { id, what, deps: [...new Set(deps)], externos: [...new Set(externos)] }
       const next = data.modules.filter((mod) => mod.id !== id)
-      next.push({ id, what, deps: [...new Set(deps)], externos: [...new Set(externos)] })
-      if (args.dry_run !== true) await mkdir(path.join(data.arch, id), { recursive: true })
+      let targetIndex = existingIndex >= 0 ? existingIndex : next.length
+      if (clean(args.antes)) {
+        const idx = next.findIndex((mod) => mod.id === clean(args.antes))
+        if (idx < 0) throw new Error(`módulo de referência \`${clean(args.antes)}\` não encontrado em ${INDEX_FILE}`)
+        targetIndex = idx
+      } else if (clean(args.depois)) {
+        const idx = next.findIndex((mod) => mod.id === clean(args.depois))
+        if (idx < 0) throw new Error(`módulo de referência \`${clean(args.depois)}\` não encontrado em ${INDEX_FILE}`)
+        targetIndex = idx + 1
+      } else if (Number.isInteger(args.posicao) && args.posicao >= 1) {
+        targetIndex = Math.min(args.posicao - 1, next.length)
+      }
+      next.splice(targetIndex, 0, entry)
+      const folderName = resolveModuleFolderName(data, id, next)
+      if (args.dry_run !== true) await mkdir(path.join(data.arch, folderName), { recursive: true })
       const saved = await save(next, data.externos)
-      return ok({ ...saved, modulo: id, criado: !existing, dependeDe: [...new Set(deps)], dependeDeFora: [...new Set(externos)], modulosAusentes: missing })
+      return ok({ ...saved, modulo: id, pasta: `${ARCH_DIR}/${folderName}`, posicao: targetIndex + 1, criado: !existing, dependeDe: [...new Set(deps)], dependeDeFora: [...new Set(externos)], modulosAusentes: missing })
     }
 
     if (action === 'remover') {
       const id = clean(args.modulo)
       const dependents = data.modules.filter((mod) => mod.deps.includes(id)).map((mod) => mod.id)
       if (dependents.length) throw new Error(`outros módulos dependem de \`${id}\`: ${dependents.join(', ')}`)
-      const folder = path.join(data.arch, id)
+      const folderName = data.moduleFolderMap.get(id) ?? id
+      const folder = path.join(data.arch, folderName)
       if (existsSync(folder)) {
         const files = []
         await walk(folder, files)
         if (files.length) throw new Error(`módulo \`${id}\` ainda tem ${files.length} artefato(s); remova antes`)
-        await rm(folder, { recursive: true, force: true })
+        if (args.dry_run !== true) await rm(folder, { recursive: true, force: true })
       }
       const externos = data.externos.map((dep) => ({ ...dep, quemUsa: dep.quemUsa.filter((user) => user !== id) }))
       const saved = await save(data.modules.filter((mod) => mod.id !== id), externos)
@@ -1976,7 +2223,9 @@ export function apply(ctx, config = {}) {
       throw new Error(`módulo \`${args.modulo}\` não está em ${INDEX_FILE}; use arch_modules antes`)
     }
     const existing = data.artifacts.find((art) => art.modulo === args.modulo && art.tipo === args.tipo && art.id === args.id)
-    const file = existing ? existing.file : path.join(data.arch, args.modulo, args.tipo, `${args.id}.md`)
+    const modFolder = resolveModuleFolderName(data, args.modulo)
+    const kindFolder = resolveKindFolderName(data, args.modulo, args.tipo)
+    const file = existing ? existing.file : path.join(data.arch, modFolder, kindFolder, `${args.id}.md`)
     const before = existsSync(file) ? await readFile(file, 'utf8') : ''
     const content = String(args.conteudo).replace(/\s+$/, '') + '\n'
     const diff = diffLines(before, content)
@@ -2016,7 +2265,9 @@ export function apply(ctx, config = {}) {
         if (!ID_RE.test(item.id)) throw new Error(`identificador inválido: ${item.id}`)
         if (!data.modules.some((mod) => mod.id === item.modulo)) throw new Error(`módulo \`${item.modulo}\` fora de ${INDEX_FILE}`)
         const existing = data.artifacts.find((art) => art.modulo === item.modulo && art.tipo === item.tipo && art.id === item.id)
-        const file = existing ? existing.file : path.join(data.arch, item.modulo, item.tipo, `${item.id}.md`)
+        const modFolder = resolveModuleFolderName(data, item.modulo)
+        const kindFolder = resolveKindFolderName(data, item.modulo, item.tipo)
+        const file = existing ? existing.file : path.join(data.arch, modFolder, kindFolder, `${item.id}.md`)
         const before = existsSync(file) ? await readFile(file, 'utf8') : ''
         const content = String(item.conteudo).replace(/\s+$/, '') + '\n'
         const exists = Boolean(before)
@@ -2265,8 +2516,9 @@ export function apply(ctx, config = {}) {
     throw new Error(`ação inválida: ${args.acao}; use "listar" ou "gerar"`)
   })
 
-  tool('arch_ordenar', 'Herda a prioridade de 01-gather/ e aplica prefixos numéricos sequenciais por pasta (<NN>-<id>.md, Opção A) nos arquivos de 02-architect/ sem alterar o identificador nem o conteúdo. Aceita dry_run.', {
-    acao: { type: 'string', description: 'listar (padrão, somente leitura) ou aplicar (renomeia arquivos).' },
+  tool('arch_ordenar', 'Aplica prefixos numéricos sequenciais nos 3 níveis de 02-architect/: pastas de módulos (<NN>-<modulo>/ pela ordem em README.md), pastas de tipo (01-processes..10-config/) e arquivos (<NN>-<id>.md pela prioridade herdada de 01-gather/), sem alterar identificadores nem conteúdo. Aceita dry_run.', {
+    acao: { type: 'string', description: 'listar (padrão, somente leitura) ou aplicar (renomeia pastas e arquivos).' },
+    nivel: { type: 'string', description: 'Opcional: todos (padrão), modulos, tipos ou arquivos.' },
     modulo: { type: 'string', description: 'Opcional: limita a um módulo.' },
     tipo: { type: 'string', description: 'Opcional: limita a um tipo de pasta.' },
     dry_run: { type: 'boolean', description: 'Na ação aplicar: mostra as renomeações sem tocar no disco.' },
@@ -2274,39 +2526,94 @@ export function apply(ctx, config = {}) {
   }, async (args, exec) => {
     const data = await load(rootOf(args, exec))
     const action = accentless(args.acao || 'listar')
-    let plan = computePrefixPlan(data)
-    if (clean(args.modulo)) plan = plan.filter((item) => item.modulo === clean(args.modulo))
-    if (clean(args.tipo)) plan = plan.filter((item) => item.tipo === clean(args.tipo))
-    const changes = plan.filter((item) => item.mudou)
-    const publicPlan = plan.map(({ fromFull, toFull, ...rest }) => rest)
+    const rawLevel = accentless(args.nivel || 'todos')
+    if (!['todos', 'modulos', 'tipos', 'arquivos'].includes(rawLevel)) {
+      throw new Error(`nível inválido: ${args.nivel}; use "todos", "modulos", "tipos" ou "arquivos"`)
+    }
+    const filterMod = clean(args.modulo)
+    const filterTipo = clean(args.tipo)
+    const includeModulos = rawLevel === 'modulos' || (rawLevel === 'todos' && !filterTipo)
+    const includeTipos = rawLevel === 'tipos' || rawLevel === 'todos'
+    const includeArquivos = rawLevel === 'arquivos' || rawLevel === 'todos'
+
+    let modPlan = includeModulos ? computeModulePlan(data) : []
+    let kindPlan = includeTipos ? computeKindPlan(data) : []
+    let filePlan = includeArquivos ? computePrefixPlan(data) : []
+
+    if (filterMod) {
+      modPlan = modPlan.filter((item) => item.modulo === filterMod)
+      kindPlan = kindPlan.filter((item) => item.modulo === filterMod)
+      filePlan = filePlan.filter((item) => item.modulo === filterMod)
+    }
+    if (filterTipo) {
+      kindPlan = kindPlan.filter((item) => item.tipo === filterTipo)
+      filePlan = filePlan.filter((item) => item.tipo === filterTipo)
+    }
+
+    const modChanges = modPlan.filter((item) => item.mudou)
+    const kindChanges = kindPlan.filter((item) => item.mudou)
+    const fileChanges = filePlan.filter((item) => item.mudou)
+    const allChanges = [...fileChanges, ...kindChanges, ...modChanges]
+    const stripInternal = ({ fromFull, toFull, ...rest }) => rest
 
     if (action === 'listar') {
+      const publicFiles = filePlan.map(stripInternal)
+      const publicTipos = kindPlan.map(stripInternal)
+      const publicModulos = modPlan.map(stripInternal)
+      const combined = [...publicModulos, ...publicTipos, ...publicFiles]
       return ok({
-        regra: 'prefixo numérico (<PREFIXO_NUMERICO>-<IDENTIFICADOR>.md) é informação de prioridade herdada de 01-gather/ por pasta (Opção A) e não faz parte do identificador',
-        total: publicPlan.length,
-        pendentes: changes.length,
-        itens: publicPlan,
+        regra: 'prefixo numérico (<NN>-) é apenas ordem de leitura (módulos pela ordem em README.md; tipos fixos 01-processes..10-config; arquivos pela prioridade herdada de 01-gather/) e não faz parte do identificador',
+        ordemTipos: KIND_ORDER.map((kind) => kindDirName(kind)),
+        total: combined.length,
+        pendentes: allChanges.length,
+        pendentesPorNivel: { modulos: modChanges.length, tipos: kindChanges.length, arquivos: fileChanges.length },
+        modulos: publicModulos,
+        tipos: publicTipos,
+        arquivos: publicFiles,
+        itens: combined,
       })
     }
 
     if (action === 'aplicar') {
-      if (!changes.length) {
-        return ok({ renomeados: 0, plano: [], mudou: false, semAlteracao: true, seco: args.dry_run === true, ...validationSummary(validate(data)) })
+      if (!allChanges.length) {
+        return ok({
+          renomeados: 0,
+          renomeadosPorNivel: { modulos: 0, tipos: 0, arquivos: 0 },
+          plano: [],
+          mudou: false,
+          semAlteracao: true,
+          seco: args.dry_run === true,
+          ...validationSummary(validate(data)),
+        })
+      }
+      const applyBatchRenames = async (items, tag) => {
+        const temps = []
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i]
+          const tmpTarget = path.join(path.dirname(item.fromFull), `.fred-rename-${tag}-${process.pid}-${i}-${path.basename(item.toFull)}`)
+          await rename(item.fromFull, tmpTarget)
+          temps.push({ tmpTarget, toFull: item.toFull })
+        }
+        for (const item of temps) await rename(item.tmpTarget, item.toFull)
       }
       if (args.dry_run !== true) {
-        const temps = []
-        for (let i = 0; i < changes.length; i++) {
-          const item = changes[i]
-          const tmpFile = path.join(path.dirname(item.fromFull), `.fred-rename-${process.pid}-${i}-${path.basename(item.toFull)}`)
-          await rename(item.fromFull, tmpFile)
-          temps.push({ tmpFile, toFull: item.toFull })
-        }
-        for (const item of temps) await rename(item.tmpFile, item.toFull)
+        // Renomeação bottom-up: arquivos → pastas de tipo → pastas de módulo (evita invalidar caminhos pais).
+        await applyBatchRenames(fileChanges, 'file')
+        await applyBatchRenames(kindChanges, 'kind')
+        await applyBatchRenames(modChanges, 'mod')
       }
       const nextData = args.dry_run === true ? data : await load(data.main)
       return ok({
-        renomeados: changes.length,
-        plano: changes.map(({ de, para, id, prefixoAtual, prefixoEsperado }) => ({ id, de, para, prefixoAtual, prefixoEsperado })),
+        renomeados: allChanges.length,
+        renomeadosPorNivel: { modulos: modChanges.length, tipos: kindChanges.length, arquivos: fileChanges.length },
+        plano: allChanges.map(({ nivel, id, de, para, paraFinal, prefixoAtual, prefixoEsperado }) => ({
+          nivel,
+          id,
+          de,
+          para: paraFinal ?? para,
+          prefixoAtual,
+          prefixoEsperado,
+        })),
         mudou: true,
         seco: args.dry_run === true,
         ...validationSummary(validate(nextData)),
@@ -3071,7 +3378,9 @@ function reviewUnits(data) {
 async function withContent(data, file, content) {
   const existing = data.artifacts.find((art) => art.file === file)
   const pathParts = relative(data.arch, file).split(path.sep)
-  const parsed = parseArtifact(file, content, existing?.modulo ?? pathParts[0], existing?.tipo ?? pathParts[1])
+  const modId = existing?.modulo ?? splitNamePrefix(pathParts[0]).id
+  const kindId = existing?.tipo ?? splitNamePrefix(pathParts[1]).id
+  const parsed = parseArtifact(file, content, modId, kindId)
   const artifacts = existing
     ? data.artifacts.map((art) => (art.file === file ? parsed : art))
     : [...data.artifacts, parsed]

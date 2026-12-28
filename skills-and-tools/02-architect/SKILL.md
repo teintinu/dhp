@@ -16,21 +16,21 @@ A pergunta que esta fase responde é: **como o problema se organiza para ser res
 
 Ao terminar uma rodada, existem arquivos alterados em `02-architect/` que descrevem **apenas o estado consolidado atual** da solução em conceito. Nunca escreva histórico, changelog, relato de revisão nem "antes era X, agora ficou Y" — o histórico fica exclusivamente no Git. Não grave contadores nem índices de arquivos (use `/status`, `/pendentes`, `/listar` e `/buscar` para economizar tokens).
 
-- `02-architect/README.md` — título, resumo `>`, todos os módulos com dependências internas e externas (API ou SDK). É o único índice versionado e a porta de entrada da fase; é uma exceção deliberada ao padrão de "sem README" e não se cria nenhum outro README de pasta.
+- `02-architect/README.md` — título, resumo `>`, todos os módulos (ordem das linhas define os prefixos `<NN>-<módulo>/`: núcleo primeiro, plugins/config no final) com dependências internas e externas (API ou SDK). É o único índice versionado e a porta de entrada da fase; é uma exceção deliberada ao padrão de "sem README" e não se cria nenhum outro README de pasta.
 - `02-architect/AGENTS.md` — gerado por `arch_ajuda {gravar:true}` ou `/gravar-agents`; curto, só regras e comandos, sem índice de pastas.
 - `02-architect/TODO.md` — texto livre e opcional; nunca é obrigatório para operar.
-- `02-architect/<módulo>/processes/` — processos, com gatilho, instâncias, duração, progresso, variáveis tipadas e passos.
-- `02-architect/<módulo>/statements/` — comandos: a única porta de escrita.
-- `02-architect/<módulo>/events/` — fatos consumados e quem reage.
-- `02-architect/<módulo>/queries/` — leituras, sempre sem escrita.
-- `02-architect/<módulo>/entities/` — tabelas, campos tipados e validados, índices e referências.
-- `02-architect/<módulo>/types/` — tipos próprios do módulo: consumo, status, classificação, composição.
-- `02-architect/<módulo>/roles/` — papéis e o que cada um pode.
-- `02-architect/<módulo>/ui/` — o que a pessoa vê, pode fazer e pode editar.
-- `02-architect/<módulo>/config/` — parâmetros configuráveis.
-- `02-architect/<módulo>/widgets/` — tipos de componente visual e por que existem.
+- `02-architect/<NN>-<módulo>/01-processes/` — processos, com gatilho, instâncias, duração, progresso, variáveis tipadas e passos.
+- `02-architect/<NN>-<módulo>/02-ui/` — o que a pessoa vê, pode fazer e pode editar.
+- `02-architect/<NN>-<módulo>/03-statements/` — comandos: a única porta de escrita.
+- `02-architect/<NN>-<módulo>/04-queries/` — leituras, sempre sem escrita.
+- `02-architect/<NN>-<módulo>/05-events/` — fatos consumados e quem reage.
+- `02-architect/<NN>-<módulo>/06-entities/` — tabelas, campos tipados e validados, índices e referências.
+- `02-architect/<NN>-<módulo>/07-types/` — tipos próprios do módulo: consumo, status, classificação, composição.
+- `02-architect/<NN>-<módulo>/08-roles/` — papéis e o que cada um pode.
+- `02-architect/<NN>-<módulo>/09-widgets/` — tipos de componente visual e por que existem.
+- `02-architect/<NN>-<módulo>/10-config/` — parâmetros configuráveis (sempre por último).
 
-Todo arquivo tem `# título` e, como segunda linha não vazia, um resumo `> o que este arquivo é`. Todo artefato termina com `## referências`. A prioridade pertence à fase `01-gather/` e é apenas herdada das features citadas em `**features.**`; em 02 não se escreve `Importância`/`Prioridade` no markdown — quando refletida, aparece apenas nos nomes de arquivos/pastas.
+Todo arquivo tem `# título` e, como segunda linha não vazia, um resumo `> o que este arquivo é`. Todo artefato termina com `## referências`. Os prefixos numéricos nos 3 níveis (`<NN>-<módulo>/`, `01-processes/`..`10-config/`, `<NN>-<id>.md`) são apenas ordem de leitura — nunca fazem parte do identificador e podem ser renumerados sempre que precisar com `/ordenar`. A prioridade pertence à fase `01-gather/` e em 02 não se escreve `Importância`/`Prioridade` no markdown.
 
 ## Diagramas Mermaid e ASCII
 
@@ -77,12 +77,12 @@ Todo comando de uso é explícito com `/`; a ferramenta `arch_*` é o motor e o 
 | `/concluir-revisao` | `arch_revisao {acao:"concluir"}` | atualiza o journal e lista alterados por diff real |
 | `/revisar-diff` | `arch_review {acao:"diff"}` | revisa só os arquivos alterados |
 | `/semear` | `arch_scaffold` | cria README, AGENTS e TODO iniciais |
-| `/modulos` | `arch_modules` | lê ou edita o índice de módulos no README |
+| `/modulos` | `arch_modules` | lê, edita ou reordena o índice de módulos no README (`acao:"ordenar"`) |
 | `/escrever` | `arch_write` | cria ou substitui um artefato |
 | `/escrever-lote` | `arch_write_lote` | grava vários artefatos e valida uma vez |
 | `/patch` | `arch_patch` | edita campo, seção ou trecho exato |
 | `/refs` | `arch_refs {acao:"listar"\|"gerar"}` | lista referências ou gera `## referências` (`acao` obrigatória) |
-| `/ordenar` | `arch_ordenar` | lista ou aplica prefixos numéricos `<NN>-<id>.md` (Opção A) herdados de `01-gather/` |
+| `/ordenar` | `arch_ordenar` | lista ou aplica prefixos numéricos nos 3 níveis (`<NN>-<módulo>/`, `01-processes..10-config/` e `<NN>-<id>.md`) |
 | `/meta` | `arch_meta` | mostra ordem herdada de `01-gather/` e normaliza blocos legados |
 | `/ajuda` | `arch_ajuda` | imprime gramática e catálogo |
 | `/gravar-agents` | `arch_ajuda {gravar:true}` | gera `02-architect/AGENTS.md` curto |

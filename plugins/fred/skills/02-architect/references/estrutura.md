@@ -4,27 +4,33 @@
 
 ```
 02-architect/
-  README.md           índice versionado: módulos, dependências e dependências externas
-  AGENTS.md           regras de quem escreve aqui
-  TODO.md             revisar e feito
-  <módulo>/
-    processes/<id>.md
-    statements/<id>.md
-    events/<id>.md
-    queries/<id>.md
-    entities/<id>.md
-    types/<id>.md
-    roles/<id>.md
-    ui/<id>.md
-    config/<id>.md
-    widgets/<id>.md
+  README.md             índice versionado: módulos (ordem das linhas = ordem das pastas), dependências e dependências externas
+  AGENTS.md             regras de quem escreve aqui
+  TODO.md               revisar e feito
+  <NN>-<módulo>/
+    01-processes/<NN>-<id>.md
+    02-ui/<NN>-<id>.md
+    03-statements/<NN>-<id>.md
+    04-queries/<NN>-<id>.md
+    05-events/<NN>-<id>.md
+    06-entities/<NN>-<id>.md
+    07-types/<NN>-<id>.md
+    08-roles/<NN>-<id>.md
+    09-widgets/<NN>-<id>.md
+    10-config/<NN>-<id>.md
 ```
 
-Um módulo existe pela linha no `README.md`. A pasta nasce no primeiro artefato. Pasta sem linha é erro de validação; linha sem pasta é aviso.
+Um módulo existe pela linha no `README.md`. A pasta nasce no primeiro artefato (ou via `arch_modules definir`). Pasta sem linha é erro de validação; linha sem pasta é aviso.
+
+- **Prefixos numéricos nos 3 níveis são apenas ordem de leitura** e **não fazem parte do identificador** (nunca entram em `# \`<id>\``, `**módulo.**`, `README.md` ou referências em crase).
+- **Módulos (`<NN>-<módulo>/`)**: seguem a ordem sequencial contínua (`01-`, `02-`, `03-`...) das linhas na tabela `## Módulos` do `README.md` — coloque os módulos mais importantes do negócio no topo e módulos de plugin/extensão ou configuração no final. Em empates ou ao incluir módulos faltantes, preserva-se primeiro a ordem existente e usa-se a prioridade herdada de `01-gather/` apenas para o que faltar.
+- **Tipos (`01-processes/` .. `10-config/`)**: ordem fixa de leitura narrativa do comportamento/fluxo até a configuração por último.
+- **Arquivos (`<NN>-<id>.md`)**: numeração sequencial contínua por pasta herdada da prioridade de `01-gather/` (preservando ordem existente em empates).
+- Renumere sempre que precisar com `arch_ordenar {acao:"aplicar"}` (ou `/ordenar`): o número é apenas visual e não tem efeito prático.
 
 `README.md` é o único derivado que fica versionado. Os demais arquivos são a fonte; não existe índice de artefatos em disco. O README não tem seção "como ler": só o resumo `>` e o índice.
 
-Todo arquivo começa com `# título` e tem o resumo `> o que este arquivo é` como segunda linha não vazia. A prioridade pertence à fase 01 e é herdada das features citadas em `**features.**`; em 02 não se escreve `Importância`/`Prioridade` no markdown. Quando refletida nos arquivos da fase 02, a prioridade herdada aparece apenas nos nomes de arquivos/pastas. `arch_meta` mostra a ordem herdada e não editável; nenhum artefato nem o `TODO.md` leva bloco de prioridade.
+Todo arquivo começa com `# título` e tem o resumo `> o que este arquivo é` como segunda linha não vazia. A prioridade pertence à fase 01 e é herdada das features citadas em `**features.**`; em 02 não se escreve `Importância`/`Prioridade` no markdown. Quando refletida nos arquivos da fase 02, a ordem aparece apenas nos prefixos numéricos de pastas/arquivos. `arch_meta` mostra a ordem herdada e não editável; nenhum artefato nem o `TODO.md` leva bloco de prioridade.
 
 ## `README.md`
 
@@ -48,7 +54,8 @@ Todo arquivo começa com `# título` e tem o resumo `> o que este arquivo é` co
 
 Regras do índice:
 
-- todo identificador citado aparece entre crases
+- todo identificador citado aparece entre crases (sem prefixo numérico)
+- a ordem das linhas em `## Módulos` define a ordem de leitura (`01-`, `02-`, `03-`...) das pastas `<NN>-<módulo>/`; use `arch_modules {acao:"ordenar", ordem:[...]}` para reordenar (núcleo no início, plugins e configuração no final) e `arch_ordenar {acao:"aplicar"}` para renomear em disco
 - `depende de` e `depende de fora` usam `—` quando vazio
 - `quem usa` de uma dependência externa precisa bater com `depende de fora` dos módulos
 - não existe ciclo entre módulos; o grafo é acíclico
@@ -72,7 +79,7 @@ Um módulo deve mudar por um motivo só. Se duas features compartilham entidades
 - minúsculo, sem acento, hífen, sem número artificial: `finalizar-pedido`, `mapa-de-assentos`
 - nome próprio com número continua nome próprio: `iso-8601`, `plano-pro-2026`
 - único dentro do tipo; tipos diferentes podem compartilhar nome (o papel `cliente` e a entidade `cliente`)
-- o nome do arquivo é o identificador: `finalizar-pedido.md`
+- o nome do arquivo segue `[<NN>-]<identificador>.md`: ex. `01-finalizar-pedido.md` (o prefixo numérico não faz parte do identificador)
 - não se renomeia identificador em uso; cria outro e aposenta o antigo
 
 ## O que mora em cada pasta

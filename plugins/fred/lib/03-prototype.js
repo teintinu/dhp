@@ -337,8 +337,11 @@ async function scanArch(root) {
   if (!out.exists) return out
   for (const mod of await readdir(dir, { withFileTypes: true })) {
     if (!mod.isDirectory() || mod.name.startsWith('.')) continue
+    const modId = mod.name.replace(/^\d+-/, '')
     for (const kindEntry of await readdir(path.join(dir, mod.name), { withFileTypes: true })) {
-      if (!kindEntry.isDirectory() || !out.byKind.has(kindEntry.name)) continue
+      if (!kindEntry.isDirectory()) continue
+      const kindId = kindEntry.name.replace(/^\d+-/, '')
+      if (!out.byKind.has(kindId)) continue
       const kindDir = path.join(dir, mod.name, kindEntry.name)
       for (const file of (await readdir(kindDir)).filter((f) => f.endsWith('.md') && f !== 'README.md').sort()) {
         const full = path.join(kindDir, file)
@@ -347,12 +350,12 @@ async function scanArch(root) {
         const id = m ? m[1] : path.basename(file, '.md').replace(/^\d+-/, '')
         const featMatch = /\*\*features\.\*\*\s*(.+)$/im.exec(text)
         const features = featMatch ? [...featMatch[1].matchAll(/`([^`]+)`/g)].map((x) => x[1]) : []
-        const entry = { id, modulo: mod.name, tipo: kindEntry.name, arquivo: `${ARCH_DIR}/${mod.name}/${kindEntry.name}/${file}`, corpo: text, features }
+        const entry = { id, modulo: modId, tipo: kindId, arquivo: `${ARCH_DIR}/${mod.name}/${kindEntry.name}/${file}`, corpo: text, features }
         out.ids.add(id)
         out.byId.set(id, entry)
-        out.byKind.get(kindEntry.name).push(entry)
+        out.byKind.get(kindId).push(entry)
         out.artifacts.push(entry)
-        if (kindEntry.name === 'entities') out.entityFields.set(id, parseEntityFields(text))
+        if (kindId === 'entities') out.entityFields.set(id, parseEntityFields(text))
       }
     }
   }
